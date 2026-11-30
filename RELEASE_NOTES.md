@@ -1,3 +1,17 @@
+## DATV TX (M0CKE) v1.2.6
+
+### Added
+- **QO-100 band plan on the spectrum:** a coloured strip along the bottom shows the **Beacon**, **Wide & Narrow DATV**
+  (1 MS to 500 kS) and **Narrow DATV** (333 kS and below) sections, with dashed lines through the trace at each edge.
+
+### Changed
+- **Low audio bitrates:** FFmpeg's AAC encoder has a minimum bitrate (about 17 kbit/s stereo or 12 kbit/s mono at
+  24 kHz) and uses that much however low the audio bitrate is set, which is why very low settings seemed to be
+  ignored (DATV-NotSoEasy behaves the same). Below that minimum the audio sample rate is now lowered, down to
+  16 kHz, which gets close to the setting: 8 kbit/s mono now uses about 9 kbit/s instead of 12.
+- The video bitrate now allows for the audio bitrate really used, so the transport stream no longer overfills at
+  low symbol rates when the audio is set below the encoder's minimum.
+
 ## DATV TX (M0CKE) v1.2.5
 
 ### Changed
