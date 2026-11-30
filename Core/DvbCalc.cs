@@ -104,9 +104,10 @@ namespace DatvTx.Core
         }
 
         /// <summary>Video bitrate (kbit/s) for a given TS bitrate, exactly as the script derives it.</summary>
-        public static double VideoBitrateK(TxParams p, double tsK)
+        public static double VideoBitrateK(TxParams p, double tsK, double audioK = -1)
         {
-            double v = tsK * VideoShare(p.SymbolRateKs) / 100.0 - p.AudioBitrateK;
+            // audioK: the audio bitrate really used (FFmpeg's AAC has a minimum), when known.
+            double v = tsK * VideoShare(p.SymbolRateKs) / 100.0 - (audioK >= 0 ? audioK : p.AudioBitrateK);
 
             Dictionary<string, int> adj;
             int a;
@@ -138,11 +139,12 @@ namespace DatvTx.Core
         public static EncodePlan Build(TxParams p, AppSettings s, double tsK, bool fromDevice)
         {
             var e = new EncodePlan { TsBitrateK = Math.Floor(tsK), TsFromDevice = fromDevice };
-            e.VideoBitrateK = Math.Floor(DvbCalc.VideoBitrateK(p, tsK));
+            double audioK = FfmpegBuilder.ExpectedAudioK(p, s);
+            e.VideoBitrateK = Math.Floor(DvbCalc.VideoBitrateK(p, tsK, audioK));
             e.MaxDelayMs = s.MaxDelayMs;
             e.MaxInterleaveS = s.MaxInterleaveS;
 
-            e.MaxBitrate = (long)Math.Truncate(tsK * 910 - p.AudioBitrateK * 1000);
+            e.MaxBitrate = (long)Math.Truncate(tsK * 910 - audioK * 1000);
             e.TargetBitrate = (long)Math.Truncate(e.MaxBitrate / 1.65);
             if (p.Codec == "libvvenc")
             {

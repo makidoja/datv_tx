@@ -39,16 +39,55 @@ namespace DatvTx.Core
 
         /// <summary>
         /// Audio sample rate: AAC at very low bitrates sounds better (and ffmpeg stops warning) at a lower rate.
+        /// FFmpeg's own AAC encoder also has a minimum bitrate that depends on the sample rate (it cannot
+        /// go lower however low -b:a is set), so below that the sample rate is lowered until the minimum
+        /// fits the requested bitrate.
         /// </summary>
         public static int AudioRate(TxParams p, AppSettings s)
         {
-            double perChannel = p.AudioBitrateK / (double)(p.AudioChannels == 1 || p.AudioChannels == 6 ? p.AudioChannels : 2);
+            int ch = AudioChannelCount(p);
+            double perChannel = p.AudioBitrateK / (double)ch;
+            int rate = s.AudioSampleRate;
             if (s.AudioCodec == "aac" || s.AudioCodec == "libfdk_aac")
             {
-                if (perChannel <= 8) return System.Math.Min(s.AudioSampleRate, 24000);
-                if (perChannel <= 16) return System.Math.Min(s.AudioSampleRate, 32000);
+                if (perChannel <= 8) rate = System.Math.Min(rate, 24000);
+                else if (perChannel <= 16) rate = System.Math.Min(rate, 32000);
             }
-            return s.AudioSampleRate;
+            if (s.AudioCodec == "aac" && AacMinimumK(ch, rate) > p.AudioBitrateK + 1.5)
+            {
+                foreach (int r in new[] { 32000, 24000, 16000 })
+                {
+                    if (r >= rate) continue;
+                    rate = r;
+                    if (AacMinimumK(ch, r) <= p.AudioBitrateK + 1.5) break;
+                }
+            }
+            return rate;
+        }
+
+        private static int AudioChannelCount(TxParams p)
+        {
+            return p.AudioChannels == 1 || p.AudioChannels == 6 ? p.AudioChannels : 2;
+        }
+
+        /// <summary>
+        /// Lowest bitrate (kbit/s, including the ADTS headers carried in the TS) that FFmpeg's built-in
+        /// AAC encoder produces, measured with FFmpeg 6.1. Asking for less still gives this much.
+        /// </summary>
+        public static double AacMinimumK(int channels, int sampleRate)
+        {
+            double mono = sampleRate <= 16000 ? 9.0 : sampleRate <= 24000 ? 11.7 : sampleRate <= 32000 ? 13.2 : 17.0;
+            double stereo = sampleRate <= 16000 ? 13.0 : sampleRate <= 24000 ? 16.8 : sampleRate <= 32000 ? 18.8 : 24.2;
+            if (channels == 1) return mono;
+            if (channels == 2) return stereo;
+            return stereo * channels / 2.0;
+        }
+
+        /// <summary>Audio bitrate the encoder will really use (kbit/s), for the TS budget.</summary>
+        public static double ExpectedAudioK(TxParams p, AppSettings s)
+        {
+            if (s.AudioCodec != "aac") return p.AudioBitrateK;
+            return System.Math.Max(p.AudioBitrateK, AacMinimumK(AudioChannelCount(p), AudioRate(p, s)));
         }
 
         /// <param name="inputOverride">Replaces the input section (used by the build self-test).</param>

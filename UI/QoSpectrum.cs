@@ -267,6 +267,30 @@ namespace DatvTx.UI
 
         // ------------------------------------------------------------------ paint
 
+        /// <summary>Band plan sections: edge lines through the plot and a labelled strip along its bottom.</summary>
+        private void DrawBandPlan(Graphics g, Rectangle plot)
+        {
+            int h = Theme.S(14);
+            int top = plot.Bottom - h;
+            using (var edge = new Pen(Color.FromArgb(110, 142, 165, 190), 1f) { DashStyle = DashStyle.Dash })
+            using (var f = Theme.Semi(7f))
+                foreach (var seg in Core.QoBandPlan.Segments)
+                {
+                    float x0 = Math.Max(plot.Left, X(seg.StartMHz)), x1 = Math.Min(plot.Right, X(seg.EndMHz));
+                    if (x1 - x0 < 4) continue;
+                    var c = Color.FromArgb(seg.R, seg.G, seg.B);
+                    using (var b = new SolidBrush(Color.FromArgb(55, c))) g.FillRectangle(b, x0 + 1, top, x1 - x0 - 2, h);
+                    using (var p = new Pen(Color.FromArgb(200, c), 2f)) g.DrawLine(p, x0 + 1, top, x1 - 1, top);
+                    if (seg.StartMHz > Core.QoBandPlan.Segments[0].StartMHz)
+                        g.DrawLine(edge, x0, plot.Top, x0, plot.Bottom);
+                    string text = seg.Name;
+                    var box = new Rectangle((int)x0 + 2, top, (int)(x1 - x0) - 4, h);
+                    if (TextRenderer.MeasureText(text, f).Width > box.Width) text = seg.ShortName;
+                    TextRenderer.DrawText(g, text, f, box, Color.FromArgb(235, 242, 247, 252),
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                }
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
@@ -294,6 +318,8 @@ namespace DatvTx.UI
             else
                 using (var f = Theme.Semi(9f))
                     TextRenderer.DrawText(g, _status ?? "BATC wideband spectrum - waiting for data...", f, new Point(plot.Left + 10, plot.Top + 8), Theme.Muted);
+
+            DrawBandPlan(g, plot);
 
             // beacon (0 dBb) reference line and the transmit level
             if (fft != null && !double.IsNaN(_beaconLevel))
@@ -338,7 +364,7 @@ namespace DatvTx.UI
                     int w = TextRenderer.MeasureText(lbl, f).Width;
                     int lx = (int)x1 + 3;
                     if (lx + w > plot.Right) lx = (int)x0 - w - 3; // keep it inside the plot near the top edge
-                    TextRenderer.DrawText(g, lbl, f, new Point(lx, plot.Bottom - Theme.S(18)), c);
+                    TextRenderer.DrawText(g, lbl, f, new Point(lx, plot.Bottom - Theme.S(32)), c); // above the band plan strip
                 }
             }
 

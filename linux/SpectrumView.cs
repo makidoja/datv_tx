@@ -244,6 +244,27 @@ namespace DatvTx.LinuxUi
 
         private static FormattedText T(string s, double size, bool semi, Color c) { return TrafficLightView.Text(s, size, semi, c); }
 
+        /// <summary>Band plan sections: edge lines through the plot and a labelled strip along its bottom.</summary>
+        private void DrawBandPlan(DrawingContext g, Rect plot)
+        {
+            const double h = 14;
+            double top = plot.Bottom - h;
+            var edge = new Pen(new SolidColorBrush(Color.FromArgb(110, 142, 165, 190)), 1, DashStyle.Dash);
+            foreach (var seg in Core.QoBandPlan.Segments)
+            {
+                double x0 = Math.Max(plot.Left, X(seg.StartMHz)), x1 = Math.Min(plot.Right, X(seg.EndMHz));
+                if (x1 - x0 < 4) continue;
+                g.FillRectangle(new SolidColorBrush(Color.FromArgb(55, seg.R, seg.G, seg.B)), new Rect(x0 + 1, top, x1 - x0 - 2, h));
+                g.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(200, seg.R, seg.G, seg.B)), 2), new Point(x0 + 1, top), new Point(x1 - 1, top));
+                if (seg.StartMHz > Core.QoBandPlan.Segments[0].StartMHz)
+                    g.DrawLine(edge, new Point(x0, plot.Top), new Point(x0, plot.Bottom));
+                var ft = T(seg.Name, 9, true, Color.FromArgb(235, 242, 247, 252));
+                if (ft.Width > x1 - x0 - 4) ft = T(seg.ShortName, 9, true, Color.FromArgb(235, 242, 247, 252));
+                if (ft.Width <= x1 - x0 - 4)
+                    g.DrawText(ft, new Point(x0 + (x1 - x0 - ft.Width) / 2, top + (h - ft.Height) / 2));
+            }
+        }
+
         public override void Render(DrawingContext g)
         {
             var plot = PlotRect;
@@ -263,6 +284,8 @@ namespace DatvTx.LinuxUi
 
             if (fft != null && (DateTime.Now - last).TotalSeconds < 10) DrawTrace(g, plot, fft);
             else g.DrawText(T(_status ?? "BATC wideband spectrum - waiting for data...", 12, true, LTheme.Muted), new Point(plot.Left + 10, plot.Top + 8));
+
+            DrawBandPlan(g, plot);
 
             if (fft != null && !double.IsNaN(_beaconLevel))
             {
@@ -296,7 +319,7 @@ namespace DatvTx.LinuxUi
                 var lbl = T((_onAir ? "TX " : "") + _txDownlinkMHz.ToString("0.00", CultureInfo.InvariantCulture), 11, true, c);
                 double lx = x1 + 3;
                 if (lx + lbl.Width > plot.Right) lx = x0 - lbl.Width - 3;
-                g.DrawText(lbl, new Point(lx, plot.Bottom - 18));
+                g.DrawText(lbl, new Point(lx, plot.Bottom - 32)); // above the band plan strip
             }
 
             var hover = SlotAt(_mouse);
