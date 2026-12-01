@@ -32,8 +32,12 @@ jobs:
 
       - name: Packages (build tools, FFmpeg for the self-test)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build ffmpeg file desktop-file-utils libiio0
+          # Ubuntu's mirrors sometimes drop a connection: retry each download, then the whole install.
+          echo 'Acquire::Retries "5";' | sudo tee /etc/apt/apt.conf.d/80-retries >/dev/null
+          for i in 1 2 3; do
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends --fix-missing build-essential cmake ninja-build ffmpeg file desktop-file-utils libiio0 && break
+            [ $i = 3 ] && exit 1; echo "apt failed, retrying in 20 s"; sleep 20
+          done
           ffmpeg -hide_banner -version | head -1
           ffmpeg -hide_banner -devices 2>/dev/null | grep -E "v4l2|pulse|alsa" || true
 
