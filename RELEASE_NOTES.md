@@ -4,6 +4,7 @@
 - **HELP button** in the header opens a help page: getting started, each radio's settings, getting the best picture,
   power, OBS, troubleshooting, where the log files are, and how to report a bug
   (email **jim@m0cke.co.uk** with the log file). Windows also has a *DATV TX (M0CKE) Help* shortcut in the Start menu.
+- If you'd like to support DATV TX, there's a donation link in the help page: [ko-fi.com/m0cke](https://ko-fi.com/m0cke).
 
 ## DATV TX (M0CKE) v1.2.7
 

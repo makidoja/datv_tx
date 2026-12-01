@@ -158,6 +158,10 @@ and check the spectrum before going on air, and start on a dummy load. The RRC r
 - ESP32-C3 transmitter firmware: Kacper SP8ESA (ESP32-DATV), packaged for the XIAO by HB9IIU (C3CAST). Not included.
 - Muntjac USB protocol from G4EWJ's code in the BATC Portsdown 4 (`src/muntjac`, GPL-3.0).
 
+## Support
+
+DATV TX is free. If you'd like to support its development: **[ko-fi.com/m0cke](https://ko-fi.com/m0cke)** – thank you!
+
 ## Help and bug reports
 
 Press **HELP** in the app for the help page (also `HELP.html` in the program folder).
