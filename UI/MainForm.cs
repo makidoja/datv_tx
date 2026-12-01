@@ -35,7 +35,7 @@ namespace DatvTx.UI
 
         // header
         private Label _lblHardware, _lblHelp;
-        private Button _btnConnect, _btnSettings, _btnSpectrum;
+        private Button _btnConnect, _btnSettings, _btnSpectrum, _btnHelp;
 
         // spectrum
         private QoSpectrum _spectrum;
@@ -263,6 +263,14 @@ namespace DatvTx.UI
             _btnSpectrum.Size = new Size(S(124), S(38));
             _btnSpectrum.Click += (s, e) => ShowSpectrum(!_s.ShowSpectrum);
 
+            _btnHelp = Theme.Button("HELP");
+            _btnHelp.Size = new Size(S(70), S(38));
+            _btnHelp.Click += (s, e) =>
+            {
+                try { Process.Start(new ProcessStartInfo(Platform.HelpTarget) { UseShellExecute = true }); }
+                catch (Exception ex) { AppendLog("Could not open the help: " + ex.Message); }
+            };
+
             _lnkUpdate = new LinkLabel
             {
                 AutoSize = true, Visible = false, Font = Theme.Semi(8.5f),
@@ -274,13 +282,14 @@ namespace DatvTx.UI
             };
             credit.SizeChanged += (s, e) => _lnkUpdate.Location = new Point(credit.Right + S(6), credit.Top);
             _lnkUpdate.Location = new Point(credit.Right + S(6), credit.Top);
-            p.Controls.AddRange(new Control[] { title, credit, _lnkUpdate, _lblHardware, _lblHelp, _btnSpectrum, _btnConnect, _btnSettings });
+            p.Controls.AddRange(new Control[] { title, credit, _lnkUpdate, _lblHardware, _lblHelp, _btnHelp, _btnSpectrum, _btnConnect, _btnSettings });
             p.Resize += (s, e) =>
             {
                 _btnSettings.Location = new Point(p.Width - _btnSettings.Width - S(14), S(15));
                 _btnConnect.Location = new Point(_btnSettings.Left - _btnConnect.Width - S(8), S(15));
                 _btnSpectrum.Location = new Point(_btnConnect.Left - _btnSpectrum.Width - S(8), S(15));
-                _lblHelp.Width = Math.Max(S(150), _btnSpectrum.Left - _lblHelp.Left - S(12));
+                _btnHelp.Location = new Point(_btnSpectrum.Left - _btnHelp.Width - S(8), S(15));
+                _lblHelp.Width = Math.Max(S(150), _btnHelp.Left - _lblHelp.Left - S(12));
             };
             return p;
         }

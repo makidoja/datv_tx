@@ -20,6 +20,7 @@
     <Compile Include="../Core/**/*.cs" LinkBase="Core" />
     <Compile Include="../Hardware/**/*.cs" LinkBase="Hardware" />
     <EmbeddedResource Include="../Assets/DatvTx.ico" LogicalName="DatvTx.ico" />
+    <None Include="../HELP.html" Link="HELP.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.2.3" />

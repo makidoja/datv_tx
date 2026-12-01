@@ -46,7 +46,7 @@ namespace DatvTx.LinuxUi
 
         // header
         private TextBlock _lblHardware, _lblHelp, _lblCredit;
-        private Button _btnConnect, _btnSettings, _btnSpectrum, _lnkUpdate;
+        private Button _btnConnect, _btnSettings, _btnSpectrum, _btnHelp, _lnkUpdate;
         private string _updateUrl;
 
         // layout
@@ -226,13 +226,15 @@ namespace DatvTx.LinuxUi
             g.Children.Add(mid);
 
             var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+            _btnHelp = LTheme.Button("HELP"); _btnHelp.Width = 70; _btnHelp.Height = 38;
+            _btnHelp.Click += (s, e) => OpenUrl(Platform.HelpTarget);
             _btnSpectrum = LTheme.Button("SPECTRUM"); _btnSpectrum.Width = 124; _btnSpectrum.Height = 38;
             _btnSpectrum.Click += (s, e) => ShowSpectrum(!_s.ShowSpectrum);
             _btnConnect = LTheme.Button("CONNECT", true); _btnConnect.Width = 130; _btnConnect.Height = 38;
             _btnConnect.Click += async (s, e) => await ToggleConnectionAsync();
             _btnSettings = LTheme.Button("SETTINGS"); _btnSettings.Width = 100; _btnSettings.Height = 38;
             _btnSettings.Click += async (s, e) => await OpenSettings();
-            right.Children.Add(_btnSpectrum); right.Children.Add(_btnConnect); right.Children.Add(_btnSettings);
+            right.Children.Add(_btnHelp); right.Children.Add(_btnSpectrum); right.Children.Add(_btnConnect); right.Children.Add(_btnSettings);
             Grid.SetColumn(right, 2);
             g.Children.Add(right);
 

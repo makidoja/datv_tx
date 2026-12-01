@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Assets\DatvTx.ico" LogicalName="DatvTx.ico" />
+    <None Remove="HELP.html" />
+    <None Include="HELP.html" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -12,6 +12,16 @@ namespace DatvTx.Core
     {
         public static readonly bool IsWindows = Path.DirectorySeparatorChar == '\\';
 
+        /// <summary>HELP.html next to the program; if it's missing, the project page.</summary>
+        public static string HelpTarget
+        {
+            get
+            {
+                string f = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "HELP.html");
+                return File.Exists(f) ? f : "https://github.com/makidoja/datv_tx#readme";
+            }
+        }
+
         /// <summary>"ffmpeg" → "ffmpeg.exe" on Windows.</summary>
         public static string Exe(string name) { return IsWindows ? name + ".exe" : name; }
 

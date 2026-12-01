@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DATV TX (M0CKE) – Help</title>
+<style>
+  :root { --bg:#14171c; --surface:#1c2027; --border:#2c323c; --text:#e6e9ee; --muted:#9aa3af; --accent:#4c9aff; --amber:#f0b43c; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 "Segoe UI", system-ui, -apple-system, "Inter", sans-serif; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 28px 22px 60px; }
+  header { border-bottom:1px solid var(--border); padding-bottom:14px; margin-bottom:18px; }
+  h1 { font-size:26px; margin:0 0 4px; } h1 span { color:var(--accent); }
+  .sub { color:var(--muted); margin:0; }
+  nav { display:flex; flex-wrap:wrap; gap:6px 14px; margin:14px 0 0; font-size:14px; }
+  h2 { font-size:19px; margin:34px 0 10px; padding-top:6px; border-top:1px solid var(--border); }
+  h3 { font-size:15.5px; margin:20px 0 6px; color:var(--text); }
+  a { color:var(--accent); text-decoration:none; } a:hover { text-decoration:underline; }
+  code, kbd { background:var(--surface); border:1px solid var(--border); border-radius:4px; padding:1px 5px; font:13px Consolas, "DejaVu Sans Mono", monospace; }
+  pre { background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:10px 12px; overflow:auto; font:13px Consolas, "DejaVu Sans Mono", monospace; }
+  table { border-collapse:collapse; width:100%; margin:8px 0 4px; font-size:14px; }
+  th, td { text-align:left; vertical-align:top; padding:7px 9px; border-bottom:1px solid var(--border); }
+  th { color:var(--muted); font-weight:600; }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:14px 16px; margin:12px 0; }
+  .bug { border-color:var(--amber); }
+  .bug h2 { border:0; margin-top:0; padding-top:0; color:var(--amber); }
+  .btn { display:inline-block; background:var(--accent); color:#fff; border-radius:6px; padding:8px 14px; font-weight:600; margin:6px 0 2px; }
+  .btn:hover { text-decoration:none; filter:brightness(1.1); }
+  .muted { color:var(--muted); }
+  li { margin:3px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1><span>◉</span> DATV TX (M0CKE) – Help</h1>
+  <p class="sub">A DATV transmitter for QO-100 and terrestrial bands, for Windows and Linux. Based on DATV-NotSoEasy by DL5OCD.</p>
+  <nav>
+    <a href="#start">Getting started</a>
+    <a href="#hardware">Hardware</a>
+    <a href="#picture">Best picture</a>
+    <a href="#power">Power</a>
+    <a href="#obs">OBS</a>
+    <a href="#trouble">Troubleshooting</a>
+    <a href="#logs">Log files</a>
+    <a href="#bugs">Reporting a bug</a>
+  </nav>
+</header>
+
+<div class="card bug" id="bugs-top">
+  <h2>Found a bug?</h2>
+  <p>Email <a href="mailto:jim@m0cke.co.uk?subject=DATV%20TX%20bug%20report">jim@m0cke.co.uk</a> and attach today's log file.
+  See <a href="#bugs">Reporting a bug</a> for what to include.</p>
+  <a class="btn" href="mailto:jim@m0cke.co.uk?subject=DATV%20TX%20bug%20report&amp;body=Version%20(from%20the%20title%20bar)%3A%0AWindows%20or%20Linux%3A%0AHardware%20and%20firmware%3A%0AWhat%20I%20did%3A%0AWhat%20happened%3A%0AWhat%20I%20expected%3A%0A%0A(Please%20attach%20the%20log%20file%3A%20STATUS%20tab%20-%3E%20OPEN%20LOG%20FOLDER)">Email a bug report</a>
+</div>
+
+<h2 id="start">Getting started</h2>
+<ol>
+  <li><b>SETTINGS → Station:</b> enter your <b>callsign</b>. It's sent as the DVB service name (and used in the Pluto MQTT topics). START won't run without it.</li>
+  <li><b>SETTINGS → Hardware:</b> choose your radio (see <a href="#hardware">Hardware</a>) and fill in its address or port.</li>
+  <li><b>SOURCE tab:</b> choose the input and a camera and microphone (or OBS's virtual camera, PRISM Live Studio, or a video file).</li>
+  <li><b>DVB tab:</b> pick the standard (DVB-S / DVB-S2), constellation, symbol rate and FEC, then the codec, image size, frame rate and audio. It shows the transport-stream bitrate and how much is left for the video.</li>
+  <li>In the <b>TRANSMIT</b> panel, set the frequency (or click a channel on the spectrum) and the POWER slider.</li>
+  <li>Press <b>START</b> to begin encoding, then <b>PTT</b> to go on air. Press PTT again to go off air and STOP to finish.</li>
+</ol>
+<p>Use the <b>MEMORIES</b> tab to save complete set-ups (frequency, mode, source, power) and recall them with one click.
+<b>COMPACT</b> shrinks the window to the essentials; <b>ON TOP</b> keeps it above other windows.
+<b>SPECTRUM</b> shows the QO-100 wideband transponder with the band plan along the bottom.</p>
+<p class="muted">Always start on a dummy load or with low power when trying new hardware or settings.</p>
+
+<h2 id="hardware">Hardware</h2>
+<table>
+  <tr><th>Hardware</th><th>What to set</th><th>Notes</th></tr>
+  <tr><td>Pluto – F5OEO firmware (MQTT)</td><td>Pluto IP. Use <b>Send callsign</b> in Settings once, then reboot the Pluto.</td><td>Power, frequency and PTT are live. Telemetry shows on the STATUS tab.</td></tr>
+  <tr><td>Pluto – 0303 firmware</td><td>Pluto IP.</td><td>Uses the Pluto's web control (the same settings as its own web page). The callsign is sent at each START.</td></tr>
+  <tr><td>Pluto – standard ADI firmware (and clones)</td><td>Pluto IP, or <code>usb</code> for USB.</td><td>This PC makes the DVB signal and streams it to the Pluto (libiio). On Linux: <code>sudo apt install libiio0</code>.</td></tr>
+  <tr><td>LimeSDR Mini</td><td>—</td><td>Windows: FTDI D3XX driver. Linux: <code>sudo apt install limesuite</code>. "Lime calibration at start" can be turned off in Settings.</td></tr>
+  <tr><td>HackRF One</td><td>—</td><td>Windows: WinUSB driver via Zadig. Linux: <code>sudo apt install hackrf</code>.</td></tr>
+  <tr><td>BATC Muntjac</td><td>COM port, or blank to find it.</td><td>DVB-S2 QPSK / 8PSK, 125–1000 kS. "23" means COM23.</td></tr>
+  <tr><td>ESP32-C3 (SP8ESA ESP32-DATV firmware)</td><td>COM port, or blank to find it.</td><td>Flash the firmware with C3CAST. DVB-S2 QPSK on 13 cm, roll-off 0.35. Needs filtering and a PA on air. Close C3CAST before START.</td></tr>
+  <tr><td>Local test</td><td>—</td><td>Nothing is transmitted: use it to try the encoder and watch the stream.</td></tr>
+</table>
+<p class="muted">Linux: for a Muntjac or ESP32-C3 on USB, add yourself to the dialout group (<code>sudo usermod -aG dialout $USER</code>), then log out and back in.</p>
+
+<h2 id="picture">Getting the best picture</h2>
+<ul>
+  <li><b>Use H.265 (HEVC)</b> where your graphics card or CPU can: it gives a much better picture than H.264 at DATV bitrates.</li>
+  <li><b>Lower the frame rate before the resolution.</b> At low symbol rates, 15 fps (or 10 fps) looks far better than 25–30 fps, because each frame gets more bits.</li>
+  <li><b>Smooth motion</b> (DVB tab) blends frames at 10 fps and below so movement looks less jumpy.</li>
+  <li>A slower <b>Speed preset</b> (DVB tab) gives a cleaner picture if your PC keeps up.</li>
+  <li><b>Audio:</b> Mono or Stereo is plenty. Lower audio bitrates leave more for the picture.</li>
+  <li>The <b>Video bitrate</b> line on the DVB tab turns amber when the bitrate is too low for the chosen resolution and frame rate.</li>
+</ul>
+
+<h2 id="power">Power</h2>
+<p>The POWER slider is in dB below the radio's full output (0 dB = full). Changes are sent live while transmitting.
+<b>Settings → Power limit</b> caps the top of the slider for every radio.</p>
+<p><b>ESP32-C3:</b> the slider covers firmware levels 75 to 125 (−10.5 to −6 dB), where the signal is cleanest; about −8 dB is best.
+Use an attenuator if you need less power. The ends can be changed in Settings → ESP32-C3 DATV.</p>
+
+<h2 id="obs">OBS and other video sources</h2>
+<p>Choose <b>OBS Virtual Camera</b> as the video device. If OBS isn't running when you press START, DATV TX opens it with the
+virtual camera on and waits for it (Settings → Input: <i>Start OBS automatically</i>, <i>OBS program</i>, <i>OBS start-up wait</i>).
+PRISM Live Studio's virtual camera works the same way.</p>
+
+<h2 id="trouble">Troubleshooting</h2>
+<table>
+  <tr><th>Problem</th><th>What to try</th></tr>
+  <tr><td>"Enter your callsign…" at START</td><td>Settings → Station → Callsign.</td></tr>
+  <tr><td>Encoder stops straight away</td><td>Look at the last lines on the STATUS tab or in the log file. Try Stereo audio and H.264 to rule out the codec, then change one thing at a time.</td></tr>
+  <tr><td>"Camera in use" / no picture</td><td>Close other programs using the camera (Teams, Zoom, the Windows Camera app, OBS's own preview of the same camera).</td></tr>
+  <tr><td>NVENC (NVIDIA) errors</td><td>Update the NVIDIA driver. Older cards without H.265 B-frames still work; DATV TX uses a compatible FFmpeg for them automatically.</td></tr>
+  <tr><td>COM port "not found" or "in use"</td><td>Check the port in Device Manager (Windows) or <code>ls /dev/ttyACM*</code> (Linux); close C3CAST or serial monitors; or leave the port blank to find the board.</td></tr>
+  <tr><td>PTT shows N/A on a Pluto</td><td>Make sure the Hardware type matches the Pluto's firmware (F5OEO MQTT, 0303, or standard ADI).</td></tr>
+  <tr><td>Signal not decoding at the receiver</td><td>Check frequency, symbol rate, FEC and DVB-S/S2 match the receiver; reduce the video bitrate (the TS must not overfill).</td></tr>
+  <tr><td>Linux: no menu entry after install</td><td>Log out and back in, or run <code>~/.local/bin/datvtx</code>.</td></tr>
+</table>
+
+<h2 id="logs">Log files</h2>
+<p>Everything shown on the STATUS tab is also written to a daily log file. Press <b>OPEN LOG FOLDER</b> on the STATUS tab to find it.</p>
+<ul>
+  <li>Windows: <code>%APPDATA%\DatvTx\logs</code></li>
+  <li>Linux: <code>~/.config/DatvTx/logs</code></li>
+</ul>
+<p>Files are named <code>datvtx-YYYY-MM-DD.log</code>. Settings are kept in the folder above the logs.</p>
+
+<h2 id="bugs">Reporting a bug</h2>
+<p>Email <a href="mailto:jim@m0cke.co.uk?subject=DATV%20TX%20bug%20report">jim@m0cke.co.uk</a> with:</p>
+<ul>
+  <li>the <b>version</b> (shown in the title bar, e.g. v1.2.8) and whether it's <b>Windows or Linux</b>;</li>
+  <li>your <b>hardware</b> and its firmware (e.g. Pluto with F5OEO 0303, LimeSDR Mini, ESP32-C3);</li>
+  <li><b>what you did</b>, what happened, and what you expected;</li>
+  <li><b>the log file</b> from the day it happened (STATUS tab → OPEN LOG FOLDER), attached;</li>
+  <li>a <b>screenshot</b> if it helps.</li>
+</ul>
+<p>Releases and the source code: <a href="https://github.com/makidoja/datv_tx/releases">github.com/makidoja/datv_tx</a>.
+DATV TX checks for new versions at start-up and shows a link in the header when one is available.</p>
+
+<h2>Credits</h2>
+<p class="muted">Based on DATV-NotSoEasy by DL5OCD. Pluto firmware by F5OEO; ESP32-DATV firmware by SP8ESA; C3CAST by HB9IIU;
+Muntjac by the BATC; DVB modulation by libdvbmod; encoding by FFmpeg. DATV TX by Jim, M0CKE.</p>
+
+</div>
+</body>
+</html>
