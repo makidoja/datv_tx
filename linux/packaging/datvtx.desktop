@@ -5,6 +5,6 @@ Comment=DATV transmitter for QO-100 and terrestrial (Pluto, LimeSDR, HackRF, Mun
 Exec=datvtx
 Icon=datvtx
 Terminal=false
-Categories=HamRadio;AudioVideo;Network;
+Categories=Network;HamRadio;
 StartupWMClass=datvtx
 Keywords=DATV;QO-100;Pluto;LimeSDR;HackRF;ham;amateur;
