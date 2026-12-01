@@ -67,14 +67,21 @@ encoder streams to the radio itself).
 ## Linux
 
 A Linux version (PC, x86-64) is built from the same core code with an Avalonia interface that looks and
-works like the Windows app. Download the `.AppImage` from the release, make it executable and run it:
+works like the Windows app. The .NET runtime is included.
+
+**Install (recommended):** download `DatvTx-M0CKE-<version>-linux-installer.run` and run it as your normal
+user (no sudo):
 
 ```
-chmod +x DatvTx-M0CKE-*-x86_64.AppImage
-./DatvTx-M0CKE-*-x86_64.AppImage
+sh DatvTx-M0CKE-*-linux-installer.run
 ```
 
-There is also a `.tar.gz` (run `datvtx` from the unpacked folder). The .NET runtime is included.
+It installs into your home folder (`~/.local/share/datvtx`), adds **DATV TX (M0CKE)** with its icon to the
+applications menu, and a `datvtx` command. Running a newer installer updates it; settings in `~/.config/DatvTx`
+are kept. To remove it: `~/.local/share/datvtx/uninstall.sh`.
+
+The same files come as a `.tar.gz` (unpack it and run `./install.sh`, or run `app/datvtx` without installing),
+and as an `.AppImage` that runs without installing (`chmod +x` it, then run it).
 
 **Install once (Ubuntu / Debian names):**
 

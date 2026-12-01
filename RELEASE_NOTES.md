@@ -1,3 +1,14 @@
+## DATV TX (M0CKE) v1.2.7
+
+### Changed
+- **Linux installs properly now:** download `DatvTx-M0CKE-1.2.7-linux-installer.run` and run
+  `sh DatvTx-M0CKE-1.2.7-linux-installer.run` (no sudo). It installs into your home folder, adds
+  **DATV TX (M0CKE)** with the same icon as Windows to the applications menu, and a `datvtx` command. Running a
+  newer installer updates it; your settings are kept. Remove it with `~/.local/share/datvtx/uninstall.sh`.
+  The installer also reminds you if FFmpeg is missing or you need the `dialout` group for a Muntjac / ESP32-C3.
+- The Linux window now shows the app icon in the dock / taskbar.
+- The `.tar.gz` now has the program in an `app/` folder with `install.sh` alongside. The AppImage is unchanged.
+
 ## DATV TX (M0CKE) v1.2.6
 
 ### Added

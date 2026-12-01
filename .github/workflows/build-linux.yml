@@ -76,20 +76,46 @@ jobs:
       - name: AppImage and tarball
         run: |
           v=${{ steps.ver.outputs.version }}
-          mkdir -p AppDir/usr/lib/datvtx AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
+          python3 tools/ico_to_png.py Assets/DatvTx.ico icons
+          mkdir -p AppDir/usr/lib/datvtx AppDir/usr/share/applications
           cp -a out-linux/. AppDir/usr/lib/datvtx/
           cp linux/packaging/AppRun AppDir/AppRun
           cp linux/packaging/datvtx.desktop AppDir/datvtx.desktop
           cp linux/packaging/datvtx.desktop AppDir/usr/share/applications/
-          cp Assets/DatvTx.png AppDir/datvtx.png
-          cp Assets/DatvTx.png AppDir/usr/share/icons/hicolor/256x256/apps/datvtx.png
+          cp icons/256x256/datvtx.png AppDir/datvtx.png
+          for d in icons/*; do mkdir -p "AppDir/usr/share/icons/hicolor/$(basename $d)/apps"; cp "$d/datvtx.png" "AppDir/usr/share/icons/hicolor/$(basename $d)/apps/"; done
           desktop-file-validate AppDir/datvtx.desktop
           chmod -R a+rX AppDir
           curl -sL --fail --retry 5 -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x appimagetool
           ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir "DatvTx-M0CKE-$v-x86_64.AppImage"
-          tar -czf "DatvTx-M0CKE-$v-linux-x64.tar.gz" -C out-linux --transform "s,^\.,datvtx-$v," .
-          ls -la *.AppImage *.tar.gz
+
+          # Installer package: datvtx-<v>/{app/, icons/, install.sh, datvtx.desktop, VERSION}
+          pkg="datvtx-$v"
+          mkdir -p "pkg/$pkg"
+          cp -a out-linux "pkg/$pkg/app"
+          cp -a icons "pkg/$pkg/icons"
+          cp linux/packaging/install.sh linux/packaging/datvtx.desktop "pkg/$pkg/"
+          echo "$v" > "pkg/$pkg/VERSION"
+          chmod +x "pkg/$pkg/install.sh" "pkg/$pkg/app/datvtx"
+          chmod -R a+rX pkg
+          tar -czf "DatvTx-M0CKE-$v-linux-x64.tar.gz" -C pkg "$pkg"
+          cat linux/packaging/installer-header.sh "DatvTx-M0CKE-$v-linux-x64.tar.gz" > "DatvTx-M0CKE-$v-linux-installer.run"
+          chmod +x "DatvTx-M0CKE-$v-linux-installer.run"
+
+          # Prove the installer works: install, check the files, uninstall, all in a throwaway home.
+          th="$(mktemp -d)"
+          HOME="$th" XDG_DATA_HOME= sh "DatvTx-M0CKE-$v-linux-installer.run"
+          test -x "$th/.local/share/datvtx/app/datvtx"
+          test -L "$th/.local/bin/datvtx"
+          test -f "$th/.local/share/icons/hicolor/256x256/apps/datvtx.png"
+          desktop-file-validate "$th/.local/share/applications/datvtx.desktop"
+          grep -q "^Exec=\"$th/.local/share/datvtx/app/datvtx\"" "$th/.local/share/applications/datvtx.desktop"
+          HOME="$th" XDG_DATA_HOME= sh "$th/.local/share/datvtx/uninstall.sh"
+          test ! -e "$th/.local/share/datvtx" && test ! -e "$th/.local/share/applications/datvtx.desktop"
+          rm -rf "$th"
+          echo "installer round trip OK"
+          ls -la *.AppImage *.tar.gz *.run
 
       - uses: actions/upload-artifact@v4
         with:
@@ -97,6 +123,7 @@ jobs:
           path: |
             *.AppImage
             *.tar.gz
+            *.run
             selftest.log
 
       - uses: actions/upload-artifact@v4
@@ -119,4 +146,4 @@ jobs:
         if: ${{ inputs.release_tag != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ inputs.release_tag }}" *.AppImage *.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "${{ inputs.release_tag }}" *.AppImage *.tar.gz *.run --clobber --repo "$GITHUB_REPOSITORY"

@@ -41,7 +41,8 @@ namespace DatvTx.LinuxUi
 
         public static AppBuilder BuildAvaloniaApp()
         {
-            return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace();
+            // WmClass matches StartupWMClass in datvtx.desktop, so the dock/taskbar shows the menu icon.
+            return AppBuilder.Configure<App>().UsePlatformDetect().With(new X11PlatformOptions { WmClass = "datvtx" }).WithInterFont().LogToTrace();
         }
 
         private static int Screenshots(string dir)

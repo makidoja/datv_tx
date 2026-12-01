@@ -6,3 +6,5 @@ Exec=datvtx
 Icon=datvtx
 Terminal=false
 Categories=HamRadio;AudioVideo;Network;
+StartupWMClass=datvtx
+Keywords=DATV;QO-100;Pluto;LimeSDR;HackRF;ham;amateur;
