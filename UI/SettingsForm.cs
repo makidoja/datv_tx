@@ -25,6 +25,7 @@ namespace DatvTx.UI
             Size = new Size(Theme.S(720), Theme.S(760));
             MinimumSize = new Size(Theme.S(560), Theme.S(500));
             AutoScaleMode = AutoScaleMode.None;
+            Load += (s, e) => Rounded.Apply(this);
 
             _grid = new PropertyGrid
             {

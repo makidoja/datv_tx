@@ -46,7 +46,7 @@ namespace DatvTx.LinuxUi
 
         // header
         private TextBlock _lblHardware, _lblHelp, _lblCredit;
-        private Button _btnConnect, _btnSettings, _btnSpectrum, _btnHelp, _lnkUpdate;
+        private Button _btnConnect, _btnSettings, _btnSpectrum, _btnHelp, _btnDonate, _lnkUpdate;
         private string _updateUrl;
 
         // layout
@@ -186,6 +186,7 @@ namespace DatvTx.LinuxUi
                 Background = LTheme.B(LTheme.LogBg),
                 Foreground = LTheme.B(LTheme.Muted),
                 BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(LTheme.Radius),
                 FontFamily = LTheme.Mono,
                 FontSize = 11.5
             };
@@ -228,6 +229,11 @@ namespace DatvTx.LinuxUi
             g.Children.Add(mid);
 
             var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+            _btnDonate = LTheme.Button("♥ DONATE"); _btnDonate.Width = 104; _btnDonate.Height = 38;
+            _btnDonate.Content = new TextBlock { Inlines = new Avalonia.Controls.Documents.InlineCollection {
+                new Avalonia.Controls.Documents.Run("♥  ") { Foreground = LTheme.B(Color.FromRgb(255, 94, 91)) },
+                new Avalonia.Controls.Documents.Run("DONATE") } };
+            _btnDonate.Click += (s, e) => OpenUrl(Platform.DonateUrl);
             _btnHelp = LTheme.Button("HELP"); _btnHelp.Width = 70; _btnHelp.Height = 38;
             _btnHelp.Click += (s, e) => OpenUrl(Platform.HelpTarget);
             _btnSpectrum = LTheme.Button("SPECTRUM"); _btnSpectrum.Width = 124; _btnSpectrum.Height = 38;
@@ -236,7 +242,7 @@ namespace DatvTx.LinuxUi
             _btnConnect.Click += async (s, e) => await ToggleConnectionAsync();
             _btnSettings = LTheme.Button("SETTINGS"); _btnSettings.Width = 100; _btnSettings.Height = 38;
             _btnSettings.Click += async (s, e) => await OpenSettings();
-            right.Children.Add(_btnHelp); right.Children.Add(_btnSpectrum); right.Children.Add(_btnConnect); right.Children.Add(_btnSettings);
+            right.Children.Add(_btnDonate); right.Children.Add(_btnHelp); right.Children.Add(_btnSpectrum); right.Children.Add(_btnConnect); right.Children.Add(_btnSettings);
             Grid.SetColumn(right, 2);
             g.Children.Add(right);
 
@@ -385,7 +391,7 @@ namespace DatvTx.LinuxUi
             _chkPilots = LTheme.Check("Pilot symbols");
             grid.Add("", _chkPilots);
 
-            _numDGain = new NumericUpDown { Minimum = -20, Maximum = 3, Increment = 0.25m, FormatString = "0.00", Value = 0, Background = LTheme.B(LTheme.Surface2), Foreground = LTheme.B(LTheme.Text), BorderBrush = LTheme.B(LTheme.Border) };
+            _numDGain = new NumericUpDown { Minimum = -20, Maximum = 3, Increment = 0.25m, FormatString = "0.00", Value = 0, Background = LTheme.B(LTheme.Surface2), Foreground = LTheme.B(LTheme.Text), BorderBrush = LTheme.B(LTheme.SoftBorder), CornerRadius = new CornerRadius(LTheme.Radius) };
             _numDGain.ValueChanged += async (s, e) => { if (CanLive()) await Live(() => _tx.SetDigitalGainAsync((double)(_numDGain.Value ?? 0)), "Digital gain " + (_numDGain.Value ?? 0).ToString("0.00", Inv) + " dB"); };
             grid.Add("Digital gain (dB)", _numDGain);
 
@@ -436,7 +442,7 @@ namespace DatvTx.LinuxUi
             titleLabel.TextWrapping = TextWrapping.NoWrap;
             value = LTheme.Label("", 16, true, LTheme.Text);
             value.HorizontalAlignment = HorizontalAlignment.Center;
-            var box = new Border { Background = LTheme.B(LTheme.Surface2), Child = value, Height = 36, Margin = new Thickness(0, 4, 0, 0) };
+            var box = new Border { Background = LTheme.B(LTheme.Surface2), CornerRadius = new CornerRadius(LTheme.Radius), BorderBrush = LTheme.B(LTheme.SoftBorder), BorderThickness = new Thickness(1), Child = value, Height = 36, Margin = new Thickness(0, 4, 0, 0) };
             var sp = new StackPanel();
             sp.Children.Add(titleLabel);
             sp.Children.Add(box);
@@ -489,7 +495,7 @@ namespace DatvTx.LinuxUi
 
         private Control BuildMemoriesPage()
         {
-            _lstMem = new ListBox { Background = LTheme.B(LTheme.Surface2), Foreground = LTheme.B(LTheme.Text) };
+            _lstMem = new ListBox { Background = LTheme.B(LTheme.Surface2), Foreground = LTheme.B(LTheme.Text), CornerRadius = new CornerRadius(LTheme.Radius) };
             _lstMem.ItemTemplate = new FuncDataTemplate<TxMemory>((m, ns) =>
             {
                 var sp = new StackPanel { Margin = new Thickness(2, 1) };
@@ -578,7 +584,7 @@ namespace DatvTx.LinuxUi
             stack.Children.Add(_lblDownlink);
 
             _lblDbb = LTheme.Label("", 13.5, true);
-            _dbbBox = new Border { Background = LTheme.B(LTheme.Surface2), Padding = new Thickness(6, 4), Child = _lblDbb, Margin = new Thickness(0, 2, 0, 6) };
+            _dbbBox = new Border { Background = LTheme.B(LTheme.Surface2), CornerRadius = new CornerRadius(LTheme.Radius), BorderBrush = LTheme.B(LTheme.SoftBorder), BorderThickness = new Thickness(1), Padding = new Thickness(6, 4), Child = _lblDbb, Margin = new Thickness(0, 2, 0, 6) };
             stack.Children.Add(_dbbBox);
 
             stack.Children.Add(LTheme.Label("TRANSMISSION", 11.5, true));
@@ -630,7 +636,7 @@ namespace DatvTx.LinuxUi
             _lblPower = LTheme.Label("", 11, true, LTheme.Text);
             _lblPower.TextAlignment = TextAlignment.Center;
             _lblPower.HorizontalAlignment = HorizontalAlignment.Center;
-            var powerBox = new Border { Background = LTheme.B(LTheme.Surface2), Child = _lblPower, Height = 40, Padding = new Thickness(2) };
+            var powerBox = new Border { Background = LTheme.B(LTheme.Surface2), CornerRadius = new CornerRadius(LTheme.Radius), BorderBrush = LTheme.B(LTheme.SoftBorder), BorderThickness = new Thickness(1), Child = _lblPower, Height = 40, Padding = new Thickness(2) };
             var powerTitle = LTheme.Label("POWER", 10, true);
             powerTitle.HorizontalAlignment = HorizontalAlignment.Center;
             var power = new Grid { RowDefinitions = new RowDefinitions("22,*,40"), Margin = new Thickness(4, 0, 0, 0) };

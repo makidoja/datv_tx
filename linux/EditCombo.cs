@@ -33,12 +33,12 @@ namespace DatvTx.LinuxUi
             Box = new TextBox
             {
                 Background = LTheme.B(LTheme.Surface2),
-                BorderBrush = LTheme.B(LTheme.Border),
+                BorderBrush = LTheme.B(LTheme.SoftBorder),
                 Foreground = LTheme.B(LTheme.Text),
                 FontSize = 13,
                 MinHeight = 28,
                 VerticalContentAlignment = VerticalAlignment.Center,
-                CornerRadius = new CornerRadius(3, 0, 0, 3)
+                CornerRadius = new CornerRadius(LTheme.Radius, 0, 0, LTheme.Radius)
             };
             Box.TextChanged += (s, e) =>
             {
@@ -48,7 +48,12 @@ namespace DatvTx.LinuxUi
             };
             _arrow = new Button
             {
-                Content = "▾",
+                // chevron, as the other drop-downs
+                Content = new Avalonia.Controls.Shapes.Path
+                {
+                    Data = Geometry.Parse("M0,0 L4.5,4.5 L9,0"), Stroke = LTheme.B(LTheme.Text), StrokeThickness = 1.5,
+                    StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round, Width = 10, Height = 6
+                },
                 Width = 26,
                 Padding = new Thickness(0),
                 FontSize = 13,
@@ -56,10 +61,10 @@ namespace DatvTx.LinuxUi
                 VerticalContentAlignment = VerticalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Stretch,
                 Background = LTheme.B(LTheme.Surface2),
-                BorderBrush = LTheme.B(LTheme.Border),
+                BorderBrush = LTheme.B(LTheme.SoftBorder),
                 BorderThickness = new Thickness(0, 1, 1, 1),
                 Foreground = LTheme.B(LTheme.Text),
-                CornerRadius = new CornerRadius(0, 3, 3, 0),
+                CornerRadius = new CornerRadius(0, LTheme.Radius, LTheme.Radius, 0),
                 Focusable = false
             };
             _list = new ListBox
@@ -71,7 +76,7 @@ namespace DatvTx.LinuxUi
             };
             _popup = new Popup
             {
-                Child = new Border { BorderBrush = LTheme.B(LTheme.Border), BorderThickness = new Thickness(1), Child = _list },
+                Child = new Border { BorderBrush = LTheme.B(LTheme.SoftBorder), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(LTheme.Radius), ClipToBounds = true, Child = _list },
                 Placement = PlacementMode.Bottom,
                 IsLightDismissEnabled = true,
                 PlacementTarget = this

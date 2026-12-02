@@ -49,7 +49,7 @@ namespace DatvTx.UI
 
         public static Panel Card()
         {
-            return new Panel { BackColor = Surface, ForeColor = Text, Padding = new Padding(S(14), S(10), S(14), S(12)) };
+            return new Panel { BackColor = Surface, ForeColor = Text, Padding = new Padding(S(14), S(10), S(14), S(12)), Tag = Rounded.CardTag };
         }
 
         public static Label CardTitle(string text)

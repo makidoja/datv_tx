@@ -28,6 +28,9 @@ namespace DatvTx.LinuxUi
         public static readonly Color Text = Color.FromRgb(242, 247, 252);
         public static readonly Color Muted = Color.FromRgb(142, 165, 190);
         public static readonly Color LogBg = Color.FromRgb(9, 24, 39);
+        /// <summary>OpenTuner (M0CKE) rounded look: 6 px corners and a softer border on buttons, fields and boxes.</summary>
+        public static readonly Color SoftBorder = Color.FromRgb(46, 78, 108);
+        public const double Radius = 6;
 
         public static IBrush B(Color c) { return new SolidColorBrush(c); }
 
@@ -72,6 +75,9 @@ namespace DatvTx.LinuxUi
         public static void AddStyles(Styles styles)
         {
             // Disabled controls: same face, greyed text (the palette's disabled colours handle the rest).
+            // Fluent controls (drop-downs, text and number boxes, lists, pop-ups) take their corners from these.
+            styles.Resources["ControlCornerRadius"] = new CornerRadius(Radius);
+            styles.Resources["OverlayCornerRadius"] = new CornerRadius(Radius);
         }
 
         public static TextBlock Label(string text, double size = 12, bool semi = false, Color? colour = null)
@@ -92,7 +98,7 @@ namespace DatvTx.LinuxUi
             return new Border
             {
                 Background = B(Surface),
-                CornerRadius = new CornerRadius(4),
+                CornerRadius = new CornerRadius(Radius),
                 Padding = padding ?? new Thickness(14, 10, 14, 12),
                 Child = child
             };
@@ -109,7 +115,7 @@ namespace DatvTx.LinuxUi
                 VerticalContentAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Stretch,
-                CornerRadius = new CornerRadius(3),
+                CornerRadius = new CornerRadius(Radius),
                 BorderThickness = new Thickness(1),
                 Foreground = B(Text),
                 Padding = new Thickness(8, 4)
@@ -121,7 +127,7 @@ namespace DatvTx.LinuxUi
         public static void Paint(Button b, Color fill, Color border)
         {
             b.Background = B(fill);
-            b.BorderBrush = B(border);
+            b.BorderBrush = B(border == Border ? SoftBorder : border);
         }
 
         public static ComboBox Combo()
@@ -131,7 +137,8 @@ namespace DatvTx.LinuxUi
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Center,
                 Background = B(Surface2),
-                BorderBrush = B(Border),
+                BorderBrush = B(SoftBorder),
+                CornerRadius = new CornerRadius(Radius),
                 Foreground = B(Text),
                 FontSize = 13,
                 MinHeight = 28,
@@ -146,7 +153,8 @@ namespace DatvTx.LinuxUi
             return new TextBox
             {
                 Background = B(Surface2),
-                BorderBrush = B(Border),
+                BorderBrush = B(SoftBorder),
+                CornerRadius = new CornerRadius(Radius),
                 Foreground = B(Text),
                 FontSize = 13,
                 MinHeight = 28,

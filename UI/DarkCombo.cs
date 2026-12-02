@@ -230,33 +230,41 @@ namespace DatvTx.UI
 
             using (var g = Graphics.FromHwnd(Handle))
             using (var b = new SolidBrush(back))
+            using (var outside = new SolidBrush(Rounded.ParentColour(this)))
             {
                 bool drawText = DropDownStyle == ComboBoxStyle.DropDownList || !Enabled;
-                if (drawText)
+                Rectangle item = Rectangle.Empty;
+                if (!drawText)
                 {
-                    g.FillRectangle(b, r);
-                    string text = SelectedIndex >= 0 ? GetItemText(SelectedItem) : Text;
-                    TextRenderer.DrawText(g, text, Font, new Rectangle(r.Left + Theme.S(6), r.Top, r.Width - bw - Theme.S(6), r.Height), fore,
-                        TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-                }
-                else
-                {
-                    // keep the live edit box; paint the frame and button area around it
+                    // editable: keep the live edit box, paint the rounded frame and button round it
                     var info = new COMBOBOXINFO { cbSize = Marshal.SizeOf(typeof(COMBOBOXINFO)) };
-                    Rectangle item = Rectangle.Empty;
                     if (GetComboBoxInfo(Handle, ref info))
                         item = Rectangle.FromLTRB(info.rcItem.Left, info.rcItem.Top, info.rcItem.Right, info.rcItem.Bottom);
-                    using (var reg = new Region(r))
-                    {
-                        if (!item.IsEmpty) reg.Exclude(item);
-                        g.FillRegion(b, reg);
-                    }
+                    if (!item.IsEmpty) g.SetClip(item, System.Drawing.Drawing2D.CombineMode.Exclude);
+                }
+                g.FillRectangle(outside, r);
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using (var path = Rounded.RoundRect(new Rectangle(0, 0, r.Width - 1, r.Height - 1), Rounded.Radius))
+                using (var p = new Pen(border == Theme.Border ? Rounded.SoftBorder : Rounded.FocusBorder))
+                {
+                    g.FillPath(b, path);
+                    g.DrawPath(p, path);
+                }
+                if (drawText)
+                {
+                    string text = SelectedIndex >= 0 ? GetItemText(SelectedItem) : Text;
+                    TextRenderer.DrawText(g, text, Font, new Rectangle(r.Left + Theme.S(7), r.Top, r.Width - bw - Theme.S(7), r.Height), fore,
+                        TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 }
 
-                using (var f = Theme.Ui(7.5f))
-                    TextRenderer.DrawText(g, "▼", f, btn, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-                using (var p = new Pen(border))
-                    g.DrawRectangle(p, 0, 0, r.Width - 1, r.Height - 1);
+                // chevron, as OpenTuner (M0CKE) and the Linux drop-downs
+                float cx = btn.Left + btn.Width / 2f - Theme.S(2), cy = btn.Top + btn.Height / 2f;
+                float w = Theme.S(4) + 0.5f, h = Theme.S(2) + 0.5f;
+                using (var p = new Pen(Rounded.Blend(fore, back, 0.2f), 1.6f * Theme.Scale))
+                {
+                    p.StartCap = p.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                    g.DrawLines(p, new[] { new PointF(cx - w, cy - h), new PointF(cx, cy + h), new PointF(cx + w, cy - h) });
+                }
             }
         }
     }

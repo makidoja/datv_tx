@@ -35,7 +35,7 @@ namespace DatvTx.UI
 
         // header
         private Label _lblHardware, _lblHelp;
-        private Button _btnConnect, _btnSettings, _btnSpectrum, _btnHelp;
+        private Button _btnConnect, _btnSettings, _btnSpectrum, _btnHelp, _btnDonate;
 
         // spectrum
         private QoSpectrum _spectrum;
@@ -97,6 +97,7 @@ namespace DatvTx.UI
             AutoScaleMode = AutoScaleMode.None;
 
             BuildUi();
+            Rounded.Apply(this);   // OpenTuner (M0CKE) rounded buttons, boxes and fields
             CreateTransmitter();
             ApplyParams(_s.LastRun ?? new TxParams());
             RefreshMemories();
@@ -272,6 +273,13 @@ namespace DatvTx.UI
                 catch (Exception ex) { AppendLog("Could not open the help: " + ex.Message); }
             };
 
+            _btnDonate = Theme.Button("♥ DONATE");
+            _btnDonate.Size = new Size(S(96), S(38));
+            _btnDonate.Click += (s, e) =>
+            {
+                try { Process.Start(new ProcessStartInfo(Platform.DonateUrl) { UseShellExecute = true }); } catch { }
+            };
+
             _lnkUpdate = new LinkLabel
             {
                 AutoSize = true, Visible = false, Font = Theme.Semi(8.5f),
@@ -286,15 +294,16 @@ namespace DatvTx.UI
             _lnkUpdate.Location = new Point(credit.Right + S(6), credit.Top);
             _lnkUpdate.VisibleChanged += (s, e) => { if (layout != null) layout(); };
             _lnkUpdate.SizeChanged += (s, e) => { if (layout != null) layout(); };
-            p.Controls.AddRange(new Control[] { title, credit, _lnkUpdate, _lblHardware, _lblHelp, _btnHelp, _btnSpectrum, _btnConnect, _btnSettings });
+            p.Controls.AddRange(new Control[] { title, credit, _lnkUpdate, _lblHardware, _lblHelp, _btnDonate, _btnHelp, _btnSpectrum, _btnConnect, _btnSettings });
             layout = () =>
             {
                 _btnSettings.Location = new Point(p.Width - _btnSettings.Width - S(14), S(15));
                 _btnConnect.Location = new Point(_btnSettings.Left - _btnConnect.Width - S(8), S(15));
                 _btnSpectrum.Location = new Point(_btnConnect.Left - _btnSpectrum.Width - S(8), S(15));
                 _btnHelp.Location = new Point(_btnSpectrum.Left - _btnHelp.Width - S(8), S(15));
+                _btnDonate.Location = new Point(_btnHelp.Left - _btnDonate.Width - S(8), S(15));
                 int left = Math.Max(title.Right, _lnkUpdate.Visible ? _lnkUpdate.Right : credit.Right) + S(24);
-                int width = Math.Max(S(60), _btnHelp.Left - left - S(12));
+                int width = Math.Max(S(60), _btnDonate.Left - left - S(12));
                 _lblHardware.SetBounds(left, S(12), width, S(22));
                 _lblHelp.SetBounds(left, S(34), width, S(32));
             };
