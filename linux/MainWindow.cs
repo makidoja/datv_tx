@@ -199,12 +199,12 @@ namespace DatvTx.LinuxUi
 
         private Control BuildHeader()
         {
-            var g = new Grid { ColumnDefinitions = new ColumnDefinitions("320,*,Auto") };
+            var g = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
 
             var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
             left.Children.Add(LTheme.Label("◉  " + ProductTitle, 19, true, LTheme.Text));
             var creditRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(4, 2, 0, 0) };
-            _lblCredit = LTheme.Label("v" + Program.Version + "  •  based on DATV-NotSoEasy by DL5OCD", 11.5);
+            _lblCredit = LTheme.Label("v" + Program.Version + "  •  based on DATV-NotSoEasy", 11.5);
             _lnkUpdate = new Button
             {
                 IsVisible = false, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0),
@@ -216,10 +216,12 @@ namespace DatvTx.LinuxUi
             left.Children.Add(creditRow);
             g.Children.Add(left);
 
-            var mid = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0) };
+            var mid = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24, 0, 12, 0) };
             _lblHardware = LTheme.Label("", 13.5, true, LTheme.Text);
             _lblHelp = LTheme.Label("", 11.5);
             _lblHelp.MaxHeight = 34;
+            _lblHardware.TextTrimming = TextTrimming.CharacterEllipsis;
+            _lblHelp.TextTrimming = TextTrimming.CharacterEllipsis;
             mid.Children.Add(_lblHardware);
             mid.Children.Add(_lblHelp);
             Grid.SetColumn(mid, 1);

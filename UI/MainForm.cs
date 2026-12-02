@@ -247,9 +247,10 @@ namespace DatvTx.UI
             p.Margin = new Padding(S(0));
 
             var title = new Label { Text = "◉  " + ProductTitle, AutoSize = true, Location = new Point(S(16), S(8)), ForeColor = Theme.Text, Font = Theme.Semi(14f) };
-            var credit = _lblCredit = new Label { Text = "v" + UpdateChecker.DisplayVersion(Application.ProductVersion) + "  •  based on DATV-NotSoEasy by DL5OCD", AutoSize = true, Location = new Point(S(20), S(42)), ForeColor = Theme.Muted, Font = Theme.Ui(8.5f) };
-            _lblHardware = new Label { AutoSize = true, Location = new Point(S(330), S(12)), ForeColor = Theme.Text, Font = Theme.Semi(10f) };
-            _lblHelp = new Label { AutoSize = false, Location = new Point(S(330), S(34)), Size = new Size(S(400), S(32)), ForeColor = Theme.Muted, Font = Theme.Ui(8.5f) };
+            var credit = _lblCredit = new Label { Text = "v" + UpdateChecker.DisplayVersion(Application.ProductVersion) + "  •  based on DATV-NotSoEasy", AutoSize = true, Location = new Point(S(20), S(42)), ForeColor = Theme.Muted, Font = Theme.Ui(8.5f) };
+            // Hardware name and note sit just right of the title block, and end before the buttons (… when too long).
+            _lblHardware = new Label { AutoSize = false, AutoEllipsis = true, Location = new Point(S(260), S(12)), Size = new Size(S(400), S(22)), ForeColor = Theme.Text, Font = Theme.Semi(10f) };
+            _lblHelp = new Label { AutoSize = false, AutoEllipsis = true, Location = new Point(S(260), S(34)), Size = new Size(S(400), S(32)), ForeColor = Theme.Muted, Font = Theme.Ui(8.5f) };
 
             _btnSettings = Theme.Button("SETTINGS");
             _btnSettings.Size = new Size(S(100), S(38));
@@ -280,17 +281,24 @@ namespace DatvTx.UI
             {
                 try { Process.Start(new ProcessStartInfo((string)_lnkUpdate.Tag ?? UpdateChecker.ReleasesPage) { UseShellExecute = true }); } catch { }
             };
-            credit.SizeChanged += (s, e) => _lnkUpdate.Location = new Point(credit.Right + S(6), credit.Top);
+            Action layout = null;
+            credit.SizeChanged += (s, e) => { _lnkUpdate.Location = new Point(credit.Right + S(6), credit.Top); if (layout != null) layout(); };
             _lnkUpdate.Location = new Point(credit.Right + S(6), credit.Top);
+            _lnkUpdate.VisibleChanged += (s, e) => { if (layout != null) layout(); };
+            _lnkUpdate.SizeChanged += (s, e) => { if (layout != null) layout(); };
             p.Controls.AddRange(new Control[] { title, credit, _lnkUpdate, _lblHardware, _lblHelp, _btnHelp, _btnSpectrum, _btnConnect, _btnSettings });
-            p.Resize += (s, e) =>
+            layout = () =>
             {
                 _btnSettings.Location = new Point(p.Width - _btnSettings.Width - S(14), S(15));
                 _btnConnect.Location = new Point(_btnSettings.Left - _btnConnect.Width - S(8), S(15));
                 _btnSpectrum.Location = new Point(_btnConnect.Left - _btnSpectrum.Width - S(8), S(15));
                 _btnHelp.Location = new Point(_btnSpectrum.Left - _btnHelp.Width - S(8), S(15));
-                _lblHelp.Width = Math.Max(S(150), _btnHelp.Left - _lblHelp.Left - S(12));
+                int left = Math.Max(title.Right, _lnkUpdate.Visible ? _lnkUpdate.Right : credit.Right) + S(24);
+                int width = Math.Max(S(60), _btnHelp.Left - left - S(12));
+                _lblHardware.SetBounds(left, S(12), width, S(22));
+                _lblHelp.SetBounds(left, S(34), width, S(32));
             };
+            p.Resize += (s, e) => layout();
             return p;
         }
 
