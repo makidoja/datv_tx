@@ -1,3 +1,12 @@
+## DATV TX (M0CKE) v1.2.9
+
+### Changed
+- **The OpenTuner (M0CKE) look:** rounded buttons, cards, value boxes, fields and dropdowns (with chevrons),
+  with softer borders, on Windows and Linux.
+- **♥ DONATE** button next to HELP (ko-fi.com/m0cke).
+- Header: "based on DATV-NotSoEasy"; the radio's name now sits beside the title and no longer covers the
+  buttons when the window is made small.
+
 ## DATV TX (M0CKE) v1.2.8
 
 ### Added
