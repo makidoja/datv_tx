@@ -34,6 +34,7 @@ namespace DatvTx.LinuxUi
         private Transmitter _tx;
         private readonly FfmpegRunner _ffmpeg = new FfmpegRunner();
         private Process _player;
+        private StreamRelay _relay;   // encoder -> DATV TX -> radio (and the monitor player)
         private bool _running, _busy, _ptt, _loading, _closing;
         private TxParams _active;
         private readonly ConcurrentDictionary<string, string> _telemetry = new ConcurrentDictionary<string, string>();
@@ -1040,7 +1041,7 @@ namespace DatvTx.LinuxUi
 
             foreach (var c in _lockWhileRunning) c.IsEnabled = !_running && !_busy;
             _btnSettings.IsEnabled = !_running && !_busy;
-            _btnMonitor.IsEnabled = _s.Hardware == HardwareType.LocalTest;
+            _btnMonitor.IsEnabled = _s.Hardware == HardwareType.LocalTest || (_running && _relay != null);
             UpdateInputVisibility();
         }
 
@@ -1122,7 +1123,7 @@ namespace DatvTx.LinuxUi
 
                 if (_s.Mode == RunMode.Encode)
                 {
-                    string url = _tx.StreamUrl();
+                    string url = StartRelay(_tx.StreamUrl());
                     string args = FfmpegBuilder.BuildArgs(p, _s, plan, url);
                     AppendLog("ffmpeg " + args);
                     _ffmpeg.Start(_s.FfmpegExeFor(p.Codec), args);
@@ -1142,6 +1143,7 @@ namespace DatvTx.LinuxUi
             {
                 AppendLog("Start failed: " + ex.Message);
                 try { await _ffmpeg.StopAsync(); } catch { }
+                StopRelay();
                 try { await _tx.ShutdownAsync(); } catch { }
                 _running = false;
             }
@@ -1159,8 +1161,9 @@ namespace DatvTx.LinuxUi
             {
                 if (_ptt && _tx.SupportsPtt) { try { await _tx.SetPttAsync(false); } catch { } }
                 await _ffmpeg.StopAsync();
-                await _tx.ShutdownAsync();
                 ClosePlayer();
+                StopRelay();
+                await _tx.ShutdownAsync();
             }
             catch (Exception ex) { AppendLog("Stop: " + ex.Message); }
             finally
@@ -1202,10 +1205,21 @@ namespace DatvTx.LinuxUi
 
         private void OpenMonitor()
         {
-            string url = _s.Hardware == HardwareType.LocalTest ? _s.LocalTestUrl : _tx.StreamUrl();
-            int q = url.IndexOf('?'); if (q > 0) url = url.Substring(0, q);
-            if (_s.Hardware != HardwareType.LocalTest)
-                AppendLog("Note: monitoring a unicast stream to the radio only works if this PC can also receive it. Local test mode is best for checking the encoder.");
+            string url;
+            if (_s.Hardware == HardwareType.LocalTest)
+            {
+                url = _s.LocalTestUrl;
+                int q = url.IndexOf('?'); if (q > 0) url = url.Substring(0, q);
+            }
+            else if (_relay != null)
+            {
+                url = "udp://127.0.0.1:" + _relay.MonitorPort.ToString(Inv);
+            }
+            else
+            {
+                AppendLog("MONITOR STREAM works while transmitting when Settings → Encoder → Relay stream for monitoring is on (UDP).");
+                return;
+            }
             try
             {
                 ClosePlayer();
@@ -1220,6 +1234,7 @@ namespace DatvTx.LinuxUi
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
                 _player = Process.Start(psi);
+                if (_relay != null) _relay.Monitoring = true;
                 AppendLog("Monitor player opened on " + url);
             }
             catch (Exception ex) { AppendLog("Could not start player: " + ex.Message); }
@@ -1227,8 +1242,43 @@ namespace DatvTx.LinuxUi
 
         private void ClosePlayer()
         {
+            if (_relay != null) _relay.Monitoring = false;
             try { if (_player != null && !_player.HasExited) _player.Kill(); } catch { }
             _player = null;
+        }
+
+        /// <summary>
+        /// Encode mode with a UDP stream: start the relay and return the local address for the encoder;
+        /// otherwise (relay off, Local test, SRT) the radio's own address.
+        /// </summary>
+        private string StartRelay(string radioUrl)
+        {
+            StopRelay();
+            string host; int port;
+            if (!_s.MonitorRelay || _s.Hardware == HardwareType.LocalTest || !StreamRelay.TryParseUdp(radioUrl, out host, out port))
+                return radioUrl;
+            try
+            {
+                var r = new StreamRelay(host, port, _s.MonitorPort);
+                r.Start();
+                _relay = r;
+                AppendLog("Stream relayed through DATV TX to " + r.Target + " (MONITOR STREAM available).");
+                return StreamRelay.Redirect(radioUrl, r.ListenPort);
+            }
+            catch (Exception ex)
+            {
+                AppendLog("Stream relay unavailable (" + ex.Message + "): sending straight to the radio.");
+                return radioUrl;
+            }
+        }
+
+        private void StopRelay()
+        {
+            var r = _relay;
+            _relay = null;
+            if (r == null) return;
+            r.Stop();
+            AppendLog("Relay passed " + r.Packets.ToString("N0", Inv) + " packets (" + (r.Bytes / 1048576.0).ToString("0.0", Inv) + " MB) to the radio.");
         }
 
         // ================================================================== devices, files, settings

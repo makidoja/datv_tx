@@ -121,6 +121,7 @@ namespace DatvTx.Core
             catch (Exception ex) { log.AppendLine("FAIL update check: " + ex.Message); failures++; }
 
             failures += Pluto0303MockTest(log);
+            failures += RelayTest(log);
 
             // ESP32-C3 power slider floor follows the level settings (bottom of slider = lowest level, never below it)
             foreach (var t in new[] { new { max = 250, min = 15 }, new { max = 100, min = 15 }, new { max = 480, min = 1 } })
@@ -252,6 +253,53 @@ namespace DatvTx.Core
             catch (Exception ex) { log.AppendLine("FAIL 0303 mock test: " + ex); fail++; }
             finally { try { http.Stop(); http.Close(); } catch { } }
             return fail;
+        }
+
+        /// <summary>The stream relay passes every packet to the radio, and copies to the monitor only while monitoring.</summary>
+        private static int RelayTest(System.Text.StringBuilder log)
+        {
+            try
+            {
+                using (var radio = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0)))
+                using (var mon = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0)))
+                using (var enc = new System.Net.Sockets.UdpClient())
+                {
+                    radio.Client.ReceiveTimeout = 2000; mon.Client.ReceiveTimeout = 300;
+                    int radioPort = ((System.Net.IPEndPoint)radio.Client.LocalEndPoint).Port;
+                    int monPort = ((System.Net.IPEndPoint)mon.Client.LocalEndPoint).Port;
+                    string url = "udp://127.0.0.1:" + radioPort + "?pkt_size=1316&overrun_nonfatal=1&fifo_size=1M";
+                    string host; int port;
+                    if (!StreamRelay.TryParseUdp(url, out host, out port) || port != radioPort || host != "127.0.0.1")
+                    { log.AppendLine("FAIL relay: could not read " + url); return 1; }
+                    string redirected;
+                    using (var r = new StreamRelay(host, port, monPort))
+                    {
+                        r.Start();
+                        redirected = StreamRelay.Redirect(url, r.ListenPort);
+                        var to = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, r.ListenPort);
+                        var pkt = new byte[1316];
+                        int gotRadio = 0, gotMon = 0;
+                        for (int i = 0; i < 200; i++)
+                        {
+                            if (i == 100) r.Monitoring = true;
+                            pkt[0] = 0x47; pkt[1] = (byte)i;
+                            enc.Send(pkt, pkt.Length, to);
+                            var from = new System.Net.IPEndPoint(System.Net.IPAddress.Any, 0);
+                            var got = radio.Receive(ref from);
+                            if (got.Length == 1316 && got[1] == (byte)i) gotRadio++;
+                            if (i >= 100)
+                            {
+                                try { var m = mon.Receive(ref from); if (m.Length == 1316 && m[1] == (byte)i) gotMon++; } catch { }
+                            }
+                        }
+                        bool monBefore = mon.Available > 0;
+                        bool ok = gotRadio == 200 && gotMon >= 95 && !monBefore && redirected.EndsWith("?pkt_size=1316&overrun_nonfatal=1&fifo_size=1M", StringComparison.Ordinal);
+                        log.AppendLine((ok ? "PASS" : "FAIL") + " stream relay: radio got " + gotRadio + "/200 in order, monitor " + gotMon + "/100 once switched on -> " + redirected);
+                        return ok ? 0 : 1;
+                    }
+                }
+            }
+            catch (Exception ex) { log.AppendLine("FAIL stream relay: " + ex.Message); return 1; }
         }
 
         private static int RunFfmpeg(string exe, string args, int timeoutMs, out string output)

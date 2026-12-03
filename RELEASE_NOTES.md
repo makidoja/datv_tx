@@ -1,3 +1,12 @@
+## DATV TX (M0CKE) v1.3.0
+
+### Added
+- **MONITOR STREAM now works while transmitting, with every radio** (Pluto, LimeSDR, HackRF, Muntjac, ESP32-C3).
+  The encoder sends to DATV TX, which passes every packet on to the radio unchanged and, while the monitor is
+  open, sends a copy to the player, so you see exactly what goes on air. Press START, then MONITOR STREAM.
+  Settings → Encoder → *Relay stream for monitoring* turns it off (the stream then goes straight to the radio);
+  it isn't used with the SRT protocol.
+
 ## DATV TX (M0CKE) v1.2.9
 
 ### Changed
