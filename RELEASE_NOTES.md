@@ -1,4 +1,4 @@
-## DATV TX (M0CKE) v1.3.0 Beta (pre-release for on-air testing)
+## DATV TX (M0CKE) v1.3.0
 
 ### Added
 - **MONITOR STREAM now works while transmitting, with every radio** (Pluto, LimeSDR, HackRF, Muntjac, ESP32-C3).
