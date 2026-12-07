@@ -158,6 +158,10 @@ namespace DatvTx.Core
         [Category("5 Encoder"), DisplayName("Monitor port"), Description("Local UDP port the MONITOR STREAM player listens on (on this PC).")]
         public int MonitorPort { get; set; } = 10101;
 
+        /// <summary>Monitor player volume 0-100 and mute, set from the MONITOR tab.</summary>
+        [Browsable(false)] public int MonitorVolume { get; set; } = 80;
+        [Browsable(false)] public bool MonitorMute { get; set; }
+
         // ---------------- Encoder ----------------
         [Category("5 Encoder"), DisplayName("FFmpeg folder"), Description("Folder containing ffmpeg.exe and ffplay.exe. Blank = the ffmpeg folder next to this program.")]
         public string FfmpegFolder { get; set; } = "";
@@ -327,6 +331,7 @@ namespace DatvTx.Core
         public void Normalise()
         {
             if (LastRun == null) LastRun = new TxParams();
+            MonitorVolume = Math.Max(0, Math.Min(100, MonitorVolume));
             if (Profiles == null) Profiles = new List<TxParams>();
             while (Profiles.Count < 3) Profiles.Add(null);
             if (SettingsVersion < 2)

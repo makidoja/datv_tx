@@ -28,6 +28,9 @@ namespace DatvTx.UI
         private int _monitorTab = -1;
         private Size _playerSize = Size.Empty;          // tab size an embedded ffplay was started at (Empty = not embedded ffplay)
         private System.Windows.Forms.Timer _monitorResize;
+        private TrackBar _trkMonVol;
+        private Label _lblMonVol;
+        private Button _btnMute;
         private StreamRelay _relay;   // encoder -> DATV TX -> radio (and the monitor player)
         private bool _running, _busy, _ptt, _loading;
         private TxParams _active;
@@ -625,6 +628,39 @@ namespace DatvTx.UI
             pop.Dock = DockStyle.Right; pop.Width = S(104);
             pop.Click += (o, e) => OpenMonitor(false);
             bar.Controls.Add(pop);
+            bar.Controls.Add(new Panel { Dock = DockStyle.Right, Width = S(12), BackColor = Theme.Surface });
+
+            // monitor volume and mute (the player's own sound only, through the Windows mixer)
+            _trkMonVol = new TrackBar
+            {
+                Orientation = Orientation.Horizontal, Minimum = 0, Maximum = 100, TickStyle = TickStyle.None,
+                SmallChange = 5, LargeChange = 10, Value = _s.MonitorVolume, AutoSize = false,
+                Dock = DockStyle.Right, Width = S(130), BackColor = Theme.Surface
+            };
+            _lblMonVol = new Label { Dock = DockStyle.Right, Width = S(46), ForeColor = Theme.Muted, Font = Theme.Semi(8.5f), TextAlign = ContentAlignment.MiddleRight };
+            _btnMute = Theme.Button("MUTE");
+            _btnMute.Dock = DockStyle.Right; _btnMute.Width = S(84);
+            _trkMonVol.ValueChanged += (o, e) =>
+            {
+                _s.MonitorVolume = _trkMonVol.Value;
+                if (_s.MonitorMute && _trkMonVol.Value > 0) _s.MonitorMute = false;   // moving the slider unmutes
+                UpdateMonitorVolumeUi();
+                ApplyMonitorVolume();
+            };
+            _trkMonVol.MouseUp += (o, e) => { try { _s.Save(); } catch { } };
+            _trkMonVol.KeyUp += (o, e) => { try { _s.Save(); } catch { } };
+            _btnMute.Click += (o, e) =>
+            {
+                _s.MonitorMute = !_s.MonitorMute;
+                UpdateMonitorVolumeUi();
+                ApplyMonitorVolume();
+                try { _s.Save(); } catch { }
+            };
+            bar.Controls.Add(_trkMonVol);
+            bar.Controls.Add(_lblMonVol);
+            bar.Controls.Add(new Panel { Dock = DockStyle.Right, Width = S(8), BackColor = Theme.Surface });
+            bar.Controls.Add(_btnMute);
+            UpdateMonitorVolumeUi();
             var title = GroupTitle("OUTGOING STREAM");
             title.Dock = DockStyle.Fill;
             bar.Controls.Add(title);
@@ -708,7 +744,13 @@ namespace DatvTx.UI
 
             _btnMonitor = Theme.Button("MONITOR STREAM");
             _btnMonitor.Dock = DockStyle.Fill; _btnMonitor.Margin = new Padding(S(0), S(4), S(0), S(4));
-            _btnMonitor.Click += (s, e) => { OpenMonitor(true); SelectTab(_monitorTab); };
+            // MONITOR STREAM: green while the monitor plays; press again to stop it
+            _btnMonitor.Click += (s, e) =>
+            {
+                if (MonitorPlaying) ClosePlayer();
+                else { OpenMonitor(true); SelectTab(_monitorTab); }
+                UpdateMonitorButton();
+            };
             add(_btnMonitor, S(38));
 
             _lblSummary = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Ui(8.5f), TextAlign = ContentAlignment.TopLeft, Padding = new Padding(S(0), S(6), S(0), S(0)) };
@@ -1164,6 +1206,7 @@ namespace DatvTx.UI
             foreach (var c in _lockWhileRunning) c.Enabled = !_running && !_busy;
             _btnSettings.Enabled = !_running && !_busy;
             _btnMonitor.Enabled = _s.Hardware == HardwareType.LocalTest || (_running && _relay != null);
+            UpdateMonitorButton();
             UpdateInputVisibility();
         }
 
@@ -1390,6 +1433,7 @@ namespace DatvTx.UI
                             _player = null; _playerWnd = IntPtr.Zero; _playerSize = Size.Empty;
                             _monitorHint.Visible = true;
                             if (_relay != null) _relay.Monitoring = false;
+                            UpdateMonitorButton();
                             // pop-out window closed while still transmitting: bring the monitor back into the tab
                             if (closedByUser && !embed && _btnMonitor.Enabled)
                             {
@@ -1412,6 +1456,8 @@ namespace DatvTx.UI
                         _monitorHint.Visible = false;
                         PlayerEmbed.Embed(h, _monitorHost);
                     });
+                ApplyMonitorVolumeWhenReady(p);
+                UpdateMonitorButton();
                 AppendLog(title + " player opened " + (embed ? "in the MONITOR tab" : "in its own window") + " on " + url);
             }
             catch (Exception ex) { AppendLog("Could not start player: " + ex.Message); }
@@ -1425,6 +1471,52 @@ namespace DatvTx.UI
             _playerWnd = IntPtr.Zero;
             _playerSize = Size.Empty;
             if (_monitorHint != null) _monitorHint.Visible = true;
+            UpdateMonitorButton();
+        }
+
+        private bool MonitorPlaying
+        {
+            get { try { return _player != null && !_player.HasExited; } catch { return false; } }
+        }
+
+        private void UpdateMonitorButton()
+        {
+            if (_btnMonitor == null) return;
+            if (MonitorPlaying) { _btnMonitor.Text = "MONITORING"; Theme.Paint(_btnMonitor, Theme.GreenFill, Theme.GreenBorder); }
+            else { _btnMonitor.Text = "MONITOR STREAM"; Theme.Paint(_btnMonitor, Theme.Surface2, Theme.Border); }
+        }
+
+        private void UpdateMonitorVolumeUi()
+        {
+            if (_btnMute == null) return;
+            _lblMonVol.Text = _s.MonitorMute ? "muted" : _s.MonitorVolume.ToString(Inv) + "%";
+            if (_s.MonitorMute) { _btnMute.Text = "MUTED"; Theme.Paint(_btnMute, Theme.Red, Theme.RedBorder); }
+            else { _btnMute.Text = "MUTE"; Theme.Paint(_btnMute, Theme.Surface2, Theme.Border); }
+        }
+
+        /// <summary>Set the monitor player's volume and mute now (when the slider or MUTE changes).</summary>
+        private void ApplyMonitorVolume()
+        {
+            var p = _player;
+            if (p == null) return;
+            int pid; try { pid = p.Id; } catch { return; }
+            float vol = _s.MonitorVolume / 100f; bool mute = _s.MonitorMute;
+            System.Threading.Tasks.Task.Run(() => AudioSessionVolume.Apply(pid, vol, mute));
+        }
+
+        /// <summary>A new player has no sound session until its audio starts: keep trying for 30 s.</summary>
+        private void ApplyMonitorVolumeWhenReady(Process p)
+        {
+            int pid; try { pid = p.Id; } catch { return; }
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                for (int i = 0; i < 100; i++)
+                {
+                    try { if (p.HasExited) return; } catch { return; }
+                    if (AudioSessionVolume.Apply(pid, _s.MonitorVolume / 100f, _s.MonitorMute)) return;
+                    System.Threading.Thread.Sleep(300);
+                }
+            });
         }
 
         /// <summary>
