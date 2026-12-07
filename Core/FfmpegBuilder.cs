@@ -97,9 +97,7 @@ namespace DatvTx.Core
         {
             var a = new List<string>();
             a.Add("-hide_banner");
-            // The sync test card is generated in step, so the capture-delay correction is not applied to it:
-            // the card then shows the offset of the encode / transmit / receive path itself.
-            a.Add("-itsoffset " + N(inputOverride == null && p.Input == InputType.SyncTest ? 0 : s.AudioOffset));
+            a.Add("-itsoffset " + N(s.AudioOffset));
             // ---- input
             // Current FFmpeg (7.x/8.x) no longer accepts -thread_queue_size on inputs, so only the
             // DirectShow real-time buffer is set here.

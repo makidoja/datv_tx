@@ -116,8 +116,9 @@ Once a second (every 2 s at 12.5 fps) the bar fills, the block lands, the white 
 the red square flashes and a short beep plays (a higher beep at second 00 of each minute).
 A cursor moves along the scale at the bottom: note where it is when you <i>hear</i> the beep on your receiver.
 +0.12 means the sound arrives 120 ms after the picture; a minus reading means it arrives early. The small ticks are one frame apart.
-The reading covers the path from the encoder onwards (encoder, satellite, receiver and player). The card is generated in step,
-so Settings → <i>Audio sync offset</i> (which corrects a camera's capture delay) is not applied to it.</p>
+The reading covers the path from the encoder onwards (encoder, satellite, receiver and player). The card itself is generated in step,
+and Settings → <i>Audio sync offset</i> is applied to it as to any input, so the card shows the effect of that setting:
+set it to 0 to measure the path alone; a negative value makes the sound later on the card (−0.20 reads about +0.20 more).</p>
 
 <h2 id="trouble">Troubleshooting</h2>
 <table>
