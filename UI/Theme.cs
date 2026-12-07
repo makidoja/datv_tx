@@ -36,15 +36,59 @@ namespace DatvTx.UI
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
-        public static void DarkTitleBar(Form f)
+        public static void DarkTitleBar(Form f) { DarkTitleBar(f.Handle); }
+
+        public static void DarkTitleBar(IntPtr hwnd)
         {
             try
             {
                 int on = 1;
-                if (DwmSetWindowAttribute(f.Handle, 20, ref on, sizeof(int)) != 0)
-                    DwmSetWindowAttribute(f.Handle, 19, ref on, sizeof(int));
+                if (DwmSetWindowAttribute(hwnd, 20, ref on, sizeof(int)) != 0)
+                    DwmSetWindowAttribute(hwnd, 19, ref on, sizeof(int));
             }
             catch { }
+        }
+
+        [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool SetWindowText(IntPtr hwnd, string text);
+        private static Icon _smallIcon;
+
+        /// <summary>
+        /// Give a player window (ffplay / mpv, a separate program) the app's look: dark title bar, app icon
+        /// and title. The window only appears once the player has video, so wait for it in the background.
+        /// </summary>
+        public static void StyleExternalWindow(System.Diagnostics.Process p, string title)
+        {
+            if (p == null) return;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try
+                {
+                    for (int i = 0; i < 300; i++)                       // up to 60 s
+                    {
+                        if (p.HasExited) return;
+                        p.Refresh();
+                        IntPtr h = p.MainWindowHandle;
+                        if (h != IntPtr.Zero)
+                        {
+                            System.Threading.Thread.Sleep(150);       // let the player finish creating it
+                            DarkTitleBar(h);
+                            Icon big = AppIcon();
+                            if (_smallIcon == null)
+                                try { _smallIcon = new Icon(big, SystemInformation.SmallIconSize); } catch { _smallIcon = big; }
+                            SendMessage(h, 0x0080 /* WM_SETICON */, (IntPtr)1 /* ICON_BIG */, big.Handle);
+                            SendMessage(h, 0x0080, IntPtr.Zero /* ICON_SMALL */, _smallIcon.Handle);
+                            if (!string.IsNullOrEmpty(title)) SetWindowText(h, title);
+                            // redraw the frame so the dark title bar shows straight away
+                            SetWindowPos(h, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020); // NOSIZE|NOMOVE|NOZORDER|NOACTIVATE|FRAMECHANGED
+                            return;
+                        }
+                        System.Threading.Thread.Sleep(200);
+                    }
+                }
+                catch { }
+            });
         }
 
         public static Panel Card()

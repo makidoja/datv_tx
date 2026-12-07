@@ -1318,6 +1318,7 @@ namespace DatvTx.UI
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
                 _player = Process.Start(psi);
+                Theme.StyleExternalWindow(_player, "DATV TX (M0CKE) - " + title);
                 AppendLog(title + " player opened on " + url);
             }
             catch (Exception ex) { AppendLog("Could not start player: " + ex.Message); }
