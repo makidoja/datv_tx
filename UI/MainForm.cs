@@ -26,6 +26,8 @@ namespace DatvTx.UI
         private Label _monitorHint;
         private IntPtr _playerWnd = IntPtr.Zero;
         private int _monitorTab = -1;
+        private Size _playerSize = Size.Empty;          // tab size an embedded ffplay was started at (Empty = not embedded ffplay)
+        private System.Windows.Forms.Timer _monitorResize;
         private StreamRelay _relay;   // encoder -> DATV TX -> radio (and the monitor player)
         private bool _running, _busy, _ptt, _loading;
         private TxParams _active;
@@ -602,7 +604,20 @@ namespace DatvTx.UI
                 Text = "The stream going on air shows here.\nPress START, then open this tab or press MONITOR STREAM."
             };
             _monitorHost.Controls.Add(_monitorHint);
-            _monitorHost.Resize += (o, e) => PlayerEmbed.Fit(_playerWnd, _monitorHost);
+            // ffplay draws at the size it was started with, so after a resize restart it at the new size
+            _monitorResize = new System.Windows.Forms.Timer { Interval = 700 };
+            _monitorResize.Tick += (o, e) =>
+            {
+                _monitorResize.Stop();
+                if (_player != null && !_playerSize.IsEmpty && _monitorHost.Visible && _monitorHost.ClientSize != _playerSize
+                    && _monitorHost.ClientSize.Width > 40 && _monitorHost.ClientSize.Height > 40)
+                    OpenMonitor(true);
+            };
+            _monitorHost.Resize += (o, e) =>
+            {
+                PlayerEmbed.Fit(_playerWnd, _monitorHost);
+                if (!_playerSize.IsEmpty) { _monitorResize.Stop(); _monitorResize.Start(); }
+            };
             page.Controls.Add(_monitorHost);
 
             var bar = new Panel { Dock = DockStyle.Top, Height = S(34), BackColor = Theme.Surface, Padding = new Padding(S(0), S(0), S(0), S(6)) };
@@ -1351,13 +1366,18 @@ namespace DatvTx.UI
                 {
                     if (!File.Exists(_s.FfplayExe)) { AppendLog("ffplay.exe not found in " + _s.EffectiveFfmpegFolder); return; }
                     // embedded: open off-screen and borderless, then move into the MONITOR tab
+                    // embedded: open off-screen, borderless and at the tab's size (ffplay scales the picture to its
+                    // starting size), then move into the MONITOR tab
+                    Size sz = _monitorHost.ClientSize;
                     psi = new ProcessStartInfo(_s.FfplayExe, "-hide_banner -fflags nobuffer -window_title " + FfmpegBuilder.Q(title)
-                        + (embed ? " -noborder -left -32000 -top -32000" : "") + " " + FfmpegBuilder.Q(url));
+                        + (embed ? " -noborder -left -32000 -top -32000 -x " + Math.Max(64, sz.Width).ToString(Inv) + " -y " + Math.Max(36, sz.Height).ToString(Inv) : "")
+                        + " " + FfmpegBuilder.Q(url));
                 }
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
                 var p = Process.Start(psi);
                 _player = p;
+                _playerSize = embed && !mpv ? _monitorHost.ClientSize : Size.Empty;
                 p.EnableRaisingEvents = true;
                 p.Exited += (o, e) =>
                 {
@@ -1386,6 +1406,7 @@ namespace DatvTx.UI
             try { if (_player != null && !_player.HasExited) _player.Kill(); } catch { }
             _player = null;
             _playerWnd = IntPtr.Zero;
+            _playerSize = Size.Empty;
             if (_monitorHint != null) _monitorHint.Visible = true;
         }
 
