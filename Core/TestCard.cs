@@ -76,15 +76,22 @@ namespace DatvTx.Core
             text("%{gmtime\\:%H\\\\\\:%M\\\\\\:%S}", "(" + X(640) + "-tw/2)", "(" + Y(410) + "-th/2)", 76, "white");
             text("%{gmtime\\:%d %b %Y}  UTC", "(" + X(640) + "-tw/2)", "(" + Y(492) + "-th/2)", 24, "0x8C8C8C");
 
-            // motion strip: a block sliding back and forth over 6 s
+            // Moving parts step by a fixed, even number of pixels per frame (frame number n, not time):
+            // 4:2:0 video can only place them on even pixels, so any other step comes out uneven and jerky.
+            Func<double, int> Step = pxPerSec => Math.Max(2, 2 * (int)Math.Round(pxPerSec * S / fps / 2));
+
+            // motion strip: a block sliding back and forth
             box(X(90), Y(530), L(1100), L(50), "0x202020", "");
             int bw = L(90), bh = L(50);
-            string bx = N(X0 + 90 * S) + "+" + N(1010 * S) + "*abs(mod(t/3\\,2)-1)";
+            int bstep = Step(200);
+            int travel = bstep * Math.Max(1, (int)Math.Floor(1010 * S / bstep));
+            string k = "mod(n*" + bstep + "\\," + (2 * travel) + ")";
+            string bx = X(90) + "+if(lt(" + k + "\\," + travel + ")\\," + k + "\\," + (2 * travel) + "-" + k + ")";
 
             // scrolling banner
             box(X(0), Y(612), L(1280), L(64), "0x1A1A1A", "");
             f.Add("drawtext=" + font + ":text='" + call + "   -   DATV TEST TRANSMISSION   -   " + call + "':fontsize=" + L(36)
-                + ":fontcolor=white:x='w-mod(t*" + N(150 * S) + "\\,w+tw)':y=(" + Y(644) + "-th/2)");
+                + ":fontcolor=white:x='w-mod(n*" + Step(120) + "\\,w+tw)':y=(" + Y(644) + "-th/2)");
 
             var g = new StringBuilder();
             g.Append("color=c=black:s=" + W + "x" + H + ":r=" + R + "," + string.Join(",", f) + "[b0];");
