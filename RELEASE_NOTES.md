@@ -1,3 +1,12 @@
+## DATV TX (M0CKE) v1.3.5
+
+### Added
+- **Monitor volume and mute (Windows):** a volume slider and MUTE button on the MONITOR tab. They change only the
+  monitor player's own sound (in the tab or popped out, ffplay or mpv) and are remembered between sessions.
+
+### Changed
+- **MONITOR STREAM** turns green (MONITORING) while the monitor is playing; press it again to stop monitoring.
+
 ## DATV TX (M0CKE) v1.3.4
 
 ### Changed
