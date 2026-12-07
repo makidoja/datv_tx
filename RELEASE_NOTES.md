@@ -1,3 +1,9 @@
+## DATV TX (M0CKE) v1.3.4
+
+### Changed
+- **Test card:** the test audio is now a proper 8-bit style music track, played on a loop. (It starts with a
+  few quiet seconds before the full tune comes in.)
+
 ## DATV TX (M0CKE) v1.3.3
 
 ### Fixed
