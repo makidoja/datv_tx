@@ -1381,7 +1381,24 @@ namespace DatvTx.UI
                 p.EnableRaisingEvents = true;
                 p.Exited += (o, e) =>
                 {
-                    try { BeginInvoke((Action)(() => { if (_player == p || _player == null) { _playerWnd = IntPtr.Zero; _monitorHint.Visible = true; } })); } catch { }
+                    try
+                    {
+                        BeginInvoke((Action)(() =>
+                        {
+                            if (_player != p && _player != null) return;     // already replaced by another player
+                            bool closedByUser = _player == p;                 // ClosePlayer() clears _player before it kills
+                            _player = null; _playerWnd = IntPtr.Zero; _playerSize = Size.Empty;
+                            _monitorHint.Visible = true;
+                            if (_relay != null) _relay.Monitoring = false;
+                            // pop-out window closed while still transmitting: bring the monitor back into the tab
+                            if (closedByUser && !embed && _btnMonitor.Enabled)
+                            {
+                                OpenMonitor(true);
+                                SelectTab(_monitorTab);
+                            }
+                        }));
+                    }
+                    catch { }
                 };
                 if (!embed)
                     Theme.StyleExternalWindow(p, "DATV TX (M0CKE) - " + title);
