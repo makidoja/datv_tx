@@ -1,3 +1,15 @@
+## DATV TX (M0CKE) v1.3.2
+
+### Added
+- **MONITOR tab (Windows):** a fifth tab that plays the stream going on air inside the main window. Open the tab
+  while transmitting, or press MONITOR STREAM, and the picture fills the tab. **POP OUT** opens it in a window of
+  its own instead. With ffplay the monitor restarts at the new size a moment after you resize the main window;
+  mpv rescales by itself.
+
+### Changed
+- The pop-out monitor window now has the dark title bar, the DATV TX icon and the title *DATV TX (M0CKE) - Monitor*.
+- **Test card:** the sliding block and scrolling banner now move smoothly (they stepped unevenly before).
+
 ## DATV TX (M0CKE) v1.3.1
 
 ### Added
