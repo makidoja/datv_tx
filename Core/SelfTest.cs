@@ -76,6 +76,23 @@ namespace DatvTx.Core
                 if (!ok) { log.AppendLine("  ffmpeg " + args); log.AppendLine(Indent(Tail(output + probe, 25))); }
             }
 
+            // Sync test card input: the generated lavfi graph must run with this ffmpeg (drawtext, overlay, aevalsrc)
+            foreach (var tc in new[] { new { Fps = 25.0, Size = "1280x720" }, new { Fps = 12.5, Size = "720x576" } })
+            {
+                var p = new TxParams { Codec = "libx264", SymbolRateKs = 333, Fec = "2/3", Fps = tc.Fps, ImageSize = tc.Size, AudioBitrateK = 32, Input = InputType.SyncTest };
+                var plan = EncodePlan.Build(p, s, DvbCalc.TsBitrateK(p), false);
+                string outFile = Path.Combine(tmp, "synctest-" + tc.Size + ".ts");
+                var st = new AppSettings(); st.Normalise(); st.Callsign = "M0CKE";
+                string args = FfmpegBuilder.BuildArgs(p, st, plan, outFile, null, "-t 3 -y");
+                string output;
+                int code = RunFfmpeg(s.FfmpegExe, args, 60000, out output);
+                long size = File.Exists(outFile) ? new FileInfo(outFile).Length : 0;
+                bool ok = code == 0 && size > 1000;
+                if (!ok) failures++;
+                log.AppendLine((ok ? "PASS " : "FAIL ") + "sync test card " + tc.Size + " " + tc.Fps.ToString(System.Globalization.CultureInfo.InvariantCulture) + " fps  exit=" + code + " bytes=" + size);
+                if (!ok) { log.AppendLine("  ffmpeg " + args); log.AppendLine(Indent(Tail(output, 25))); }
+            }
+
             // GPU encoders: present in the ffmpeg build each codec will use?
             string enc, encCompat;
             RunFfmpeg(s.FfmpegExe, "-hide_banner -encoders", 30000, out enc);

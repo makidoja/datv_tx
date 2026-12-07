@@ -28,7 +28,7 @@ namespace DatvTx.Core
         [Description("Control radio only (external encoder, e.g. OBS)")] ControlOnly
     }
 
-    public enum InputType { Capture, NetworkUdp, NetworkRtmp, File }
+    public enum InputType { Capture, NetworkUdp, NetworkRtmp, File, SyncTest }
     public enum EncoderType { Software, Nvidia }
     public enum StreamProtocol { Udp, Srt }
     public enum RxPlayer { Ffplay, Mpv }

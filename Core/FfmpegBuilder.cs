@@ -22,6 +22,7 @@ namespace DatvTx.Core
         public static string SmoothMotionFilter(TxParams p)
         {
             if (!p.SmoothMotion || p.Fps <= 0 || p.Fps > 10) return null;
+            if (p.Input == InputType.SyncTest) return null;   // blending would smear the one-frame sync marks
             int k = Math.Max(3, (int)Math.Round(30.0 / p.Fps));
             double norm = p.Fps * k;
             string size = (p.ImageSize ?? "").Replace('x', ':');
@@ -96,7 +97,9 @@ namespace DatvTx.Core
         {
             var a = new List<string>();
             a.Add("-hide_banner");
-            a.Add("-itsoffset " + N(s.AudioOffset));
+            // The sync test card is generated in step, so the capture-delay correction is not applied to it:
+            // the card then shows the offset of the encode / transmit / receive path itself.
+            a.Add("-itsoffset " + N(inputOverride == null && p.Input == InputType.SyncTest ? 0 : s.AudioOffset));
             // ---- input
             // Current FFmpeg (7.x/8.x) no longer accepts -thread_queue_size on inputs, so only the
             // DirectShow real-time buffer is set here.
@@ -132,6 +135,9 @@ namespace DatvTx.Core
                         break;
                     case InputType.File:
                         a.Add("-re -stream_loop " + s.FileLoop + " -i " + Q(p.InputFile));
+                        break;
+                    case InputType.SyncTest:
+                        a.Add(SyncTestCard.InputArgs(p, s.Callsign));
                         break;
                 }
             }
