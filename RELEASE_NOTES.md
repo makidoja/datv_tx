@@ -1,3 +1,9 @@
+## DATV TX (M0CKE) v1.3.3
+
+### Fixed
+- Closing the pop-out monitor window while transmitting now brings the monitor back into the MONITOR tab
+  (it used to stop).
+
 ## DATV TX (M0CKE) v1.3.2
 
 ### Added
