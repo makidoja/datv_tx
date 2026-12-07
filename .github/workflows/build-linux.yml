@@ -121,6 +121,7 @@ jobs:
           test -x "$th/.local/share/datvtx/app/datvtx"
           test -L "$th/.local/bin/datvtx"
           test -f "$th/.local/share/datvtx/app/HELP.html"
+          test -f "$th/.local/share/datvtx/app/testcard-tune.mp3"
           test -f "$th/.local/share/icons/hicolor/256x256/apps/datvtx.png"
           desktop-file-validate "$th/.local/share/applications/datvtx.desktop"
           grep -q "^Exec=\"$th/.local/share/datvtx/app/datvtx\"" "$th/.local/share/applications/datvtx.desktop"

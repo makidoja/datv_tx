@@ -22,6 +22,7 @@
     <EmbeddedResource Include="Assets\DatvTx.ico" LogicalName="DatvTx.ico" />
     <None Remove="HELP.html" />
     <None Include="HELP.html" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\testcard-tune.mp3" Link="testcard-tune.mp3" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

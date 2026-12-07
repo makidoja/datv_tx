@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Text;
 
 namespace DatvTx.Core
@@ -9,18 +10,29 @@ namespace DatvTx.Core
     /// "Test card" input generated live by ffmpeg (lavfi). Top half: the same colour bars, greyscale
     /// and callsign box as the sync test card. Bottom half: a UTC clock and date, a block sliding
     /// back and forth (motion for the encoder) and a scrolling banner with the callsign.
-    /// Audio: an original 8-bit style loop (square-wave arpeggios, square bass, noise hi-hat),
-    /// 120 bpm, 8 bars of I-vi-IV-V, the second four bars an octave up.
+    /// Audio: the bundled tune (testcard-tune.mp3) on a loop; if that is missing, a generated 8-bit
+    /// style loop (square-wave arpeggios, square bass, noise hi-hat, 120 bpm, I-vi-IV-V).
     /// </summary>
     public static class TestCard
     {
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-        /// <summary>ffmpeg input arguments (video then audio) for the test card.</summary>
+        /// <summary>The tune played under the test card, installed next to the program.</summary>
+        public static string TuneFile { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "testcard-tune.mp3"); } }
+
+        /// <summary>ffmpeg input arguments (video then audio) for the test card. The audio is the bundled
+        /// tune on a loop; if that file is missing, a generated 8-bit style loop instead.</summary>
         public static string InputArgs(TxParams p, string callsign)
         {
-            return "-re -f lavfi -i " + FfmpegBuilder.Q(VideoGraph(p, callsign))
-                 + " -re -f lavfi -i " + FfmpegBuilder.Q(AudioGraph());
+            string audio;
+            try
+            {
+                audio = File.Exists(TuneFile)
+                    ? "-re -stream_loop -1 -i " + FfmpegBuilder.Q(TuneFile)
+                    : "-re -f lavfi -i " + FfmpegBuilder.Q(AudioGraph());
+            }
+            catch { audio = "-re -f lavfi -i " + FfmpegBuilder.Q(AudioGraph()); }
+            return "-re -f lavfi -i " + FfmpegBuilder.Q(VideoGraph(p, callsign)) + " " + audio;
         }
 
         public static string AudioGraph()

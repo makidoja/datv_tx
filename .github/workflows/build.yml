@@ -50,6 +50,7 @@ jobs:
           cmake --build modhelper/build
           cp modhelper/build/datvtx_mod.exe out/
           [ -f out/HELP.html ] || { echo "HELP.html was not copied to the output"; exit 1; }
+          [ -f out/testcard-tune.mp3 ] || { echo "testcard-tune.mp3 was not copied to the output"; exit 1; }
           ./out/datvtx_mod.exe --bitrate --const qpsk --fec 2/3 --sr 333000
 
       - name: Bundle SDR driver libraries (HackRF, libiio for the standard Pluto)
