@@ -1,3 +1,16 @@
+## DATV TX (M0CKE) v1.3.1
+
+### Added
+- **Test card input:** choose *Test card (callsign, clock, tune)* as the input for a test transmission with no camera
+  or OBS. Colour bars, greyscale and your callsign (from Settings) in a black box, a UTC clock and date, a sliding block
+  and a scrolling banner, with an 8-bit style tune as test audio.
+- **Sync test card input:** choose *Sync test card (callsign, A/V timing)* to check audio/video timing over the air.
+  The top half is the test card; in the bottom half, once a second a square flashes and a short beep plays, and a
+  cursor runs along a scale. Note where the cursor is when you hear the beep on your receiver: +0.12 means the sound
+  arrives 120 ms after the picture. Settings → *Audio sync offset* applies to it as it does to a camera or OBS, so you
+  can check a correction on air. At 12.5 fps the flash and beep come every 2 s.
+- Both cards are made live by FFmpeg at the picture size and frame rate you choose.
+
 ## DATV TX (M0CKE) v1.3.0
 
 ### Added
