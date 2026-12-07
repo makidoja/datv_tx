@@ -22,6 +22,10 @@ namespace DatvTx.UI
         private Transmitter _tx;
         private readonly FfmpegRunner _ffmpeg = new FfmpegRunner();
         private Process _player;
+        private Panel _monitorHost;
+        private Label _monitorHint;
+        private IntPtr _playerWnd = IntPtr.Zero;
+        private int _monitorTab = -1;
         private StreamRelay _relay;   // encoder -> DATV TX -> radio (and the monitor player)
         private bool _running, _busy, _ptt, _loading;
         private TxParams _active;
@@ -327,6 +331,8 @@ namespace DatvTx.UI
             AddTab(strip, host, "SOURCE", BuildSourcePage());
             AddTab(strip, host, "MEMORIES", BuildMemoriesPage());
             AddTab(strip, host, "STATUS", BuildStatusPage());
+            _monitorTab = _tabButtons.Count;
+            AddTab(strip, host, "MONITOR", BuildMonitorPage());
 
             card.Controls.Add(host);
             card.Controls.Add(strip);
@@ -358,6 +364,9 @@ namespace DatvTx.UI
                 _tabPages[i].Visible = on;
                 Theme.Paint(_tabButtons[i], on ? Theme.Accent : Theme.Surface2, on ? Theme.Accent : Theme.Border);
             }
+            // opening the MONITOR tab while transmitting starts the monitor in it
+            if (index == _monitorTab && _player == null && _btnMonitor != null && _btnMonitor.Enabled)
+                OpenMonitor(true);
         }
 
         private static Label GroupTitle(string text)
@@ -583,6 +592,31 @@ namespace DatvTx.UI
                 TextRenderer.DrawText(e.Graphics, detail, f, new Point(e.Bounds.X + 8, e.Bounds.Y + 21), sel ? Theme.Text : Theme.Muted);
         }
 
+        private Control BuildMonitorPage()
+        {
+            var page = new Panel { BackColor = Theme.Surface };
+            _monitorHost = new Panel { Dock = DockStyle.Fill, BackColor = Color.Black };
+            _monitorHint = new Label
+            {
+                Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Ui(9.5f), TextAlign = ContentAlignment.MiddleCenter,
+                Text = "The stream going on air shows here.\nPress START, then open this tab or press MONITOR STREAM."
+            };
+            _monitorHost.Controls.Add(_monitorHint);
+            _monitorHost.Resize += (o, e) => PlayerEmbed.Fit(_playerWnd, _monitorHost);
+            page.Controls.Add(_monitorHost);
+
+            var bar = new Panel { Dock = DockStyle.Top, Height = S(34), BackColor = Theme.Surface, Padding = new Padding(S(0), S(0), S(0), S(6)) };
+            var pop = Theme.Button("POP OUT");
+            pop.Dock = DockStyle.Right; pop.Width = S(104);
+            pop.Click += (o, e) => OpenMonitor(false);
+            bar.Controls.Add(pop);
+            var title = GroupTitle("OUTGOING STREAM");
+            title.Dock = DockStyle.Fill;
+            bar.Controls.Add(title);
+            page.Controls.Add(bar);
+            return page;
+        }
+
         private Control BuildStatusPage()
         {
             var page = new Panel { BackColor = Theme.Surface };
@@ -659,7 +693,7 @@ namespace DatvTx.UI
 
             _btnMonitor = Theme.Button("MONITOR STREAM");
             _btnMonitor.Dock = DockStyle.Fill; _btnMonitor.Margin = new Padding(S(0), S(4), S(0), S(4));
-            _btnMonitor.Click += (s, e) => OpenMonitor();
+            _btnMonitor.Click += (s, e) => { OpenMonitor(true); SelectTab(_monitorTab); };
             add(_btnMonitor, S(38));
 
             _lblSummary = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Ui(8.5f), TextAlign = ContentAlignment.TopLeft, Padding = new Padding(S(0), S(6), S(0), S(0)) };
@@ -1280,7 +1314,8 @@ namespace DatvTx.UI
 
         // ================================================================== players
 
-        private void OpenMonitor()
+        /// <param name="embed">true: play in the MONITOR tab; false: in a window of its own.</param>
+        private void OpenMonitor(bool embed)
         {
             string url;
             if (_s.Hardware == HardwareType.LocalTest)
@@ -1297,29 +1332,50 @@ namespace DatvTx.UI
                 AppendLog("MONITOR STREAM works while transmitting when Settings → Encoder → Relay stream for monitoring is on (UDP).");
                 return;
             }
-            StartPlayer(url, "Monitor");
+            StartPlayer(url, "Monitor", embed);
             // the player is listening: start sending it copies (StartPlayer closes any old player first)
             if (_player != null && _relay != null) _relay.Monitoring = true;
         }
 
-        private void StartPlayer(string url, string title)
+        private void StartPlayer(string url, string title, bool embed)
         {
             try
             {
                 ClosePlayer();
                 ProcessStartInfo psi;
-                if (_s.Player == RxPlayer.Mpv && File.Exists(_s.MpvPath))
-                    psi = new ProcessStartInfo(_s.MpvPath, "--profile=low-latency --title=" + FfmpegBuilder.Q(title) + " " + FfmpegBuilder.Q(url));
+                bool mpv = _s.Player == RxPlayer.Mpv && File.Exists(_s.MpvPath);
+                if (mpv)
+                    psi = new ProcessStartInfo(_s.MpvPath, "--profile=low-latency --title=" + FfmpegBuilder.Q(title)
+                        + (embed ? " --force-window=yes --wid=" + _monitorHost.Handle.ToInt64().ToString(Inv) : "") + " " + FfmpegBuilder.Q(url));
                 else
                 {
                     if (!File.Exists(_s.FfplayExe)) { AppendLog("ffplay.exe not found in " + _s.EffectiveFfmpegFolder); return; }
-                    psi = new ProcessStartInfo(_s.FfplayExe, "-hide_banner -fflags nobuffer -window_title " + FfmpegBuilder.Q(title) + " " + FfmpegBuilder.Q(url));
+                    // embedded: open off-screen and borderless, then move into the MONITOR tab
+                    psi = new ProcessStartInfo(_s.FfplayExe, "-hide_banner -fflags nobuffer -window_title " + FfmpegBuilder.Q(title)
+                        + (embed ? " -noborder -left -32000 -top -32000" : "") + " " + FfmpegBuilder.Q(url));
                 }
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
-                _player = Process.Start(psi);
-                Theme.StyleExternalWindow(_player, "DATV TX (M0CKE) - " + title);
-                AppendLog(title + " player opened on " + url);
+                var p = Process.Start(psi);
+                _player = p;
+                p.EnableRaisingEvents = true;
+                p.Exited += (o, e) =>
+                {
+                    try { BeginInvoke((Action)(() => { if (_player == p || _player == null) { _playerWnd = IntPtr.Zero; _monitorHint.Visible = true; } })); } catch { }
+                };
+                if (!embed)
+                    Theme.StyleExternalWindow(p, "DATV TX (M0CKE) - " + title);
+                else if (mpv)
+                    _monitorHint.Visible = false;
+                else
+                    PlayerEmbed.WhenWindowReady(p, this, h =>
+                    {
+                        if (_player != p || p.HasExited) return;
+                        _playerWnd = h;
+                        _monitorHint.Visible = false;
+                        PlayerEmbed.Embed(h, _monitorHost);
+                    });
+                AppendLog(title + " player opened " + (embed ? "in the MONITOR tab" : "in its own window") + " on " + url);
             }
             catch (Exception ex) { AppendLog("Could not start player: " + ex.Message); }
         }
@@ -1329,6 +1385,8 @@ namespace DatvTx.UI
             if (_relay != null) _relay.Monitoring = false;
             try { if (_player != null && !_player.HasExited) _player.Kill(); } catch { }
             _player = null;
+            _playerWnd = IntPtr.Zero;
+            if (_monitorHint != null) _monitorHint.Visible = true;
         }
 
         /// <summary>
