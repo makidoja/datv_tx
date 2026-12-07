@@ -7,10 +7,10 @@ using System.Text;
 namespace DatvTx.Core
 {
     /// <summary>
-    /// "Sync test card" input: an audio/video sync test generated live by ffmpeg (lavfi), with the
-    /// station callsign on it. Once per sync period (1 s; 2 s when the frame rate is not a whole
-    /// number, so a frame falls exactly on it) the bar fills, the block lands, the white square and
-    /// the corner patch show for one frame, the red square flashes and fades, the cursor sits on 0
+    /// "Sync test card" input generated live by ffmpeg (lavfi). Top half: colour bars, greyscale and the
+    /// station callsign in white on a black box. Bottom half: the audio/video sync test. Once per sync period (1 s; 2 s when the frame rate is not a whole
+    /// number, so a frame falls exactly on it) the bar fills, the block lands, the white square
+    /// shows for one frame, the red square flashes and fades, the cursor sits on 0
     /// and a one-frame beep plays (2 kHz at second 00 of each minute, 1 kHz otherwise).
     /// The viewer reads the offset off the scale where the cursor is when they hear the beep.
     ///
@@ -73,30 +73,44 @@ namespace DatvTx.Core
             string call = CleanText(string.IsNullOrWhiteSpace(callsign) ? "DATV" : callsign.Trim().ToUpperInvariant());
 
             var f = new List<string>();
-            Action<string, string, int, int, string> text = (txt, x, y, size, col) =>
+            Action<string, string, string, int, string> text = (txt, x, y, size, col) =>
                 f.Add("drawtext=" + font + ":text='" + txt + "':fontsize=" + L(size) + ":fontcolor=" + col + ":x=" + x + ":y=" + y);
             Action<object, object, int, int, string, string> box = (x, y, w, h, col, extra) =>
                 f.Add("drawbox=x=" + x + ":y=" + y + ":w=" + w + ":h=" + h + ":color=" + col + ":t=fill" + extra);
 
-            const string Orange = "0xFF961E", Yellow = "0xE6D228", Green = "0x289646", Grey = "0x8C8C8C";
+            const string Yellow = "0xE6D228", Green = "0x289646", Grey = "0x8C8C8C";
 
-            text(call, "(" + X(640) + "-tw/2)", Y(25), 54, Orange);
-            text("A/V SYNC TEST", "(" + X(640) + "-tw/2)", Y(88), 24, Yellow);
+            // ---------------- top half: test card ----------------
+            // 75% colour bars
+            var bars = new[] { "0xBFBFBF", "0xBFBF00", "0x00BFBF", "0x00BF00", "0xBF00BF", "0xBF0000", "0x0000BF", "0x101010" };
+            for (int i = 0; i < bars.Length; i++)
+                box(X(i * 160), Y(0), X((i + 1) * 160) - X(i * 160), L(270), bars[i], "");
+            // greyscale steps, black to white
+            for (int i = 0; i < 6; i++)
+            {
+                int v = (int)Math.Round(i * 255 / 5.0);
+                string c = "0x" + v.ToString("X2") + v.ToString("X2") + v.ToString("X2");
+                box(X(i * 1280 / 6.0), Y(270), X((i + 1) * 1280 / 6.0) - X(i * 1280 / 6.0), L(60), c, "");
+            }
+            // callsign: white on black, white border
+            box(X(370), Y(60), L(540), L(160), "white", "");
+            box(X(376), Y(66), L(528), L(148), "black", "");
+            text(call, "(" + X(640) + "-tw/2)", "(" + Y(124) + "-th/2)", 84, "white");
+            text("A/V SYNC TEST", "(" + X(640) + "-tw/2)", "(" + Y(190) + "-th/2)", 22, Grey);
 
-            // white square: one frame at the sync mark; red square: flashes then fades
-            box(X(160), Y(250), L(200), L(200), "white", ":enable='lt(" + PT + "\\," + FR + ")'");
-            box(X(160), Y(250), L(200), L(200), Green, ":enable='gte(" + PT + "\\," + FR + ")'");
+            // ---------------- bottom half: sync ----------------
+            // white square: one frame at the sync mark (also the photodiode patch); red square: flashes then fades
+            box(X(160), Y(415), L(130), L(130), "white", ":enable='lt(" + PT + "\\," + FR + ")'");
+            box(X(160), Y(415), L(130), L(130), Green, ":enable='gte(" + PT + "\\," + FR + ")'");
             var fade = new[] { "0xEB1414", "0xA00E0E", "0x5A0808", "0x2A0404" };
             for (int i = 0; i < fade.Length; i++)
-                box(X(880), Y(250), L(200), L(200), fade[i],
+                box(X(990), Y(415), L(130), L(130), fade[i],
                     ":enable='between(" + PT + "\\," + N(i * 0.12) + "\\," + N(i * 0.12 + 0.1195) + ")'");
-            // photodiode patch, top left, one frame
-            box(0, 0, L(90), L(90), "white", ":enable='lt(" + PT + "\\," + FR + ")'");
             // floor under the bouncing block
-            box(X(560), Y(470), L(160), L(3), "0x5A5A5A", "");
+            box(X(575), Y(552), L(130), L(3), "0x5A5A5A", "");
 
             // offset scale -0.5 .. +0.5 s; small ticks one frame apart
-            double sx0 = 90, sx1 = 1190, sy = 590;
+            double sx0 = 90, sx1 = 1190, sy = 612;
             Func<double, double> sxp = v => sx0 + (v + 0.5) * (sx1 - sx0);
             box(X(sx0), Y(sy), L(sx1 - sx0), L(2), Yellow, "");
             int steps = (int)Math.Floor(fps / 2);
@@ -105,25 +119,26 @@ namespace DatvTx.Core
             for (int i = -5; i <= 5; i++)
             {
                 double v = i / 10.0;
-                int h = i == 0 ? 26 : 18, w = i == 0 ? 4 : 2;
+                int h = i == 0 ? 24 : 16, w = i == 0 ? 4 : 2;
                 string col = i == 0 ? "white" : Yellow;
                 box(X(sxp(v) - w / 2.0), Y(sy - h), L(w), L(h), col, "");
                 string lab = i == 0 ? "0" : v.ToString("+0.0;-0.0", Inv);
-                text(lab, "(" + X(sxp(v)) + "-tw/2)", Y(sy + 10), 16, col);
+                text(lab, "(" + X(sxp(v)) + "-tw/2)", Y(sy + 8).ToString(Inv), 15, col);
             }
-            text("<- audio EARLY", X(sx0).ToString(Inv), Y(sy + 40), 17, Grey);
-            text("audio LATE ->", "(" + X(sx1) + "-tw)", Y(sy + 40), 17, Grey);
-            text("cursor position when you HEAR the beep = offset (s)", "(" + X(640) + "-tw/2)", Y(sy + 40), 17, Grey);
+            text("<- audio EARLY", X(sx0).ToString(Inv), Y(sy + 32).ToString(Inv), 15, Grey);
+            text("audio LATE ->", "(" + X(sx1) + "-tw)", Y(sy + 32).ToString(Inv), 15, Grey);
+            text("cursor position when you HEAR the beep = offset (s)", "(" + X(640) + "-tw/2)", Y(sy + 32).ToString(Inv), 15, Grey);
 
             // counters: second, and frame within the sync period
+            text(N(fps) + " fps", X(20).ToString(Inv), Y(674).ToString(Inv), 24, Grey);
             text("S %{eif\\:mod(floor(t+0.001)\\,60)\\:d\\:2}  F %{eif\\:floor(" + PT + "*" + R + ")\\:d\\:2}",
-                 "(" + X(1260) + "-tw)", Y(672), 30, "white");
+                 "(" + X(1260) + "-tw)", Y(670).ToString(Inv), 28, "white");
 
-            int bw = L(1000), bh = L(36), bs = L(44), cw = L(16), ch = L(30);
+            int bw = L(1000), bh = L(22), bs = L(36), cw = L(14), ch = L(24);
             // cursor: time from the nearest sync mark, hidden beyond +-0.5 s (2 s / 4 s periods)
             string r = "(" + PT + "-" + T + "*gte(" + PT + "\\," + N(T / 2.0) + "))";
-            string curX = "if(gt(abs(" + r + ")\\,0.5)\\,-200\\," + N(X0 + (sx0 - 8) * S) + "+" + N((sx1 - sx0) * S) + "*(" + r + "+0.5))";
-            string ballY = N(Y0 + 470 * S - bs) + "-" + N(200 * S) + "*4*" + P + "*(1-" + P + ")";
+            string curX = "if(gt(abs(" + r + ")\\,0.5)\\,-200\\," + N(X0 + (sx0 - 7) * S) + "+" + N((sx1 - sx0) * S) + "*(" + r + "+0.5))";
+            string ballY = N(Y0 + 552 * S - bs) + "-" + N(115 * S) + "*4*" + P + "*(1-" + P + ")";
 
             var g = new StringBuilder();
             g.Append("color=c=black:s=" + W + "x" + H + ":r=" + R + "," + string.Join(",", f) + "[b0];");
@@ -132,9 +147,9 @@ namespace DatvTx.Core
             g.Append("[g][w]overlay=x='-" + bw + "+" + bw + "*" + P + "':y=0:eval=frame[bar];");
             g.Append("color=c=white:s=" + bs + "x" + bs + ":r=" + R + "[ball];");
             g.Append("color=c=white:s=" + cw + "x" + ch + ":r=" + R + "[cur];");
-            g.Append("[b0][bar]overlay=x=" + X(140) + ":y=" + Y(170) + "[b1];");
+            g.Append("[b0][bar]overlay=x=" + X(140) + ":y=" + Y(378) + "[b1];");
             g.Append("[b1][ball]overlay=x=" + (X(640) - bs / 2) + ":y='" + ballY + "':eval=frame[b2];");
-            g.Append("[b2][cur]overlay=x='" + curX + "':y=" + Y(sy - 36) + ":eval=frame[out0]");
+            g.Append("[b2][cur]overlay=x='" + curX + "':y=" + Y(sy - 30) + ":eval=frame[out0]");
             return g.ToString();
         }
 
