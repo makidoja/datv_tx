@@ -477,7 +477,7 @@ namespace DatvTx.UI
             var grid = Theme.FieldGrid(120);
 
             _cmbInput = Theme.Combo();
-            _cmbInput.Items.AddRange(new object[] { "Capture device (OBS Virtual Camera / camera)", "Network UDP", "Network RTMP", "Video file", "Sync test card (callsign, A/V timing)" });
+            _cmbInput.Items.AddRange(new object[] { "Capture device (OBS Virtual Camera / camera)", "Network UDP", "Network RTMP", "Video file", "Sync test card (callsign, A/V timing)", "Test card (callsign, clock, tune)" });
             _cmbInput.SelectedIndexChanged += (s, e) => UpdateInputVisibility();
             Theme.AddRow(grid, "Input", _cmbInput);
 

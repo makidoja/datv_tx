@@ -137,6 +137,9 @@ namespace DatvTx.Core
                     case InputType.SyncTest:
                         a.Add(SyncTestCard.InputArgs(p, s.Callsign));
                         break;
+                    case InputType.TestCard:
+                        a.Add(TestCard.InputArgs(p, s.Callsign));
+                        break;
                 }
             }
 

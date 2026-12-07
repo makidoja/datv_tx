@@ -36,7 +36,7 @@ namespace DatvTx.Core
                  + " -re -f lavfi -i " + FfmpegBuilder.Q(AudioGraph(p.Fps));
         }
 
-        private static string N(double d) { return d.ToString("0.####", Inv); }
+        internal static string N(double d) { return d.ToString("0.####", Inv); }
 
         public static string AudioGraph(double fps)
         {
@@ -81,22 +81,7 @@ namespace DatvTx.Core
             const string Yellow = "0xE6D228", Green = "0x289646", Grey = "0x8C8C8C";
 
             // ---------------- top half: test card ----------------
-            // 75% colour bars
-            var bars = new[] { "0xBFBFBF", "0xBFBF00", "0x00BFBF", "0x00BF00", "0xBF00BF", "0xBF0000", "0x0000BF", "0x101010" };
-            for (int i = 0; i < bars.Length; i++)
-                box(X(i * 160), Y(0), X((i + 1) * 160) - X(i * 160), L(270), bars[i], "");
-            // greyscale steps, black to white
-            for (int i = 0; i < 6; i++)
-            {
-                int v = (int)Math.Round(i * 255 / 5.0);
-                string c = "0x" + v.ToString("X2") + v.ToString("X2") + v.ToString("X2");
-                box(X(i * 1280 / 6.0), Y(270), X((i + 1) * 1280 / 6.0) - X(i * 1280 / 6.0), L(60), c, "");
-            }
-            // callsign: white on black, white border
-            box(X(370), Y(60), L(540), L(160), "white", "");
-            box(X(376), Y(66), L(528), L(148), "black", "");
-            text(call, "(" + X(640) + "-tw/2)", "(" + Y(124) + "-th/2)", 84, "white");
-            text("A/V SYNC TEST", "(" + X(640) + "-tw/2)", "(" + Y(190) + "-th/2)", 22, Grey);
+            TopHalf(box, text, X, Y, L, call, "A/V SYNC TEST");
 
             // ---------------- bottom half: sync ----------------
             // white square: one frame at the sync mark (also the photodiode patch); red square: flashes then fades
@@ -153,8 +138,27 @@ namespace DatvTx.Core
             return g.ToString();
         }
 
+        /// <summary>Top half shared by the test cards: 75% colour bars, greyscale steps, callsign box.</summary>
+        internal static void TopHalf(Action<object, object, int, int, string, string> box, Action<string, string, string, int, string> text,
+                                     Func<double, int> X, Func<double, int> Y, Func<double, int> L, string call, string subtitle)
+        {
+            var bars = new[] { "0xBFBFBF", "0xBFBF00", "0x00BFBF", "0x00BF00", "0xBF00BF", "0xBF0000", "0x0000BF", "0x101010" };
+            for (int i = 0; i < bars.Length; i++)
+                box(X(i * 160), Y(0), X((i + 1) * 160) - X(i * 160), L(270), bars[i], "");
+            for (int i = 0; i < 6; i++)
+            {
+                int v = (int)Math.Round(i * 255 / 5.0);
+                string c = "0x" + v.ToString("X2") + v.ToString("X2") + v.ToString("X2");
+                box(X(i * 1280 / 6.0), Y(270), X((i + 1) * 1280 / 6.0) - X(i * 1280 / 6.0), L(60), c, "");
+            }
+            box(X(370), Y(60), L(540), L(160), "white", "");
+            box(X(376), Y(66), L(528), L(148), "black", "");
+            text(call, "(" + X(640) + "-tw/2)", "(" + Y(124) + "-th/2)", 84, "white");
+            text(subtitle, "(" + X(640) + "-tw/2)", "(" + Y(190) + "-th/2)", 22, "0x8C8C8C");
+        }
+
         /// <summary>drawtext font option: a bold system font if one is found, else fontconfig's Sans.</summary>
-        private static string FontOption()
+        internal static string FontOption()
         {
             var cands = new List<string>();
             if (Platform.IsWindows)
@@ -186,7 +190,7 @@ namespace DatvTx.Core
         }
 
         /// <summary>Callsign text safe for drawtext: letters, digits, space, / and -.</summary>
-        private static string CleanText(string s)
+        internal static string CleanText(string s)
         {
             var sb = new StringBuilder();
             foreach (char c in s)

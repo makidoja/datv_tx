@@ -454,7 +454,7 @@ namespace DatvTx.LinuxUi
         {
             var grid = new LTheme.FieldGrid(130);
             _cmbInput = LTheme.Combo();
-            foreach (var x in new[] { "Capture device (OBS Virtual Camera / camera)", "Network UDP", "Network RTMP", "Video file", "Sync test card (callsign, A/V timing)" }) _cmbInput.Items.Add(x);
+            foreach (var x in new[] { "Capture device (OBS Virtual Camera / camera)", "Network UDP", "Network RTMP", "Video file", "Sync test card (callsign, A/V timing)", "Test card (callsign, clock, tune)" }) _cmbInput.Items.Add(x);
             _cmbInput.SelectionChanged += (s, e) => UpdateInputVisibility();
             grid.Add("Input", _cmbInput);
 
