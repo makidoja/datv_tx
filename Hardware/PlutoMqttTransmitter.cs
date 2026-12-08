@@ -84,9 +84,9 @@ namespace DatvTx.Hardware
 
         public override async Task ConnectAsync()
         {
+            if (IsConnected) return;
             _plutoCall = null; _toldCall = false;
             _heard = new TaskCompletionSource<bool>();
-            if (IsConnected) return;
             if (_client != null) { try { _client.Dispose(); } catch { } _client = null; }
             var factory = new MqttFactory();
             _client = factory.CreateMqttClient();
