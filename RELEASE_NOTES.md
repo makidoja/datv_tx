@@ -5,6 +5,10 @@
   the commands went to `cmd/pluto/ON6AJ - ALEX`, which the Pluto ignores. Now only the callsign itself
   (up to the first space) addresses the Pluto (`cmd/pluto/ON6AJ`), and the full text is still the DVB service name
   receivers show. *Send callsign* also sends just the callsign. The log notes both at START.
+- **Pluto (F5OEO MQTT): commands now go to the callsign the Pluto itself is set to.** The Pluto announces its
+  callsign in its status messages; DATV TX picks that up and uses it, so a Pluto set to a different callsign
+  (or the factory default) still transmits. The log says so when it differs from Settings, and warns if the
+  Pluto sends no status at all.
 
 ## DATV TX (M0CKE) v1.3.5
 

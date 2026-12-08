@@ -31,7 +31,44 @@ namespace DatvTx.Hardware
         public override bool NeedsConnection { get { return true; } }
         public override bool IsConnected { get { return _client != null && _client.IsConnected; } }
 
-        private string Root { get { return Settings.EffectiveCmdRoot; } }
+        /// <summary>
+        /// Command topic root. F5OEO firmware listens on cmd/pluto/&lt;the callsign set in the Pluto&gt;; once the Pluto
+        /// has announced itself (dt/pluto/&lt;callsign&gt;/...) that callsign is used, whatever is typed in Settings.
+        /// A "Command topic root" set in Settings still wins.
+        /// </summary>
+        private string Root
+        {
+            get
+            {
+                if (string.IsNullOrWhiteSpace(Settings.CmdRoot) && !string.IsNullOrEmpty(_plutoCall)) return "cmd/pluto/" + _plutoCall;
+                return Settings.EffectiveCmdRoot;
+            }
+        }
+
+        private volatile string _plutoCall;          // callsign the Pluto announces itself with
+        private TaskCompletionSource<bool> _heard = new TaskCompletionSource<bool>();
+        private bool _toldCall;
+
+        /// <summary>Wait briefly for the Pluto's first status message, so commands go to the topic it listens on.</summary>
+        private async Task WaitForPlutoCallAsync()
+        {
+            if (!string.IsNullOrWhiteSpace(Settings.CmdRoot) || _plutoCall != null) { TellCall(); return; }
+            await Task.WhenAny(_heard.Task, Task.Delay(4000));
+            TellCall();
+        }
+
+        private void TellCall()
+        {
+            if (_toldCall || !string.IsNullOrWhiteSpace(Settings.CmdRoot)) return;
+            _toldCall = true;
+            string mine = Settings.StationCallsign;
+            if (_plutoCall == null)
+                RaiseLog("The Pluto sent no status over MQTT, so its callsign is unknown; sending commands to " + Settings.EffectiveCmdRoot
+                    + ". If it doesn't transmit, check the callsign set in the Pluto matches \"" + mine + "\".");
+            else if (_plutoCall != mine)
+                RaiseLog("This Pluto is set to callsign \"" + _plutoCall + "\" (Settings says \"" + mine + "\"); sending commands to "
+                    + Root + ". To change the Pluto's callsign, use Settings → Send callsign, then reboot the Pluto.");
+        }
 
         public override string StreamUrl()
         {
@@ -47,6 +84,8 @@ namespace DatvTx.Hardware
 
         public override async Task ConnectAsync()
         {
+            _plutoCall = null; _toldCall = false;
+            _heard = new TaskCompletionSource<bool>();
             if (IsConnected) return;
             if (_client != null) { try { _client.Dispose(); } catch { } _client = null; }
             var factory = new MqttFactory();
@@ -102,6 +141,19 @@ namespace DatvTx.Hardware
             string topic = e.ApplicationMessage.Topic;
             string payload = e.ApplicationMessage.ConvertPayloadToString() ?? "";
             _latest[topic] = payload;
+
+            // dt/pluto/<callsign>/... : the callsign this Pluto answers to
+            if (topic.StartsWith("dt/pluto/", StringComparison.Ordinal))
+            {
+                int end = topic.IndexOf('/', 9);
+                string call = end > 9 ? topic.Substring(9, end - 9) : null;
+                if (!string.IsNullOrEmpty(call) && call != _plutoCall)
+                {
+                    _plutoCall = call;
+                    _heard.TrySetResult(true);
+                    RaiseConnectionChanged();   // header shows the topic in use
+                }
+            }
 
             var want = _bitrateTopic;
             if (want != null && topic.EndsWith(want, StringComparison.Ordinal))
@@ -194,6 +246,7 @@ namespace DatvTx.Hardware
 
         public override async Task ConfigureAsync(TxParams p, bool pttOn)
         {
+            await WaitForPlutoCallAsync();
             bool variable = Settings.VariableFec;
             string fec = variable ? DvbCalc.MinFec(p.Constellation) : p.Fec;
 
