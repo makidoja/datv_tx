@@ -40,8 +40,23 @@ namespace DatvTx.Core
     public class AppSettings
     {
         // ---------------- Station ----------------
-        [Category("1 Station"), DisplayName("Callsign"), Description("Callsign used as the DVB service name and in the Pluto MQTT topics.")]
+        [Category("1 Station"), DisplayName("Callsign"), Description("Your callsign, optionally followed by a name, e.g. \"ON6AJ - Alex\". The whole text is the DVB service name receivers show; only the callsign itself (up to the first space) is used to address the Pluto.")]
         public string Callsign { get; set; } = "";
+
+        /// <summary>
+        /// Just the callsign from <see cref="Callsign"/>: the first run of letters, digits and '/' (e.g. "ON6AJ"
+        /// from "ON6AJ - Alex", "G4ABC/P" from "G4ABC/P portable"). Used for the Pluto MQTT topics, which must
+        /// match the callsign set in the Pluto.
+        /// </summary>
+        [Browsable(false), JsonIgnore]
+        public string StationCallsign { get { return CallsignOnly(Callsign); } }
+
+        public static string CallsignOnly(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return "";
+            var m = System.Text.RegularExpressions.Regex.Match(text.Trim(), "^[A-Za-z0-9/]+");
+            return m.Success ? m.Value.TrimEnd('/') : text.Trim();
+        }
 
         [Category("1 Station"), DisplayName("Service provider"), Description("DVB service provider name shown on receivers.")]
         public string ServiceProvider { get; set; } = "DATV-TX";
@@ -254,7 +269,7 @@ namespace DatvTx.Core
         [Browsable(false), JsonIgnore]
         public string EffectiveCmdRoot
         {
-            get { return string.IsNullOrWhiteSpace(CmdRoot) ? "cmd/pluto/" + Callsign : CmdRoot.Trim().TrimEnd('/'); }
+            get { return string.IsNullOrWhiteSpace(CmdRoot) ? "cmd/pluto/" + StationCallsign : CmdRoot.Trim().TrimEnd('/'); }
         }
 
         [Browsable(false), JsonIgnore]

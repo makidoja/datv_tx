@@ -1297,6 +1297,9 @@ namespace DatvTx.UI
                     if (!_ffmpeg.IsRunning)
                         throw new InvalidOperationException("the encoder stopped straight away - see the ffmpeg message above.");
                     AppendLog("Encoder running -> " + url);
+                    if (_s.Hardware == HardwareType.PlutoF5oeoMqtt && string.IsNullOrWhiteSpace(_s.CmdRoot)
+                        && _s.StationCallsign != _s.Callsign.Trim())
+                        AppendLog("Pluto addressed as " + _s.StationCallsign + " (" + _s.EffectiveCmdRoot + "); \"" + _s.Callsign.Trim() + "\" is the service name receivers show.");
                 }
                 else
                 {

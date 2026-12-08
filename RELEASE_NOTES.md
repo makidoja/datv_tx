@@ -1,3 +1,11 @@
+## DATV TX (M0CKE) v1.3.6
+
+### Fixed
+- **Pluto (F5OEO MQTT) didn't transmit when the callsign field had a name after it**, e.g. "ON6AJ - ALEX":
+  the commands went to `cmd/pluto/ON6AJ - ALEX`, which the Pluto ignores. Now only the callsign itself
+  (up to the first space) addresses the Pluto (`cmd/pluto/ON6AJ`), and the full text is still the DVB service name
+  receivers show. *Send callsign* also sends just the callsign. The log notes both at START.
+
 ## DATV TX (M0CKE) v1.3.5
 
 ### Added

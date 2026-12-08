@@ -256,8 +256,8 @@ namespace DatvTx.Hardware
 
         public override async Task SendCallsignAsync()
         {
-            await Pub("cmd/pluto/call", Settings.Callsign);
-            RaiseLog("Callsign " + Settings.Callsign + " sent. Reboot the Pluto for it to take effect.");
+            await Pub("cmd/pluto/call", Settings.StationCallsign);
+            RaiseLog("Callsign " + Settings.StationCallsign + " sent. Reboot the Pluto for it to take effect.");
         }
 
         public override void Dispose()

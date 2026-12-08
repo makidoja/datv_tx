@@ -141,6 +141,15 @@ namespace DatvTx.Core
             failures += Pluto0303MockTest(log);
             failures += RelayTest(log);
 
+            // Pluto MQTT topics use only the callsign; the service name keeps the full text
+            foreach (var c in new[] { new[] { "ON6AJ - ALEX", "ON6AJ" }, new[] { "M0CKE", "M0CKE" }, new[] { "G4ABC/P portable", "G4ABC/P" }, new[] { " PA3XYZ (Jan)", "PA3XYZ" } })
+            {
+                var cs = new AppSettings { Callsign = c[0] };
+                bool ok = cs.StationCallsign == c[1] && cs.EffectiveCmdRoot == "cmd/pluto/" + c[1];
+                log.AppendLine((ok ? "PASS" : "FAIL") + " callsign \"" + c[0] + "\" -> Pluto topic " + cs.EffectiveCmdRoot);
+                if (!ok) failures++;
+            }
+
             // ESP32-C3 power slider floor follows the level settings (bottom of slider = lowest level, never below it)
             foreach (var t in new[] { new { max = 250, min = 15 }, new { max = 100, min = 15 }, new { max = 480, min = 1 } })
             {
