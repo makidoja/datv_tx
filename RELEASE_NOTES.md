@@ -1,5 +1,13 @@
 ## DATV TX (M0CKE) v1.3.6 beta
 
+### AV1 on air
+- **AV1 is now sent in the normal DVB transport stream**, like H.264/H.265, instead of DL5OCD's experimental
+  NUT container (which needed GSE). It uses FFmpeg's form (private data PID, one AV1 temporal unit per PES,
+  a sequence header at every keyframe), which **DH1RK's OpenTuner** decodes. Many other receivers (VLC, older
+  OpenTuner, Ryde) don't decode AV1 in a TS yet: tell viewers what to use. All AV1 encoders (SVT-AV1, libaom,
+  NVIDIA RTX 40+, AMD RX 7000+) are rate-controlled to the TS like the others, with a keyframe every 5 s so
+  viewers can tune in part-way.
+
 **This is a beta for testers** (it changes the transmit path). v1.3.5 stays the normal download. Please send reports to jim@m0cke.co.uk.
 
 ### Added

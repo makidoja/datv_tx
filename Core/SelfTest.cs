@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Diagnostics;
 using System.IO;
@@ -38,15 +39,24 @@ namespace DatvTx.Core
                     }
                     var p = new TxParams { Codec = codec, SymbolRateKs = sr, Fec = "2/3", Fps = 25, ImageSize = sr < 250 ? "640x360" : "1280x720", AudioBitrateK = 16 };
                     var plan = EncodePlan.Build(p, s, DvbCalc.TsBitrateK(p), false);
-                    string outFile = Path.Combine(tmp, codec + "-" + sr + (Codecs.IsAv1(codec) ? ".nut" : ".ts"));
+                    string outFile = Path.Combine(tmp, codec + "-" + sr + ".ts");
                     string input = "-f lavfi -i testsrc2=size=1280x720:rate=30,format=yuvj422p -f lavfi -i sine=frequency=1000:sample_rate=44100";
                     string args = FfmpegBuilder.BuildArgs(p, s, plan, outFile, input, "-t 3 -y");
                     string output;
                     int code = RunFfmpeg(s.FfmpegExe, args, 180000, out output);
                     long size = File.Exists(outFile) ? new FileInfo(outFile).Length : 0;
                     bool ok = code == 0 && size > 1000;
+                    string av1 = "";
+                    if (ok && Codecs.IsAv1(codec))
+                    {
+                        // the form DH1RK's OpenTuner reads: private data PID, each PES a temporal unit, a sequence header at the keyframe
+                        int units, withTd, withSeq;
+                        Av1TsCheck(File.ReadAllBytes(outFile), s.VideoPid, out units, out withTd, out withSeq);
+                        ok = units > 10 && withTd == units && withSeq >= 1;
+                        av1 = "  AV1 in TS: " + units + " temporal units, " + withSeq + " with sequence header";
+                    }
                     if (!ok) failures++;
-                    log.AppendLine((ok ? "PASS " : "FAIL ") + codec + " " + sr + "KS  exit=" + code + " bytes=" + size);
+                    log.AppendLine((ok ? "PASS " : "FAIL ") + codec + " " + sr + "KS  exit=" + code + " bytes=" + size + av1);
                     if (!ok)
                     {
                         log.AppendLine("  ffmpeg " + args);
@@ -362,6 +372,40 @@ namespace DatvTx.Core
                 }
             }
             catch (Exception ex) { log.AppendLine("FAIL stream relay: " + ex.Message); return 1; }
+        }
+
+        /// <summary>Counts the AV1 PES (temporal units) on the video PID, those starting with a temporal delimiter, and those with a sequence header.</summary>
+        private static void Av1TsCheck(byte[] d, int pid, out int units, out int withTd, out int withSeq)
+        {
+            units = withTd = withSeq = 0;
+            var pes = new List<byte[]>();
+            var cur = new MemoryStream();
+            bool have = false;
+            for (int i = 0; i + 188 <= d.Length; i += 188)
+            {
+                if (d[i] != 0x47 || (((d[i + 1] & 0x1F) << 8) | d[i + 2]) != pid || (d[i + 3] & 0x10) == 0) continue;
+                int o = 4 + ((d[i + 3] & 0x20) != 0 ? 1 + d[i + 4] : 0);
+                if (o >= 188) continue;
+                if ((d[i + 1] & 0x40) != 0) { if (have) pes.Add(cur.ToArray()); cur = new MemoryStream(); have = true; }
+                if (have) cur.Write(d, i + o, 188 - o);
+            }
+            if (have) pes.Add(cur.ToArray());
+            foreach (var u in pes)
+            {
+                if (u.Length < 12 || u[0] != 0 || u[1] != 0 || u[2] != 1) continue;
+                units++;
+                int b = 9 + u[8];
+                if (b + 1 < u.Length && u[b] == 0x12 && u[b + 1] == 0x00) withTd++;
+                for (int k = b; k < u.Length; )
+                {
+                    int hdr = u[k], type = (hdr >> 3) & 15, j = k + 1 + ((hdr >> 2) & 1);
+                    if ((hdr & 2) == 0) break;
+                    long size = 0; int n = 0;
+                    while (j + n < u.Length) { int x = u[j + n]; size |= (long)(x & 0x7F) << (7 * n); n++; if ((x & 0x80) == 0) break; }
+                    if (type == 1) { withSeq++; break; }
+                    k = j + n + (int)size;
+                }
+            }
         }
 
         private static int RunFfmpeg(string exe, string args, int timeoutMs, out string output)

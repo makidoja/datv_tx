@@ -92,6 +92,8 @@ the picture and sound while transmitting.</p>
 <h2 id="picture">Getting the best picture</h2>
 <ul>
   <li><b>Use H.265 (HEVC)</b> where your graphics card or CPU can: it gives a much better picture than H.264 at DATV bitrates.</li>
+  <li><b>AV1</b> is sent in the normal transport stream and can look better still, but viewers need a receiver that decodes AV1 in a TS
+  (for example DH1RK's OpenTuner); VLC and most others don't yet.</li>
   <li><b>Lower the frame rate before the resolution.</b> At low symbol rates, 15 fps (or 10 fps) looks far better than 25–30 fps, because each frame gets more bits.</li>
   <li><b>Smooth motion</b> (DVB tab) blends frames at 10 fps and below so movement looks less jumpy.</li>
   <li>A slower <b>Speed preset</b> (DVB tab) gives a cleaner picture if your PC keeps up.</li>

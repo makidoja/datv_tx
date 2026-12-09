@@ -203,7 +203,7 @@ namespace DatvTx.Core
         [Category("5 Encoder"), DisplayName("NVIDIA preset"), Description("Blank = follow the Speed preset on the SOURCE tab (p1 fastest to p7 best). Or enter an NVENC preset such as p4 or slow.")]
         public string PresetHard { get; set; } = "";
 
-        [Category("5 Encoder"), DisplayName("AV1 quality (1-63)")]
+        [Browsable(false)] // AV1 is now rate-controlled like the other codecs (TS bitrate), this is no longer used
         public int Av1Quality { get; set; } = 10;
 
         // ---------------- Input ----------------

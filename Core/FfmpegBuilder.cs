@@ -201,13 +201,14 @@ namespace DatvTx.Core
                     a.Add("-preset " + s.PresetVvc + " -r " + fps);
                     a.Add("-vvenc-params RefreshSec=2:targetBitrate=" + e.TargetBitrate + ":MaxBitrate=" + e.MaxBitrate + ":FirstPassMode=2:POC0IDR=1");
                     break;
+                // AV1 goes in the transport stream like the other codecs (FFmpeg's form: private data PID 0x06, one
+                // temporal unit per PES, sequence header at each keyframe), which DH1RK's OpenTuner receives.
                 case "av1_nvenc":
-                    a.Add("-crf " + s.Av1Quality + " -usage realtime");
+                    a.Add("-preset " + (string.IsNullOrWhiteSpace(s.PresetHard) ? Codecs.NvencPreset(preset) : s.PresetHard.Trim()) + " -r " + fps + " -rc-lookahead 10 -no-scenecut 1 -zerolatency 1 -bf 0");
                     a.Add(shaping);
-                    cbr = false; // script never sets muxrate for av1_nvenc
                     break;
                 case "libaom-av1":
-                    a.Add("-row-mt true -crf " + s.Av1Quality + " -usage realtime");
+                    a.Add("-usage realtime -cpu-used 8 -row-mt 1 -r " + fps);
                     a.Add(shaping);
                     break;
                 case "libsvtav1":
@@ -228,7 +229,7 @@ namespace DatvTx.Core
             // AAC in a DVB transport stream (ADTS) carries mono, stereo or 5.1 here; anything else -> stereo.
             a.Add("-ac " + (p.AudioChannels == 1 || p.AudioChannels == 6 ? p.AudioChannels : 2));
             a.Add("-b:a " + p.AudioBitrateK + "k");
-            a.Add("-f " + (Codecs.IsAv1(p.Codec) ? "nut" : "mpegts"));
+            a.Add("-f mpegts");
             if (cbr) a.Add(muxrate);
             a.Add("-streamid 0:" + s.VideoPid + " -streamid 1:" + s.AudioPid);
             a.Add("-max_delay " + e.MaxDelayMs + "K");

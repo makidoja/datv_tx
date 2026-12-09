@@ -160,7 +160,6 @@ namespace DatvTx.Core
             }
 
             e.Keyframe = (int)Math.Round(p.Fps * 5);
-            if (Codecs.IsAv1(p.Codec)) e.Keyframe *= 2;
             // Expert Mode: video bitrate / keyframe interval set by hand.
             var expert = ExpertParams.Active(p, s);
             if (expert != null) expert.Plan(e, p.Fps, s.BufFactor);
