@@ -1,6 +1,6 @@
 // From DH1RK's OpenTuner fork (https://github.com/DH1RK/open_tuner, Transport/Av1TsToMatroska.cs, commit f5911e3),
-// GPL-3.0. Used here to show AV1 in the MONITOR player; changed: namespace, logging, and the first PES of a stream
-// without the AV01 descriptor is kept (marked "DATV TX change").
+// GPL-3.0. Used here to show AV1 in the MONITOR player; changed: namespace, logging, the first PES of a stream
+// without the AV01 descriptor is kept, and video that arrives before the first audio is kept (marked "DATV TX change").
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -75,6 +75,9 @@ namespace DatvTx.Core.Av1
         // a video TU waits here until the header can be written (the audio format must be known as well)
         private byte[] _pending_key_tu;
         private long _pending_key_pts;
+        // DATV TX change: the units after the pending key frame, kept until the output starts (the audio can come up to
+        // -max_delay later than the video; dropping these left the decoder without its references)
+        private readonly List<KeyValuePair<long, byte[]>> _pending_units = new List<KeyValuePair<long, byte[]>>();
 
         public long VideoUnits { get; private set; }
         public long AudioFrames { get; private set; }
@@ -446,6 +449,12 @@ namespace DatvTx.Core.Av1
 
             if (!_header_written)
             {
+                if (!key && _pending_key_tu != null)
+                {
+                    if (_pending_units.Count < 2000)
+                        _pending_units.Add(new KeyValuePair<long, byte[]>(time, tu));   // DATV TX change, see _pending_units
+                    return;
+                }
                 if (!key)
                 {
                     DroppedUnits++;         // the start is in the middle of a GOP: wait for a sequence header
@@ -456,6 +465,7 @@ namespace DatvTx.Core.Av1
                     return;
 
                 _sequence_header = sequence_header;
+                _pending_units.Clear();
                 _pending_key_tu = tu;
                 _pending_key_pts = time;
                 if (_first_seq_header_time_ms < 0)
@@ -622,6 +632,9 @@ namespace DatvTx.Core.Av1
             byte[] tu = _pending_key_tu;
             _pending_key_tu = null;
             WriteBlock(1, _pending_key_pts, true, tu, 0, tu.Length, true);
+            foreach (var unit in _pending_units)        // DATV TX change, see _pending_units
+                WriteBlock(1, unit.Key, false, unit.Value, 0, unit.Value.Length, false);
+            _pending_units.Clear();
         }
 
         private void WriteBlock(int track, long pts_90k, bool key, byte[] data, int offset, int count, bool new_cluster_wanted)
