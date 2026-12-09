@@ -54,6 +54,14 @@ namespace DatvTx.Core
                         Av1TsCheck(File.ReadAllBytes(outFile), s.VideoPid, out units, out withTd, out withSeq);
                         ok = units > 10 && withTd == units && withSeq >= 1;
                         av1 = "  AV1 in TS: " + units + " temporal units, " + withSeq + " with sequence header";
+                        // and the MONITOR converter turns it into Matroska (EBML header first)
+                        var conv = new DatvTx.Core.Av1.Av1TsToMatroska();
+                        byte[] ts = File.ReadAllBytes(outFile);
+                        conv.Push(ts, 0, ts.Length);
+                        byte[] first; long mkv = 0; bool ebml = conv.Output.TryPeek(out first) && first.Length > 4 && first[0] == 0x1A && first[1] == 0x45 && first[2] == 0xDF && first[3] == 0xA3;
+                        foreach (var c in conv.Output) mkv += c.Length;
+                        ok = ok && ebml && mkv > 1000;
+                        av1 += ", monitor Matroska " + mkv + " bytes";
                     }
                     if (!ok) failures++;
                     log.AppendLine((ok ? "PASS " : "FAIL ") + codec + " " + sr + "KS  exit=" + code + " bytes=" + size + av1);

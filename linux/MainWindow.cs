@@ -34,6 +34,7 @@ namespace DatvTx.LinuxUi
         private Transmitter _tx;
         private readonly FfmpegRunner _ffmpeg = new FfmpegRunner();
         private Process _player;
+        private DatvTx.Core.Av1.Av1MonitorBridge _av1Bridge;   // AV1 monitor: TS -> Matroska for the player
         private StreamRelay _relay;   // encoder -> DATV TX -> radio (and the monitor player)
         private bool _running, _busy, _ptt, _loading, _closing;
         private TxParams _active;
@@ -1299,6 +1300,11 @@ namespace DatvTx.LinuxUi
                 AppendLog("MONITOR STREAM works while transmitting when Settings → Encoder → Relay stream for monitoring is on (UDP).");
                 return;
             }
+            if (_active != null && Codecs.IsAv1(_active.Codec))
+            {
+                url = Av1MonitorUrl(url);
+                if (url == null) return;
+            }
             try
             {
                 ClosePlayer();
@@ -1351,8 +1357,38 @@ namespace DatvTx.LinuxUi
             }
         }
 
+        /// <summary>
+        /// ffplay / MPV can't read AV1 in a transport stream: listen where the monitor copy arrives, convert it to Matroska
+        /// (DH1RK's converter) and give the player a local TCP address instead.
+        /// </summary>
+        private string Av1MonitorUrl(string udpUrl)
+        {
+            string host; int port;
+            if (!StreamRelay.TryParseUdp(udpUrl, out host, out port)) { AppendLog("AV1 monitor: can't use " + udpUrl); return null; }
+            if (_av1Bridge != null && _av1Bridge.UdpPort == port) return _av1Bridge.PlayerUrl;
+            StopAv1Bridge();
+            try
+            {
+                var b = new DatvTx.Core.Av1.Av1MonitorBridge(host, port);
+                b.LogMessage += t => UI(() => AppendLog(t));
+                b.Start();
+                _av1Bridge = b;
+                AppendLog("AV1 monitor: converting to Matroska for the player (" + b.PlayerUrl + ").");
+                return b.PlayerUrl;
+            }
+            catch (Exception ex) { AppendLog("AV1 monitor unavailable: " + ex.Message); return null; }
+        }
+
+        private void StopAv1Bridge()
+        {
+            var b = _av1Bridge;
+            _av1Bridge = null;
+            if (b != null) b.Dispose();
+        }
+
         private void StopRelay()
         {
+            StopAv1Bridge();
             var r = _relay;
             _relay = null;
             if (r == null) return;
