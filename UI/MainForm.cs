@@ -338,6 +338,9 @@ namespace DatvTx.UI
             AddTab(strip, host, "STATUS", BuildStatusPage());
             _monitorTab = _tabButtons.Count;
             AddTab(strip, host, "MONITOR", BuildMonitorPage());
+            _expertTab = _tabButtons.Count;
+            AddTab(strip, host, "EXPERT", BuildExpertPage());
+            ShowExpertTab();
 
             card.Controls.Add(host);
             card.Controls.Add(strip);
@@ -359,6 +362,57 @@ namespace DatvTx.UI
             page.Visible = false;
             host.Controls.Add(page);
             _tabPages.Add(page);
+        }
+
+        // ---- Expert Mode: encoder / audio / TS overrides, saved with each memory
+        private ExpertParams _expert = new ExpertParams();
+        private PropertyGrid _expertGrid;
+        private int _expertTab = -1;
+
+        private Control BuildExpertPage()
+        {
+            var page = new Panel { BackColor = Theme.Surface, Padding = new Padding(S(10)) };
+            var top = new Panel { Dock = DockStyle.Top, Height = S(46), BackColor = Theme.Surface };
+            var note = new Label
+            {
+                Text = "Blank = as in Settings or calculated. These values are saved with each memory (SAVE on MEMORIES) and used while Expert Mode is on.",
+                ForeColor = Theme.Muted, AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft
+            };
+            var clear = Theme.Button("CLEAR ALL");
+            clear.Size = new Size(S(110), S(32));
+            clear.Dock = DockStyle.Right;
+            clear.Click += (s, e) => { _expert = new ExpertParams(); _expertGrid.SelectedObject = _expert; Recalc(); };
+            top.Controls.Add(note);
+            top.Controls.Add(clear);
+            _expertGrid = new PropertyGrid
+            {
+                Dock = DockStyle.Fill,
+                SelectedObject = _expert,
+                PropertySort = PropertySort.Categorized,
+                ToolbarVisible = false,
+                HelpVisible = true,
+                BackColor = Theme.Surface,
+                ViewBackColor = Theme.Surface2,
+                ViewForeColor = Theme.Text,
+                LineColor = Theme.Surface,
+                CategoryForeColor = Theme.Text,
+                HelpBackColor = Theme.Surface,
+                HelpForeColor = Theme.Muted,
+                CommandsBackColor = Theme.Surface,
+                CommandsForeColor = Theme.Text
+            };
+            _expertGrid.PropertyValueChanged += (s, e) => Recalc();
+            page.Controls.Add(_expertGrid);
+            page.Controls.Add(top);
+            return page;
+        }
+
+        /// <summary>The EXPERT tab shows only with Expert Mode on (Settings).</summary>
+        private void ShowExpertTab()
+        {
+            if (_expertTab < 0 || _expertTab >= _tabButtons.Count) return;
+            _tabButtons[_expertTab].Visible = _s.ExpertMode;
+            if (!_s.ExpertMode && _tabPages[_expertTab].Visible) SelectTab(0);
         }
 
         private void SelectTab(int index)
@@ -1013,7 +1067,8 @@ namespace DatvTx.UI
                 SmoothMotion = _chkSmooth.Checked,
                 RollOff = SelectedRollOff(),
                 TxFrequencyMHz = FirstNumber(_cmbFreq.Text, 2403.25),
-                GainDb = SliderGainDb()
+                GainDb = SliderGainDb(),
+                Expert = _expert.Clone()
             };
             return p;
         }
@@ -1050,6 +1105,8 @@ namespace DatvTx.UI
                 SetGainSlider(p.GainDb);
                 _numDGain.Value = 0;
                 _numDGain.Enabled = p.Constellation == "qpsk";
+                _expert = p.Expert != null ? p.Expert.Clone() : new ExpertParams();
+                if (_expertGrid != null) _expertGrid.SelectedObject = _expert;
             }
             finally { _loading = false; }
             UpdateInputVisibility();
@@ -1089,7 +1146,9 @@ namespace DatvTx.UI
                 var p = ReadParams();
                 UpdateDownlink(p.TxFrequencyMHz);
                 double ts = DvbCalc.TsBitrateK(p);
-                var plan = EncodePlan.Build(p, _s, ts, false);
+                AppSettings es;
+                try { es = ExpertParams.Effective(p, _s); } catch (FormatException) { es = _s; }   // shown when STARTed
+                var plan = EncodePlan.Build(p, es, ts, false);
                 ShowPlan(p, plan, false);
             }
             catch { }
@@ -1236,6 +1295,7 @@ namespace DatvTx.UI
         {
             if (string.IsNullOrWhiteSpace(_s.Callsign)) return "Enter your callsign in Settings → Station first.";
             if (p.SymbolRateKs < 25 || p.SymbolRateKs > 4000) return "Symbol rate must be 25 to 4000 KS.";
+            if (_s.ExpertMode && p.Expert != null) { string expertError = p.Expert.Validate(); if (expertError != null) return expertError; }
             if (p.TxFrequencyMHz < 70 || p.TxFrequencyMHz > 6000) return "TX frequency must be 70 to 6000 MHz.";
             if (p.GainDb > _s.PowerLimitDb) return "Gain is above the power limit (" + _s.PowerLimitDb + " dB).";
             if (_s.Mode == RunMode.Encode)
@@ -1280,7 +1340,8 @@ namespace DatvTx.UI
                 bool fromDevice = false;
                 var fetched = await _tx.FetchTsBitrateKAsync(p);
                 if (fetched.HasValue) { tsK = fetched.Value; fromDevice = true; }
-                var plan = EncodePlan.Build(p, _s, tsK, fromDevice);
+                AppSettings es = ExpertParams.Effective(p, _s);    // Expert Mode values (checked in Validate)
+                var plan = EncodePlan.Build(p, es, tsK, fromDevice);
                 ShowPlan(p, plan, true);
 
                 await _tx.ConfigureAsync(p, false);
@@ -1289,7 +1350,7 @@ namespace DatvTx.UI
                 if (_s.Mode == RunMode.Encode)
                 {
                     string url = StartRelay(_tx.StreamUrl());
-                    string args = FfmpegBuilder.BuildArgs(p, _s, plan, url);
+                    string args = FfmpegBuilder.BuildArgs(p, es, plan, url);
                     AppendLog((_s.FfmpegExeFor(p.Codec) != _s.FfmpegExe ? "ffmpeg (NVENC compatibility build) " : "ffmpeg ") + args);
                     _ffmpeg.Start(_s.FfmpegExeFor(p.Codec), args);
                     // Most ffmpeg problems (device busy, bad option) make it exit straight away.
@@ -1594,6 +1655,7 @@ namespace DatvTx.UI
                 f.Result.ShowSpectrum = _s.ShowSpectrum;
                 _s = f.Result;
                 try { _s.Save(); } catch (Exception ex) { AppendLog("Could not save settings: " + ex.Message); }
+                ShowExpertTab();
             }
             CreateTransmitter();
             ApplyParams(current);

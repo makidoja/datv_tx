@@ -155,7 +155,9 @@ namespace DatvTx.Core
             a.Add("-b:v " + N(e.VideoBitrateK) + "K");
 
             string fps = N(p.Fps);
-            string preset = string.IsNullOrEmpty(p.Preset) ? s.PresetSoft : p.Preset;
+            var expert = ExpertParams.Active(p, s);
+            string preset = expert != null && !string.IsNullOrWhiteSpace(expert.Preset) ? expert.Preset.Trim()
+                          : string.IsNullOrEmpty(p.Preset) ? s.PresetSoft : p.Preset;
             // The TS muxer pads to the exact channel rate (-muxrate), so the encoder need not be forced
             // constant: cap it (maxrate) and let it spend less on still scenes. The buffer stays at the
             // original size; a bigger one let bursts exceed the channel rate.
@@ -216,6 +218,12 @@ namespace DatvTx.Core
             }
 
             a.Add("-g " + e.Keyframe);
+            if (expert != null)
+            {
+                if (!string.IsNullOrWhiteSpace(expert.Tune)) a.Add("-tune " + expert.Tune.Trim());
+                if (!string.IsNullOrWhiteSpace(expert.Profile)) a.Add("-profile:v " + expert.Profile.Trim());
+                if (!string.IsNullOrWhiteSpace(expert.ExtraVideoArgs)) a.Add(expert.ExtraVideoArgs.Trim());
+            }
             a.Add("-acodec " + s.AudioCodec);
             // AAC in a DVB transport stream (ADTS) carries mono, stereo or 5.1 here; anything else -> stereo.
             a.Add("-ac " + (p.AudioChannels == 1 || p.AudioChannels == 6 ? p.AudioChannels : 2));
@@ -231,6 +239,7 @@ namespace DatvTx.Core
             a.Add("-metadata service_provider=" + Q(s.ServiceProvider));
             a.Add("-metadata service_name=" + Q(s.Callsign));
             a.Add("-af aresample=async=1");
+            if (expert != null && !string.IsNullOrWhiteSpace(expert.ExtraOutputArgs)) a.Add(expert.ExtraOutputArgs.Trim());
             if (outputPrefix != null) a.Add(outputPrefix);
             a.Add(Q(outputUrl));
 

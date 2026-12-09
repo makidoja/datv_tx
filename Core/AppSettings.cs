@@ -246,6 +246,9 @@ namespace DatvTx.Core
 
         [Category("5 Encoder"), DisplayName("Constant video rate (old)"), Description("Force the encoder to a fixed rate (minrate = maxrate), as DATV-NotSoEasy does. Off = the encoder may spend fewer bits on still scenes and save them for motion; the transport stream stays at a constant rate either way. Off scored slightly better in VMAF tests.")]
         public bool StrictCbr { get; set; } = false;
+
+        [Category("5 Encoder"), DisplayName("Expert Mode"), Description("Shows the EXPERT tab: override the video bitrate, keyframe interval, encoder preset / tune / profile, audio, PIDs, service names and add your own FFmpeg options. They are saved with each memory, so recalling a memory brings its whole setup back. Off = all expert values are ignored.")]
+        public bool ExpertMode { get; set; } = false;
         [Browsable(false)] public int ThreadQueueK { get; set; } = 10;
         [Category("7 Transport stream"), DisplayName("UDP FIFO buffer (M)")] public int FifoBufMb { get; set; } = 50;
 
@@ -418,6 +421,9 @@ namespace DatvTx.Core
         /// <summary>Blend the frames dropped when going down to a low frame rate, for natural motion blur.</summary>
         public bool SmoothMotion { get; set; } = true;
         public double RollOff { get; set; } = 0.20;
+
+        /// <summary>Expert Mode overrides (all blank = as in Settings); saved with each memory.</summary>
+        public ExpertParams Expert { get; set; } = new ExpertParams();
         public double TxFrequencyMHz { get; set; } = 2403.25;
         public double GainDb { get; set; } = -20;
 

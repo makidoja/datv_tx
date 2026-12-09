@@ -23,7 +23,7 @@ namespace DatvTx.Core
             Directory.CreateDirectory(tmp);
 
             string[] cpu = { "libx264", "libx265", "libvvenc", "libsvtav1", "libaom-av1" };
-            int[] rates = { 333, 125, 1000 };
+            int[] rates = { 333, 125, 1000, 4000 };
             // Linux uses the distribution's FFmpeg, which may lack some encoders (e.g. H.266): skip those there.
             string available;
             RunFfmpeg(s.FfmpegExe, "-hide_banner -encoders", 30000, out available);
@@ -53,6 +53,41 @@ namespace DatvTx.Core
                         log.AppendLine(Indent(Tail(output, 25)));
                     }
                 }
+
+            // Expert Mode: overrides reach FFmpeg and the stream; with Expert Mode off they are ignored.
+            {
+                var x = new ExpertParams
+                {
+                    VideoBitrateK = "400", KeyframeSeconds = "1", Tune = "zerolatency", Profile = "main",
+                    ServiceName = "EXPERTTEST", VideoPid = "300", ExtraOutputArgs = "-mpegts_flags +resend_headers"
+                };
+                var p = new TxParams { Codec = "libx264", SymbolRateKs = 1000, Fec = "2/3", Fps = 25, ImageSize = "1280x720", AudioBitrateK = 32, Expert = x };
+                var off = s.Clone(); off.ExpertMode = false;
+                var on = s.Clone(); on.ExpertMode = true;
+                string offArgs = FfmpegBuilder.BuildArgs(p, ExpertParams.Effective(p, off), EncodePlan.Build(p, ExpertParams.Effective(p, off), DvbCalc.TsBitrateK(p), false), "out.ts");
+                var es = ExpertParams.Effective(p, on);
+                var plan = EncodePlan.Build(p, es, DvbCalc.TsBitrateK(p), false);
+                string outFile = Path.Combine(tmp, "expert.ts");
+                string input = "-f lavfi -i testsrc2=size=1280x720:rate=25 -f lavfi -i sine=frequency=1000:sample_rate=48000";
+                string args = FfmpegBuilder.BuildArgs(p, es, plan, outFile, input, "-t 3 -y");
+                string output, probe;
+                int code = RunFfmpeg(s.FfmpegExe, args, 180000, out output);
+                RunFfmpeg(s.FfmpegExe, "-hide_banner -i \"" + outFile + "\"", 30000, out probe);
+                bool argsOk = args.Contains("-b:v 400K") && args.Contains("-g 25") && args.Contains("-tune zerolatency") &&
+                              args.Contains("-profile:v main") && args.Contains("-streamid 0:300") && args.Contains("+resend_headers") &&
+                              args.Contains("service_name=") && args.Contains("EXPERTTEST");
+                bool offOk = !offArgs.Contains("EXPERTTEST") && !offArgs.Contains("-tune ") && !offArgs.Contains("-b:v 400K");
+                bool streamOk = probe.Contains("EXPERTTEST") && probe.IndexOf("0x12c", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool ok = code == 0 && argsOk && offOk && streamOk;
+                if (!ok) failures++;
+                log.AppendLine((ok ? "PASS " : "FAIL ") + "Expert Mode overrides  exit=" + code + " args=" + argsOk + " off-ignored=" + offOk + " stream=" + streamOk);
+                if (!ok) { log.AppendLine("  ffmpeg " + args); log.AppendLine(Indent(Tail(output + "\n" + probe, 25))); }
+
+                var bad = new ExpertParams { VideoPid = "abc" };
+                bool validates = bad.Validate() != null && x.Validate() == null && new ExpertParams().IsEmpty && !x.IsEmpty;
+                if (!validates) failures++;
+                log.AppendLine((validates ? "PASS " : "FAIL ") + "Expert Mode value checks");
+            }
 
             // Smooth motion: blend at 10 fps; 12.5 / 15 fps are left unblended
             foreach (double fps in new[] { 10.0, 12.5, 15.0 })

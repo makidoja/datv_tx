@@ -310,6 +310,9 @@ namespace DatvTx.LinuxUi
             AddTab(strip, host, "SOURCE", BuildSourcePage());
             AddTab(strip, host, "MEMORIES", BuildMemoriesPage());
             AddTab(strip, host, "STATUS", BuildStatusPage());
+            _expertTab = _tabButtons.Count;
+            AddTab(strip, host, "EXPERT", BuildExpertPage());
+            ShowExpertTab();
             var dock = new DockPanel();
             DockPanel.SetDock(strip, Dock.Top);
             dock.Children.Add(strip);
@@ -342,6 +345,72 @@ namespace DatvTx.LinuxUi
         }
 
         public void SelectTabForScreenshot(int i) { SelectTab(i); }
+
+        // ---- Expert Mode: encoder / audio / TS overrides, saved with each memory
+        private ExpertParams _expert = new ExpertParams();
+        private readonly Dictionary<System.Reflection.PropertyInfo, TextBox> _expertBoxes = new Dictionary<System.Reflection.PropertyInfo, TextBox>();
+        private int _expertTab = -1;
+        private bool _expertFilling;
+
+        private Control BuildExpertPage()
+        {
+            var list = new StackPanel { Spacing = 2, Margin = new Thickness(4, 0, 4, 6) };
+            var top = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var clear = LTheme.Button("CLEAR ALL"); clear.Width = 110; clear.Height = 30;
+            DockPanel.SetDock(clear, Dock.Right);
+            top.Children.Add(clear);
+            var note = LTheme.Label("Blank = as in Settings or calculated. Saved with each memory (SAVE on MEMORIES) and used while Expert Mode is on.", 11.5);
+            note.TextWrapping = TextWrapping.Wrap;
+            note.VerticalAlignment = VerticalAlignment.Center;
+            top.Children.Add(note);
+            list.Children.Add(top);
+
+            string lastCat = null;
+            foreach (var p in typeof(ExpertParams).GetProperties())
+            {
+                if (p.PropertyType != typeof(string) || !p.CanWrite) continue;
+                var cat = p.GetCustomAttributes(typeof(System.ComponentModel.CategoryAttribute), false).FirstOrDefault() as System.ComponentModel.CategoryAttribute;
+                string catName = cat == null ? "" : cat.Category.Substring(cat.Category.IndexOf(' ') + 1);
+                if (catName != lastCat)
+                {
+                    lastCat = catName;
+                    var head = LTheme.Label(catName.ToUpperInvariant(), 12, true, LTheme.Text);
+                    head.Margin = new Thickness(0, 10, 0, 2);
+                    list.Children.Add(head);
+                }
+                var dn = p.GetCustomAttributes(typeof(System.ComponentModel.DisplayNameAttribute), false).FirstOrDefault() as System.ComponentModel.DisplayNameAttribute;
+                var desc = p.GetCustomAttributes(typeof(System.ComponentModel.DescriptionAttribute), false).FirstOrDefault() as System.ComponentModel.DescriptionAttribute;
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("220,*"), MinHeight = 30 };
+                var label = LTheme.Label(dn != null ? dn.DisplayName : p.Name, 12.5);
+                label.VerticalAlignment = VerticalAlignment.Center;
+                var box = LTheme.TextBox();
+                box.Watermark = "as in Settings";
+                if (desc != null) { ToolTip.SetTip(label, desc.Description); ToolTip.SetTip(box, desc.Description); }
+                Grid.SetColumn(box, 1);
+                row.Children.Add(label); row.Children.Add(box);
+                list.Children.Add(row);
+                var prop = p;
+                box.TextChanged += (s, e) => { if (_expertFilling) return; prop.SetValue(_expert, box.Text ?? ""); Recalc(); };
+                _expertBoxes[p] = box;
+            }
+            clear.Click += (s, e) => { _expert = new ExpertParams(); FillExpert(); Recalc(); };
+            return new ScrollViewer { Content = list };
+        }
+
+        private void FillExpert()
+        {
+            _expertFilling = true;
+            try { foreach (var kv in _expertBoxes) kv.Value.Text = (string)kv.Key.GetValue(_expert) ?? ""; }
+            finally { _expertFilling = false; }
+        }
+
+        /// <summary>The EXPERT tab shows only with Expert Mode on (Settings).</summary>
+        private void ShowExpertTab()
+        {
+            if (_expertTab < 0 || _expertTab >= _tabButtons.Count) return;
+            _tabButtons[_expertTab].IsVisible = _s.ExpertMode;
+            if (!_s.ExpertMode && _tabPages[_expertTab].IsVisible) SelectTab(0);
+        }
 
         private static TextBlock GroupTitle(string text)
         {
@@ -864,7 +933,8 @@ namespace DatvTx.LinuxUi
                 SmoothMotion = _chkSmooth.IsChecked == true,
                 RollOff = SelectedRollOff(),
                 TxFrequencyMHz = FirstNumber(CText(_cmbFreq), 2403.25),
-                GainDb = SliderGainDb()
+                GainDb = SliderGainDb(),
+                Expert = _expert.Clone()
             };
         }
 
@@ -900,6 +970,8 @@ namespace DatvTx.LinuxUi
                 SetGainSlider(p.GainDb);
                 _numDGain.Value = 0;
                 _numDGain.IsEnabled = p.Constellation == "qpsk";
+                _expert = p.Expert != null ? p.Expert.Clone() : new ExpertParams();
+                FillExpert();
             }
             finally { _loading = false; }
             UpdateInputVisibility();
@@ -939,7 +1011,9 @@ namespace DatvTx.LinuxUi
                 var p = ReadParams();
                 UpdateDownlink(p.TxFrequencyMHz);
                 double ts = DvbCalc.TsBitrateK(p);
-                var plan = EncodePlan.Build(p, _s, ts, false);
+                AppSettings es;
+                try { es = ExpertParams.Effective(p, _s); } catch (FormatException) { es = _s; }   // shown when STARTed
+                var plan = EncodePlan.Build(p, es, ts, false);
                 ShowPlan(p, plan);
             }
             catch { }
@@ -1072,6 +1146,7 @@ namespace DatvTx.LinuxUi
         {
             if (string.IsNullOrWhiteSpace(_s.Callsign)) return "Enter your callsign in Settings → Station first.";
             if (p.SymbolRateKs < 25 || p.SymbolRateKs > 4000) return "Symbol rate must be 25 to 4000 KS.";
+            if (_s.ExpertMode && p.Expert != null) { string expertError = p.Expert.Validate(); if (expertError != null) return expertError; }
             if (p.TxFrequencyMHz < 70 || p.TxFrequencyMHz > 6000) return "TX frequency must be 70 to 6000 MHz.";
             if (p.GainDb > _s.PowerLimitDb) return "Gain is above the power limit (" + _s.PowerLimitDb + " dB).";
             if (_s.Mode == RunMode.Encode)
@@ -1115,7 +1190,8 @@ namespace DatvTx.LinuxUi
                 bool fromDevice = false;
                 var fetched = await _tx.FetchTsBitrateKAsync(p);
                 if (fetched.HasValue) { tsK = fetched.Value; fromDevice = true; }
-                var plan = EncodePlan.Build(p, _s, tsK, fromDevice);
+                AppSettings es = ExpertParams.Effective(p, _s);    // Expert Mode values (checked in Validate)
+                var plan = EncodePlan.Build(p, es, tsK, fromDevice);
                 ShowPlan(p, plan);
 
                 await _tx.ConfigureAsync(p, false);
@@ -1124,7 +1200,7 @@ namespace DatvTx.LinuxUi
                 if (_s.Mode == RunMode.Encode)
                 {
                     string url = StartRelay(_tx.StreamUrl());
-                    string args = FfmpegBuilder.BuildArgs(p, _s, plan, url);
+                    string args = FfmpegBuilder.BuildArgs(p, es, plan, url);
                     AppendLog("ffmpeg " + args);
                     _ffmpeg.Start(_s.FfmpegExeFor(p.Codec), args);
                     await Task.Delay(2000);
@@ -1329,6 +1405,7 @@ namespace DatvTx.LinuxUi
             w.Result.ShowSpectrum = _s.ShowSpectrum;
             _s = w.Result;
             try { _s.Save(); } catch (Exception ex) { AppendLog("Could not save settings: " + ex.Message); }
+            ShowExpertTab();
             CreateTransmitter();
             ApplyParams(current);
             AppendLog("Settings saved. Transmitter: " + _tx.DisplayName);
