@@ -57,7 +57,10 @@ namespace DatvTx.Core
                         // and the MONITOR converter turns it into Matroska (EBML header first)
                         var conv = new DatvTx.Core.Av1.Av1TsToMatroska();
                         byte[] ts = File.ReadAllBytes(outFile);
-                        conv.Push(ts, 0, ts.Length);
+                        var convLog = new StringBuilder();
+                        Action<string> grab = t => { if (convLog.Length < 3000) convLog.AppendLine("    converter: " + t); };
+                        DatvTx.Core.Av1.Log.Message += grab;
+                        try { conv.Push(ts, 0, ts.Length); } finally { DatvTx.Core.Av1.Log.Message -= grab; }
                         byte[] first; long mkv = 0; bool ebml = conv.Output.TryPeek(out first) && first.Length > 4 && first[0] == 0x1A && first[1] == 0x45 && first[2] == 0xDF && first[3] == 0xA3;
                         string mkvFile = Path.ChangeExtension(outFile, ".mkv");
                         using (var fs = File.Create(mkvFile)) foreach (var c in conv.Output) { fs.Write(c, 0, c.Length); mkv += c.Length; }
@@ -68,7 +71,12 @@ namespace DatvTx.Core
                         bool plays = dcode == 0 && (dec ?? "").Contains("Video: av1") && (dec ?? "").Contains("Audio: aac") && frames > 10;
                         ok = ok && ebml && plays;
                         av1 += ", monitor Matroska " + mkv + " bytes, FFmpeg decodes " + frames + " frames" + (plays ? "" : " FAILED");
-                        if (!plays) log.AppendLine(Indent(Tail(dec, 12)));
+                        if (!plays)
+                        {
+                            log.AppendLine("    converter units: video " + conv.VideoUnits + ", audio frames " + conv.AudioFrames + ", dropped " + conv.DroppedUnits);
+                            log.Append(convLog.ToString());
+                            log.AppendLine(Indent(Tail(dec, 12)));
+                        }
                     }
                     if (!ok) failures++;
                     log.AppendLine((ok ? "PASS " : "FAIL ") + codec + " " + sr + "KS  exit=" + code + " bytes=" + size + av1);
