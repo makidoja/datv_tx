@@ -1,5 +1,6 @@
 // From DH1RK's OpenTuner fork (https://github.com/DH1RK/open_tuner, Transport/Av1TsToMatroska.cs, commit f5911e3),
-// GPL-3.0. Used here unchanged apart from the namespace and logging, to show AV1 in the MONITOR player.
+// GPL-3.0. Used here to show AV1 in the MONITOR player; changed: namespace, logging, and the first PES of a stream
+// without the AV01 descriptor is kept (marked "DATV TX change").
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -157,7 +158,10 @@ namespace DatvTx.Core.Av1
             if (Decision == DecisionKind.Undecided && pid == _candidate_pid && pusi)
             {
                 CheckCandidate(d, payload, payload_len);
-                return;
+                // DATV TX change: keep the PES that decided (it is the opening keyframe with the sequence header),
+                // so the picture starts there instead of at the next keyframe.
+                if (Decision != DecisionKind.Av1)
+                    return;
             }
 
             if (Decision != DecisionKind.Av1)
