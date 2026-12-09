@@ -1,3 +1,10 @@
+## DATV TX (M0CKE) v1.3.7 (next)
+
+### Added
+- **MONITOR STREAM shows AV1** (picture and sound). ffplay and MPV can't read AV1 in a transport stream, so the
+  monitor copy is converted to Matroska on your PC using DH1RK's AV1 converter from his OpenTuner (GPL-3.0, with
+  thanks), and the player reads that. The picture starts at the first keyframe (up to 5 s).
+
 ## DATV TX (M0CKE) v1.3.6
 
 ### AV1 on air
