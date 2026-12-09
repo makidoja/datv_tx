@@ -59,9 +59,16 @@ namespace DatvTx.Core
                         byte[] ts = File.ReadAllBytes(outFile);
                         conv.Push(ts, 0, ts.Length);
                         byte[] first; long mkv = 0; bool ebml = conv.Output.TryPeek(out first) && first.Length > 4 && first[0] == 0x1A && first[1] == 0x45 && first[2] == 0xDF && first[3] == 0xA3;
-                        foreach (var c in conv.Output) mkv += c.Length;
-                        ok = ok && ebml && mkv > 1000;
-                        av1 += ", monitor Matroska " + mkv + " bytes";
+                        string mkvFile = Path.ChangeExtension(outFile, ".mkv");
+                        using (var fs = File.Create(mkvFile)) foreach (var c in conv.Output) { fs.Write(c, 0, c.Length); mkv += c.Length; }
+                        string dec;
+                        int dcode = RunFfmpeg(s.FfmpegExe, "-hide_banner -i \"" + mkvFile + "\" -f null -", 60000, out dec);
+                        var fr = System.Text.RegularExpressions.Regex.Matches(dec ?? "", @"frame=\s*(\d+)");
+                        int frames = fr.Count > 0 ? int.Parse(fr[fr.Count - 1].Groups[1].Value) : 0;
+                        bool plays = dcode == 0 && (dec ?? "").Contains("Video: av1") && (dec ?? "").Contains("Audio: aac") && frames > 10;
+                        ok = ok && ebml && plays;
+                        av1 += ", monitor Matroska " + mkv + " bytes, FFmpeg decodes " + frames + " frames" + (plays ? "" : " FAILED");
+                        if (!plays) log.AppendLine(Indent(Tail(dec, 12)));
                     }
                     if (!ok) failures++;
                     log.AppendLine((ok ? "PASS " : "FAIL ") + codec + " " + sr + "KS  exit=" + code + " bytes=" + size + av1);
