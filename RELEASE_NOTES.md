@@ -1,4 +1,17 @@
-## DATV TX (M0CKE) v1.3.6
+## DATV TX (M0CKE) v1.3.6 beta
+
+**This is a beta for testers** (it changes the transmit path). v1.3.5 stays the normal download. Please send reports to jim@m0cke.co.uk.
+
+### Added
+- **Expert Mode** (Settings → Encoder → *Expert Mode*): an **EXPERT** tab to set by hand what DATV TX normally
+  works out for you: video bitrate, keyframe interval, encoder preset / tune / profile, constant video rate,
+  encoder buffer, audio codec / sample rate / sync offset, service name and provider, video / audio / PMT PIDs,
+  PCR and PAT periods, max delay, and your own extra FFmpeg options (video and output). Blank = as before.
+  The values are **saved with each memory**, so recalling a memory brings its whole setup back. With Expert
+  Mode off they are ignored. Wrong values are reported at START; a wrong extra FFmpeg option stops FFmpeg
+  (shown in the log).
+- **Symbol rates 3000 and 4000 KS** in the list (any rate from 25 to 4000 KS could already be typed), for
+  terrestrial DATV and repeaters. Each radio's own limits still apply (Muntjac: 125-1000 KS, ESP32-C3: up to 1000 KS).
 
 ### Fixed
 - **Pluto (F5OEO MQTT) didn't transmit when the callsign field had a name after it**, e.g. "ON6AJ - ALEX":
