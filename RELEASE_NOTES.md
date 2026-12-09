@@ -1,4 +1,4 @@
-## DATV TX (M0CKE) v1.3.7 (next)
+## DATV TX (M0CKE) v1.3.7
 
 ### Added
 - **MONITOR STREAM shows AV1** (picture and sound). ffplay and MPV can't read AV1 in a transport stream, so the
