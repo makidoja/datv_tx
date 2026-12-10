@@ -181,3 +181,4 @@ and check the spectrum before going on air, and start on a dummy load. The RRC r
 - FFmpeg (GPL build) is bundled separately under its own licence.
 - ESP32-C3 transmitter firmware: Kacper SP8ESA (ESP32-DATV), packaged for the XIAO by HB9IIU (C3CAST). Not included.
 - Muntjac USB protocol from G4EWJ's code in the BATC Portsdown 4 (`src/muntjac`, GPL-3.0).
+- AV1 monitor converter (AV1 in TS → Matroska) from DH1RK's OpenTuner (`Transport/Av1TsToMatroska.cs`, GPL-3.0), in `Core/Av1`.
