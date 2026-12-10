@@ -1,8 +1,31 @@
 # DATV TX (M0CKE)
 
-A Windows DATV transmitter application in the OpenTuner M0CKE style. It is a GUI rewrite of the
-**DATV-NotSoEasy** batch scripts by **DL5OCD** (v1.7): the same ffmpeg encoder settings, bitrate
-calculations and Pluto MQTT commands, without the console menus.
+[![Latest release](https://img.shields.io/github/v/release/makidoja/datv_tx?label=download&style=for-the-badge)](https://github.com/makidoja/datv_tx/releases/latest)
+![Windows and Linux](https://img.shields.io/badge/Windows%20%7C%20Linux-informational?style=for-the-badge)
+
+A DATV transmitter for **Windows and Linux**, for QO-100 and the terrestrial bands, in the OpenTuner M0CKE style.
+It started as a GUI rewrite of DL5OCD's **DATV-NotSoEasy** scripts. It works with the Pluto (F5OEO and standard
+firmware), LimeSDR Mini, HackRF, BATC Muntjac and ESP32-C3.
+
+## ⬇️ Download
+
+**[Get the latest version here](https://github.com/makidoja/datv_tx/releases/latest)**, then pick your file
+under **Assets** at the bottom of that page:
+
+| Your computer | File | What to do |
+|---|---|---|
+| **Windows** (most people) | `DatvTx-M0CKE-x.y.z-Setup.exe` | Run it, then start *DATV TX (M0CKE)* from the Start menu |
+| Windows, without installing | `DatvTx-M0CKE-x.y.z-portable.zip` | Unzip anywhere and run `DatvTx.exe` |
+| **Linux** (64-bit PC) | `DatvTx-M0CKE-x.y.z-linux-installer.run` | `sh DatvTx-M0CKE-*-linux-installer.run` (no sudo): adds it to your applications menu |
+| Linux, without installing | `DatvTx-M0CKE-x.y.z-x86_64.AppImage` | `chmod +x` it and run it |
+
+Already installed? DATV TX tells you when a new version is out. Install over the old one, and your settings
+and memories are kept.
+
+**Help:** press **HELP** in the app. **Bugs:** email jim@m0cke.co.uk with the log file (STATUS tab → OPEN LOG FOLDER).
+**Support:** [ko-fi.com/m0cke](https://ko-fi.com/m0cke). What changed in each version: [RELEASE_NOTES.md](RELEASE_NOTES.md).
+
+---
 
 ## Supported hardware
 
@@ -158,13 +181,3 @@ and check the spectrum before going on air, and start on a dummy load. The RRC r
 - FFmpeg (GPL build) is bundled separately under its own licence.
 - ESP32-C3 transmitter firmware: Kacper SP8ESA (ESP32-DATV), packaged for the XIAO by HB9IIU (C3CAST). Not included.
 - Muntjac USB protocol from G4EWJ's code in the BATC Portsdown 4 (`src/muntjac`, GPL-3.0).
-
-## Support
-
-DATV TX is free. If you'd like to support its development: **[ko-fi.com/m0cke](https://ko-fi.com/m0cke)** – thank you!
-
-## Help and bug reports
-
-Press **HELP** in the app for the help page (also `HELP.html` in the program folder).
-Found a bug? Email **jim@m0cke.co.uk** with the version, your hardware, what happened, and the log file
-(STATUS tab → OPEN LOG FOLDER).

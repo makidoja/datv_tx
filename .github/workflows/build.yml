@@ -199,7 +199,10 @@ jobs:
           $zip = "installer-output/DatvTx-M0CKE-$ver-portable.zip"
           Compress-Archive -Path 'out/*' -DestinationPath $zip -Force
           $setup = Get-ChildItem 'installer-output/*.exe' | Select-Object -First 1
-          $args = @('release', 'create', $tag, $setup.FullName, $zip, '--target', $env:GITHUB_SHA, '--title', "DATV TX (M0CKE) $tag", '--notes-file', 'RELEASE_NOTES.md')
+          # release page: which file to download, then this version's notes (tools/release_body.py)
+          python tools/release_body.py $tag | Out-File -Encoding utf8 release-body.md
+          if ($LASTEXITCODE -ne 0) { throw 'release notes failed' }
+          $args = @('release', 'create', $tag, $setup.FullName, $zip, '--target', $env:GITHUB_SHA, '--title', "DATV TX (M0CKE) $tag", '--notes-file', 'release-body.md')
           if ($ver -match '-(alpha|beta|rc)') { $args += '--prerelease' }
           gh @args
           if ($LASTEXITCODE -ne 0) { throw 'release failed' }

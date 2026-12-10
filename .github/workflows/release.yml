@@ -1,0 +1,41 @@
+name: Release
+
+# To publish a release: set the version in DatvTx.csproj and RELEASE_NOTES.md, put the tag (e.g. v1.3.8,
+# or v1.3.8-beta for a test version) in .github/RELEASE, and push. The Windows build creates the tag and
+# release with the installer and portable zip; the Linux build then attaches its installer, AppImage and tarball.
+on:
+  push:
+    branches: [ main ]
+    paths: [ '.github/RELEASE' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.read.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: |
+          tag="$(tr -d '[:space:]' < .github/RELEASE)"
+          echo "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$' || { echo "bad tag '$tag' in .github/RELEASE"; exit 1; }
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "$tag is already released: nothing to do"; exit 0; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+  release:
+    needs: tag
+    if: needs.tag.outputs.tag != ''
+    uses: ./.github/workflows/build.yml
+    with:
+      release_tag: ${{ needs.tag.outputs.tag }}
+  linux:
+    needs: [tag, release]
+    if: needs.tag.outputs.tag != ''
+    uses: ./.github/workflows/build-linux.yml
+    with:
+      release_tag: ${{ needs.tag.outputs.tag }}
