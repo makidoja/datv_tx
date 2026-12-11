@@ -1,6 +1,6 @@
 """Write the text of a GitHub release page: which file to download, then that version's notes.
 
-    python tools/release_body.py v1.3.7 > body.md
+    python tools/release_body.py v1.3.7 body.md      (or with no file name: printed)
 
 The notes are the section of RELEASE_NOTES.md whose heading names this version (up to the next "## " heading).
 """
@@ -26,6 +26,11 @@ def section(notes, version):
 
 
 def main():
+    if len(sys.argv) > 2:
+        # write UTF-8 to the file whatever the console's code page is (Windows runners use cp1252)
+        sys.stdout = open(sys.argv[2], "w", encoding="utf-8")
+    elif hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     tag = sys.argv[1]
     ver = tag[1:] if tag.startswith("v") else tag
     notes = open("RELEASE_NOTES.md", encoding="utf-8").read()
@@ -58,3 +63,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    sys.stdout.flush()
