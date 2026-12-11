@@ -70,6 +70,8 @@ struct LimeApi
     int (SDR_CALL *GetStreamStatus)(lms_stream_t *stream, lms_stream_status_t *status) = nullptr;
     int (SDR_CALL *SendStream)(lms_stream_t *stream, const void *samples, size_t sample_count, const lms_stream_meta_t *meta, unsigned timeout_ms) = nullptr;
     const char *(SDR_CALL *GetLastErrorMessage)(void) = nullptr;
+    int (SDR_CALL *GetGaindB)(lms_device_t *device, bool dir_tx, size_t chan, unsigned *gain) = nullptr;   // optional
+    int (SDR_CALL *GetNormalizedGain)(lms_device_t *device, bool dir_tx, size_t chan, lms_float_type *gain) = nullptr;   // optional
 
     bool Load(const std::vector<std::string> &dirs, std::string &err);
 };

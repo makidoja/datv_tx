@@ -73,7 +73,7 @@ namespace DatvTx.LinuxUi
         private EditCombo _cmbSr, _cmbFreq;
         private CheckBox _chkPilots, _chkSmooth;
         private NumericUpDown _numDGain;
-        private TextBlock _lblTs, _lblVideo, _lblVideoTitle;
+        private TextBlock _lblTs, _lblVideo, _lblVideoTitle, _lblTsTitle;
 
         // memories
         private ListBox _lstMem;
@@ -424,7 +424,7 @@ namespace DatvTx.LinuxUi
         {
             var page = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), RowDefinitions = new RowDefinitions("62,*") };
 
-            var tsBox = BitrateBox("Target TS bitrate", out _lblTs, out _);
+            var tsBox = BitrateBox("Target TS bitrate", out _lblTs, out _lblTsTitle);
             var vBox = BitrateBox("Video bitrate", out _lblVideo, out _lblVideoTitle);
             tsBox.Margin = new Thickness(0, 0, 10, 6);
             vBox.Margin = new Thickness(10, 0, 0, 6);
@@ -1025,8 +1025,11 @@ namespace DatvTx.LinuxUi
             _lblTs.Text = plan.TsBitrateK.ToString("0", Inv) + " kb/s" + (plan.TsFromDevice ? "  ✓" : "");
             _lblVideo.Text = plan.VideoBitrateK.ToString("0", Inv) + " kb/s";
             string advice = Codecs.LowRateAdvice(p.Codec, p.ImageSize, p.Fps, plan.VideoBitrateK);
-            _lblVideoTitle.Text = advice == null ? "Video bitrate" : "Video bitrate  •  " + advice;
-            _lblVideoTitle.Foreground = LTheme.B(advice == null ? LTheme.Muted : LTheme.Amber);
+            _lblTsTitle.Text = plan.TsSetByHand ? "Target TS bitrate  •  expert (calculated " + plan.CalcTsBitrateK.ToString("0", Inv) + ")" : "Target TS bitrate";
+            _lblTsTitle.Foreground = LTheme.B(plan.TsSetByHand ? LTheme.Accent : LTheme.Muted);
+            string calc = plan.VideoSetByHand || plan.TsSetByHand ? "  •  expert (calculated " + plan.CalcVideoBitrateK.ToString("0", Inv) + ")" : "";
+            _lblVideoTitle.Text = "Video bitrate" + calc + (advice == null ? "" : "  •  " + advice);
+            _lblVideoTitle.Foreground = LTheme.B(advice != null ? LTheme.Amber : calc.Length > 0 ? LTheme.Accent : LTheme.Muted);
             ToolTip.SetTip(_lblVideoTitle, advice);
             _lblSummary.Text = string.Format(Inv, "{0} {1}  {2} KS  FEC {3}  {4}{5}\n{6} {10}  {7} @ {8:0.##} fps, audio {9} k",
                 p.DvbS2 ? "DVB-S2" : "DVB-S", p.Constellation.ToUpperInvariant(), p.SymbolRateKs, p.Fec,

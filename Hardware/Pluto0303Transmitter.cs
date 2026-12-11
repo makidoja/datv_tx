@@ -192,7 +192,22 @@ namespace DatvTx.Hardware
         public override async Task SetGainAsync(double db)
         {
             double g = Math.Max(-89.75, Math.Min(0, Math.Round(db * 4) / 4));
-            await PlutoCommandAsync("echo " + g.ToString("0.00", Inv) + " > " + Phy + "/out_voltage0_hardwaregain");
+            string reply = await PlutoCommandAsync("echo " + g.ToString("0.00", Inv) + " > " + Phy + "/out_voltage0_hardwaregain");
+            if (!string.IsNullOrWhiteSpace(reply) && reply.Trim().Length < 200) RaiseLog("Pluto 0303 replied: " + reply.Trim());
+            // read it back, so the log shows what the Pluto's AD9363 is really set to
+            try
+            {
+                string now = (await PlutoCommandAsync("cat " + Phy + "/out_voltage0_hardwaregain")).Trim();
+                if (now.Length > 0 && now.Length < 120)
+                {
+                    double v;
+                    var m = System.Text.RegularExpressions.Regex.Match(now, @"-?\d+(\.\d+)?");
+                    bool same = m.Success && double.TryParse(m.Value, System.Globalization.NumberStyles.Float, Inv, out v) && Math.Abs(v - g) < 0.3;
+                    RaiseLog("Pluto 0303 TX gain now " + now + (same ? "" : "  (asked for " + g.ToString("0.00", Inv) + ": the Pluto didn't take it)"));
+                }
+                else RaiseLog("Pluto 0303 gave no TX gain read-back (requests.php may not run commands on this firmware).");
+            }
+            catch (Exception ex) { RaiseLog("Pluto 0303 TX gain read-back failed: " + ex.Message); }
         }
 
         public override async Task SetFrequencyAsync(double mhz)

@@ -135,8 +135,37 @@ private:
         if (!dev_) return;
         // App gain 0 dB = full output, -50 dB = minimum. Muted = minimum gain.
         double norm = muted ? 0.0 : std::min(1.0, std::max(0.0, (cfg_.gainDb + 50.0) / 50.0));
-        api_.SetNormalizedGain(dev_, true, 0, norm);
+        lastSetResult_ = api_.SetNormalizedGain(dev_, true, 0, norm);
+        lastNorm_ = norm;
     }
+
+public:
+    std::string GainReport() override
+    {
+        if (!dev_) return "";
+        char buf[200];
+        int n = snprintf(buf, sizeof(buf), "normalized %.3f%s%s", lastNorm_, muted ? " (muted, PTT off)" : "",
+                         lastSetResult_ != 0 ? " SET FAILED" : "");
+        std::string r(buf, n > 0 ? (size_t)n : 0);
+        if (lastSetResult_ != 0 && api_.GetLastErrorMessage) r += std::string(": ") + api_.GetLastErrorMessage();
+        lms_float_type nowNorm = 0;
+        unsigned nowDb = 0;
+        if (api_.GetNormalizedGain && api_.GetNormalizedGain(dev_, true, 0, &nowNorm) == 0)
+        {
+            snprintf(buf, sizeof(buf), ", LimeSDR reads back %.3f", (double)nowNorm);
+            r += buf;
+        }
+        if (api_.GetGaindB && api_.GetGaindB(dev_, true, 0, &nowDb) == 0)
+        {
+            snprintf(buf, sizeof(buf), " = %u dB", nowDb);
+            r += buf;
+        }
+        return r;
+    }
+
+private:
+    int lastSetResult_ = 0;
+    double lastNorm_ = 0;
 
     bool Fail(std::string &err, const char *what)
     {

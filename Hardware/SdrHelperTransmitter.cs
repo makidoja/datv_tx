@@ -328,8 +328,9 @@ namespace DatvTx.Hardware
                 }
                 return;
             }
-            if (line.StartsWith("ERROR", StringComparison.Ordinal) || line.StartsWith("WARN", StringComparison.Ordinal) || line.StartsWith("MJ ", StringComparison.Ordinal))
-                RaiseLog(DisplayName + ": " + line);
+            if (line.StartsWith("ERROR", StringComparison.Ordinal) || line.StartsWith("WARN", StringComparison.Ordinal) || line.StartsWith("MJ ", StringComparison.Ordinal)
+                || line.StartsWith("GAIN ", StringComparison.Ordinal))
+                RaiseLog(DisplayName + ": " + line);   // GAIN: the modulator confirms a live power change (and what the radio reports)
         }
 
         private Task Send(string cmd)

@@ -235,7 +235,7 @@ namespace DatvTx.Core
             a.Add("-max_delay " + e.MaxDelayMs + "K");
             a.Add("-max_interleave_delta " + e.MaxInterleaveS + "M");
             a.Add("-pcr_period " + s.PcrPeriod + " -pat_period " + N(s.PatPeriod));
-            a.Add("-mpegts_original_network_id " + s.NetworkId + " -mpegts_transport_stream_id " + s.StreamId);
+            a.Add("-mpegts_original_network_id " + s.NetworkId + " -mpegts_transport_stream_id " + s.StreamId + " -mpegts_service_id " + s.ServiceId);
             a.Add("-mpegts_pmt_start_pid " + s.PmtPid + " -mpegts_start_pid " + s.StartPid);
             a.Add("-metadata service_provider=" + Q(s.ServiceProvider));
             a.Add("-metadata service_name=" + Q(s.Callsign));

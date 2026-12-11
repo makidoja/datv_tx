@@ -30,6 +30,8 @@ public:
     virtual bool SetGainDb(double db, std::string &err) = 0;
     virtual void SetMute(bool mute) { muted = mute; }
     virtual std::string Status() { return ""; }
+    /// What the radio reports its TX gain is now (logged after a live power change), or "".
+    virtual std::string GainReport() { return ""; }
     virtual const char *Name() = 0;
 
     std::atomic<bool> muted{true};

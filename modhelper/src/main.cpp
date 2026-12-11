@@ -354,7 +354,7 @@ int main(int argc, char **argv)
             {
                 double g = gain;
                 ss >> g;
-                if (radio->SetGainDb(g, e)) Out("GAIN " + std::to_string(g));
+                if (radio->SetGainDb(g, e)) { std::string rep = radio->GainReport(); Out("GAIN " + std::to_string(g) + (rep.empty() ? "" : " (" + rep + ")")); }
                 else Out("ERROR " + e);
             }
             else if (cmd == "freq")

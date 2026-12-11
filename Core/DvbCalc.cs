@@ -135,11 +135,24 @@ namespace DatvTx.Core
         public int MaxInterleaveS;
         public int Keyframe;
         public bool TsFromDevice;
+        // Expert Mode: what was calculated (shown as a guide) and which values were set by hand
+        public double CalcTsBitrateK;
+        public double CalcVideoBitrateK;
+        public bool TsSetByHand;
+        public bool VideoSetByHand;
 
         public static EncodePlan Build(TxParams p, AppSettings s, double tsK, bool fromDevice)
         {
-            var e = new EncodePlan { TsBitrateK = Math.Floor(tsK), TsFromDevice = fromDevice };
             double audioK = FfmpegBuilder.ExpectedAudioK(p, s);
+            double calcTsK = tsK;
+            var expert = ExpertParams.Active(p, s);
+            double handTs;
+            bool tsByHand = expert != null && expert.TryTsBitrate(out handTs) && (tsK = handTs) > 0;
+            var e = new EncodePlan
+            {
+                TsBitrateK = Math.Floor(tsK), TsFromDevice = fromDevice && !tsByHand, TsSetByHand = tsByHand,
+                CalcTsBitrateK = Math.Floor(calcTsK), CalcVideoBitrateK = Math.Floor(DvbCalc.VideoBitrateK(p, calcTsK, audioK))
+            };
             e.VideoBitrateK = Math.Floor(DvbCalc.VideoBitrateK(p, tsK, audioK));
             e.MaxDelayMs = s.MaxDelayMs;
             e.MaxInterleaveS = s.MaxInterleaveS;
@@ -161,7 +174,6 @@ namespace DatvTx.Core
 
             e.Keyframe = (int)Math.Round(p.Fps * 5);
             // Expert Mode: video bitrate / keyframe interval set by hand.
-            var expert = ExpertParams.Active(p, s);
             if (expert != null) expert.Plan(e, p.Fps, s.BufFactor);
             return e;
         }

@@ -1159,11 +1159,17 @@ namespace DatvTx.UI
         {
             _lblTs.Text = plan.TsBitrateK.ToString("0", Inv) + " kb/s" + (plan.TsFromDevice ? "  ✓" : "");
             _lblVideo.Text = plan.VideoBitrateK.ToString("0", Inv) + " kb/s";
+            var tsTitle = _lblTs.Tag as Label;
+            if (tsTitle != null)
+                SetLabel(tsTitle, plan.TsSetByHand ? "Target TS bitrate  •  expert (calculated " + plan.CalcTsBitrateK.ToString("0", Inv) + ")" : "Target TS bitrate",
+                    plan.TsSetByHand ? Theme.Accent : Theme.Muted);
             var videoTitle = _lblVideo.Tag as Label;
             if (videoTitle != null)
             {
                 string advice = Codecs.LowRateAdvice(p.Codec, p.ImageSize, p.Fps, plan.VideoBitrateK);
-                SetLabel(videoTitle, advice == null ? "Video bitrate" : "Video bitrate  •  " + advice, advice == null ? Theme.Muted : Theme.Amber);
+                string calc = plan.VideoSetByHand || plan.TsSetByHand ? "  •  expert (calculated " + plan.CalcVideoBitrateK.ToString("0", Inv) + ")" : "";
+                SetLabel(videoTitle, "Video bitrate" + calc + (advice == null ? "" : "  •  " + advice),
+                    advice != null ? Theme.Amber : calc.Length > 0 ? Theme.Accent : Theme.Muted);
             }
             _lblSummary.Text = string.Format(Inv, "{0} {1}  {2} KS  FEC {3}  {4}{5}\n{6} {10}  {7} @ {8:0.##} fps, audio {9} k",
                 p.DvbS2 ? "DVB-S2" : "DVB-S", p.Constellation.ToUpperInvariant(), p.SymbolRateKs, p.Fec,

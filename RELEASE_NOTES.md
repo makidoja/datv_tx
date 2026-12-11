@@ -1,3 +1,16 @@
+## DATV TX (M0CKE) v1.3.8
+
+### Added (Expert Mode)
+- **Target TS bitrate** can be set by hand (EXPERT tab → Bitrates), next to the video bitrate. The DVB tab then
+  shows your value with the calculated one beside it as a guide, e.g. "Target TS bitrate • expert (calculated 495)".
+  If you set only the TS bitrate, the video bitrate follows it.
+- **Service ID**, **Transport stream ID** and **Network ID** in the EXPERT tab's transport stream section
+  (Service ID is also in Settings → Transport stream; default 1).
+
+### Diagnostics
+- Live power changes now log what the radio reports back: the 0303 Pluto's TX gain read back after each change,
+  and the LimeSDR's gain as LimeSuite reads it. Please send a log if the power slider doesn't act while on air.
+
 ## DATV TX (M0CKE) v1.3.7
 
 ### Added

@@ -15,8 +15,11 @@ namespace DatvTx.Core
     {
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-        // ---- video
-        [Category("1 Video"), DisplayName("Video bitrate (kbit/s)"), Description("Blank = calculated from the symbol rate, FEC and audio (recommended). A higher value than the channel carries overflows it and breaks the picture.")]
+        // ---- bitrates (the calculated values show on the DVB tab as a guide)
+        [Category("0 Bitrates"), DisplayName("Target TS bitrate (kbit/s)"), Description("Blank = calculated from the symbol rate and FEC (or reported by the Pluto). This is FFmpeg's TS rate (muxrate); the video bitrate is worked out from it unless set below. More than the channel carries overflows it and breaks the picture; less leaves the rest as padding.")]
+        public string TsBitrateK { get; set; } = "";
+
+        [Category("0 Bitrates"), DisplayName("Video bitrate (kbit/s)"), Description("Blank = calculated from the TS bitrate and audio (recommended). The DVB tab shows the calculated value as a guide. Too high overflows the TS and breaks the picture.")]
         public string VideoBitrateK { get; set; } = "";
 
         [Category("1 Video"), DisplayName("Keyframe interval (s)"), Description("Blank = 5 s (10 s for AV1). Shorter = faster picture after a dropout, but fewer bits for detail.")]
@@ -62,6 +65,15 @@ namespace DatvTx.Core
 
         [Category("3 Transport stream"), DisplayName("Audio PID"), Description("Blank = as in Settings (257).")]
         public string AudioPid { get; set; } = "";
+
+        [Category("3 Transport stream"), DisplayName("Service ID"), Description("Blank = as in Settings (1). The program number in the PAT, PMT and SDT.")]
+        public string ServiceId { get; set; } = "";
+
+        [Category("3 Transport stream"), DisplayName("Transport stream ID"), Description("Blank = as in Settings (4095).")]
+        public string TransportStreamId { get; set; } = "";
+
+        [Category("3 Transport stream"), DisplayName("Network ID"), Description("Blank = as in Settings (1). Original network ID in the SDT.")]
+        public string NetworkId { get; set; } = "";
 
         [Category("3 Transport stream"), DisplayName("PMT PID"), Description("Blank = as in Settings (4095).")]
         public string PmtPid { get; set; } = "";
@@ -123,7 +135,7 @@ namespace DatvTx.Core
         /// <summary>A problem with the values, or null when they are fine.</summary>
         public string Validate()
         {
-            try { Apply(new AppSettings()); Plan(new EncodePlan(), 25); return null; }
+            try { double k; TryTsBitrate(out k); Apply(new AppSettings()); Plan(new EncodePlan(), 25); return null; }
             catch (FormatException ex) { return ex.Message; }
         }
 
@@ -157,10 +169,22 @@ namespace DatvTx.Core
             if (Has(VideoPid)) e.VideoPid = Int(VideoPid, "Video PID", 16, 8190);
             if (Has(AudioPid)) e.AudioPid = Int(AudioPid, "Audio PID", 16, 8190);
             if (Has(PmtPid)) e.PmtPid = Int(PmtPid, "PMT PID", 16, 8190);
+            if (Has(ServiceId)) e.ServiceId = Int(ServiceId, "Service ID", 1, 65535);
+            if (Has(TransportStreamId)) e.StreamId = Int(TransportStreamId, "Transport stream ID", 0, 65535);
+            if (Has(NetworkId)) e.NetworkId = Int(NetworkId, "Network ID", 0, 65535);
             if (Has(PcrPeriodMs)) e.PcrPeriod = Int(PcrPeriodMs, "PCR period", 1, 1000);
             if (Has(PatPeriodS)) e.PatPeriod = Num(PatPeriodS, "PAT period", 0.01, 10);
             if (Has(MaxDelayMs)) e.MaxDelayMs = Int(MaxDelayMs, "Max delay", 0, 60000);
             return e;
+        }
+
+        /// <summary>The TS bitrate set by hand, if any.</summary>
+        public bool TryTsBitrate(out double k)
+        {
+            k = 0;
+            if (!Has(TsBitrateK)) return false;
+            k = Int(TsBitrateK, "Target TS bitrate", 10, 200000);
+            return true;
         }
 
         /// <summary>Video bitrate and keyframe overrides on the calculated plan.</summary>
@@ -172,6 +196,7 @@ namespace DatvTx.Core
                 plan.MaxBitrate = (long)plan.VideoBitrateK * 1000;
                 plan.TargetBitrate = (long)(plan.MaxBitrate / 1.65);
                 plan.BufSizeK = Math.Truncate(plan.VideoBitrateK * bufFactor);
+                plan.VideoSetByHand = true;
             }
             if (Has(KeyframeSeconds))
                 plan.Keyframe = Math.Max(1, (int)Math.Round(Num(KeyframeSeconds, "Keyframe interval", 0.1, 60) * fps));

@@ -51,6 +51,15 @@ static bool Bind(LibHandle h, const char *sym, T &fn, std::string &err)
     return true;
 }
 
+// For read-back only: missing in some builds, never fatal.
+template <typename T>
+static bool BindOptional(LibHandle h, const char *sym, T &fn)
+{
+    std::string ignore;
+    if (!Bind(h, sym, fn, ignore)) fn = nullptr;
+    return true;
+}
+
 bool LimeApi::Load(const std::vector<std::string> &dirs, std::string &err)
 {
     LibHandle h = OpenLib(dirs, {"LimeSuite.dll", "libLimeSuite.dll", "libLimeSuite.so", "libLimeSuite.so.23.11-1", "libLimeSuite.so.22.09-1", "libLimeSuite.so.20.10-1", "libLimeSuite.so.20.01-1"}, err);
@@ -63,7 +72,8 @@ bool LimeApi::Load(const std::vector<std::string> &dirs, std::string &err)
            Bind(h, "LMS_Calibrate", Calibrate, err) && Bind(h, "LMS_SetupStream", SetupStream, err) &&
            Bind(h, "LMS_DestroyStream", DestroyStream, err) && Bind(h, "LMS_StartStream", StartStream, err) &&
            Bind(h, "LMS_StopStream", StopStream, err) && Bind(h, "LMS_GetStreamStatus", GetStreamStatus, err) &&
-           Bind(h, "LMS_SendStream", SendStream, err) && Bind(h, "LMS_GetLastErrorMessage", GetLastErrorMessage, err);
+           Bind(h, "LMS_SendStream", SendStream, err) && Bind(h, "LMS_GetLastErrorMessage", GetLastErrorMessage, err) &&
+           BindOptional(h, "LMS_GetGaindB", GetGaindB) && BindOptional(h, "LMS_GetNormalizedGain", GetNormalizedGain);
 }
 
 bool HackrfApi::Load(const std::vector<std::string> &dirs, std::string &err)

@@ -237,6 +237,7 @@ namespace DatvTx.Core
         [Category("7 Transport stream"), DisplayName("Start PID (PCR)")] public int StartPid { get; set; } = 256;
         [Category("7 Transport stream"), DisplayName("Network ID")] public int NetworkId { get; set; } = 1;
         [Category("7 Transport stream"), DisplayName("Transport stream ID")] public int StreamId { get; set; } = 4095;
+        [Category("7 Transport stream"), DisplayName("Service ID"), Description("Program / service number in the PAT, PMT and SDT (FFmpeg's default is 1).")] public int ServiceId { get; set; } = 1;
         [Category("7 Transport stream"), DisplayName("PAT period (s)")] public double PatPeriod { get; set; } = 0.4;
         [Category("7 Transport stream"), DisplayName("PCR period (ms)")] public int PcrPeriod { get; set; } = 20;
         [Category("7 Transport stream"), DisplayName("Realtime buffer (MB)")] public int RtBufMb { get; set; } = 300;
