@@ -40,11 +40,16 @@
   <h1><span>◉</span> DATV TX (M0CKE) – Help</h1>
   <p class="sub">A DATV transmitter for QO-100 and terrestrial bands, for Windows and Linux. Based on DATV-NotSoEasy by DL5OCD.</p>
   <nav>
+    <a href="#install">Install &amp; update</a>
     <a href="#start">Getting started</a>
     <a href="#hardware">Hardware</a>
     <a href="#picture">Best picture</a>
     <a href="#power">Power</a>
     <a href="#obs">OBS</a>
+    <a href="#monitor">Monitor</a>
+    <a href="#av1">AV1</a>
+    <a href="#lipsync">Lip sync</a>
+    <a href="#expert">Expert Mode</a>
     <a href="#trouble">Troubleshooting</a>
     <a href="#logs">Log files</a>
     <a href="#bugs">Reporting a bug</a>
@@ -59,9 +64,23 @@
   <a class="btn" href="mailto:jim@m0cke.co.uk?subject=DATV%20TX%20bug%20report&amp;body=Version%20(from%20the%20title%20bar)%3A%0AWindows%20or%20Linux%3A%0AHardware%20and%20firmware%3A%0AWhat%20I%20did%3A%0AWhat%20happened%3A%0AWhat%20I%20expected%3A%0A%0A(Please%20attach%20the%20log%20file%3A%20STATUS%20tab%20-%3E%20OPEN%20LOG%20FOLDER)">Email a bug report</a>
 </div>
 
+<h2 id="install">Installing and updating</h2>
+<ul>
+  <li><b>Windows:</b> run <code>DatvTx-M0CKE-x.y.z-Setup.exe</code>, then start <i>DATV TX (M0CKE)</i> from the Start menu.
+  Or unzip the <code>portable.zip</code> anywhere and run <code>DatvTx.exe</code>.</li>
+  <li><b>Linux (64-bit PC):</b> run <code>sh DatvTx-M0CKE-x.y.z-linux-installer.run</code> as your normal user (no sudo).
+  It installs into your home folder and adds <i>DATV TX (M0CKE)</i> to the applications menu, and a <code>datvtx</code> command.
+  Remove it with <code>~/.local/share/datvtx/uninstall.sh</code>. Or use the <code>.AppImage</code> (<code>chmod +x</code> it, then run it).
+  You also need FFmpeg (<code>sudo apt install ffmpeg</code>).</li>
+  <li><b>Updates:</b> DATV TX checks for a new version when it starts and shows a link in the header. Install the new version
+  over the old one: your settings and memories are kept (Windows: <code>%APPDATA%\DatvTx</code>, Linux: <code>~/.config/DatvTx</code>).</li>
+  <li>All downloads: <a href="https://github.com/makidoja/datv_tx/releases/latest">github.com/makidoja/datv_tx/releases/latest</a>.</li>
+</ul>
+
 <h2 id="start">Getting started</h2>
 <ol>
-  <li><b>SETTINGS → Station:</b> enter your <b>callsign</b>. It's sent as the DVB service name (and used in the Pluto MQTT topics). START won't run without it.</li>
+  <li><b>SETTINGS → Station:</b> enter your <b>callsign</b>, optionally followed by a name (e.g. <i>G4ABC - John</i>).
+  The whole text is the DVB service name receivers show; only the callsign itself is used to address an F5OEO Pluto. START won't run without it.</li>
   <li><b>SETTINGS → Hardware:</b> choose your radio (see <a href="#hardware">Hardware</a>) and fill in its address or port.</li>
   <li><b>SOURCE tab:</b> choose the input and a camera and microphone (or OBS's virtual camera, PRISM Live Studio, or a video file).</li>
   <li><b>DVB tab:</b> pick the standard (DVB-S / DVB-S2), constellation, symbol rate and FEC, then the codec, image size, frame rate and audio. It shows the transport-stream bitrate and how much is left for the video.</li>
@@ -78,7 +97,9 @@ the picture and sound while transmitting.</p>
 <h2 id="hardware">Hardware</h2>
 <table>
   <tr><th>Hardware</th><th>What to set</th><th>Notes</th></tr>
-  <tr><td>Pluto – F5OEO firmware (MQTT)</td><td>Pluto IP. Use <b>Send callsign</b> in Settings once, then reboot the Pluto.</td><td>Power, frequency and PTT are live. Telemetry shows on the STATUS tab.</td></tr>
+  <tr><td>Pluto – F5OEO firmware (MQTT)</td><td>Pluto IP.</td><td>Power, frequency and PTT are live. Telemetry shows on the STATUS tab.
+  DATV TX sends its commands to the callsign the Pluto reports, so it works even if the Pluto is set to another callsign;
+  to change the Pluto's own callsign, use <b>Send callsign</b> in Settings, then reboot the Pluto.</td></tr>
   <tr><td>Pluto – 0303 firmware</td><td>Pluto IP.</td><td>Uses the Pluto's web control (the same settings as its own web page). The callsign is sent at each START.</td></tr>
   <tr><td>Pluto – standard ADI firmware (and clones)</td><td>Pluto IP, or <code>usb</code> for USB.</td><td>This PC makes the DVB signal and streams it to the Pluto (libiio). On Linux: <code>sudo apt install libiio0</code>.</td></tr>
   <tr><td>LimeSDR Mini</td><td>—</td><td>Windows: FTDI D3XX driver. Linux: <code>sudo apt install limesuite</code>. "Lime calibration at start" can be turned off in Settings.</td></tr>
@@ -92,8 +113,7 @@ the picture and sound while transmitting.</p>
 <h2 id="picture">Getting the best picture</h2>
 <ul>
   <li><b>Use H.265 (HEVC)</b> where your graphics card or CPU can: it gives a much better picture than H.264 at DATV bitrates.</li>
-  <li><b>AV1</b> is sent in the normal transport stream and can look better still, but viewers need a receiver that decodes AV1 in a TS
-  (for example DH1RK's OpenTuner); VLC and most others don't yet.</li>
+  <li><b>AV1</b> can look better still, but viewers need a receiver that decodes it; see <a href="#av1">AV1</a>.</li>
   <li><b>Lower the frame rate before the resolution.</b> At low symbol rates, 15 fps (or 10 fps) looks far better than 25–30 fps, because each frame gets more bits.</li>
   <li><b>Smooth motion</b> (DVB tab) blends frames at 10 fps and below so movement looks less jumpy.</li>
   <li>A slower <b>Speed preset</b> (DVB tab) gives a cleaner picture if your PC keeps up.</li>
@@ -111,6 +131,49 @@ Use an attenuator if you need less power. The ends can be changed in Settings �
 <p>Choose <b>OBS Virtual Camera</b> as the video device. If OBS isn't running when you press START, DATV TX opens it with the
 virtual camera on and waits for it (Settings → Input: <i>Start OBS automatically</i>, <i>OBS program</i>, <i>OBS start-up wait</i>).
 PRISM Live Studio's virtual camera works the same way.</p>
+
+<h2 id="monitor">MONITOR STREAM</h2>
+<p>After START, open the <b>MONITOR</b> tab or press <b>MONITOR STREAM</b> to see exactly the stream going to your radio,
+picture and sound, with any hardware (the player is ffplay or MPV: Settings → Encoder → <i>Monitor player</i>). The encoder sends to DATV TX, which passes every packet
+on to the radio unchanged and, while the player is open, a copy to it. Settings → Encoder → <i>Relay stream for monitoring</i>
+(on by default) turns this off; the stream then goes straight to the radio and MONITOR STREAM works in Local test only.
+It isn't used with the SRT protocol. With AV1 the monitor copy is converted for the player, and the picture starts at the next keyframe.</p>
+
+<h2 id="av1">AV1</h2>
+<p>AV1 is sent in the normal DVB transport stream, like H.264 and H.265, so it works with every radio. It gives the best picture
+for the bitrate, but <b>viewers need a receiver that decodes AV1 in a transport stream</b>, such as DH1RK's OpenTuner;
+VLC, Ryde and most other receivers don't yet, so say when you're on air in AV1.</p>
+<table>
+  <tr><th>Codec</th><th>Runs on</th><th>Notes</th></tr>
+  <tr><td>AV1 (libaom)</td><td>CPU</td><td>Stays closest to the bitrate; a good first choice.</td></tr>
+  <tr><td>AV1 (SVT-AV1)</td><td>CPU</td><td>Faster; runs capped so it never overfills the stream; adds about half a second of delay.</td></tr>
+  <tr><td>AV1 NVENC</td><td>NVIDIA RTX 40-series or newer</td><td>Very light on the CPU.</td></tr>
+  <tr><td>AV1 AMF</td><td>AMD RX 7000-series or newer (Windows)</td><td>Very light on the CPU.</td></tr>
+</table>
+<p>A keyframe is sent every 5 s, so viewers who tune in part-way get a picture within that time.</p>
+
+<h2 id="lipsync">Lip sync</h2>
+<p>If the sound and the picture don't line up, change Settings → Transport stream → <b>Audio sync offset (s)</b> (default −0.20),
+then START again. More negative makes the sound later (use it when you hear the sound before you see the lips move);
+more positive makes it earlier. Adjust in 0.1 s steps, checking with MONITOR STREAM or the <a href="#synctest">sync test card</a>.
+It works when the picture and the sound come from separate devices (a camera and a microphone, OBS's virtual camera and an
+audio device); with a file or network stream both come in together. In Expert Mode it can also be set per memory.</p>
+
+<h2 id="expert">Expert Mode</h2>
+<p>For experimenting: turn on Settings → Encoder → <b>Expert Mode</b> and an <b>EXPERT</b> tab appears. Every field there is
+<b>blank = automatic</b> (the normal calculated or Settings value); fill in only what you want to change. The values are saved with
+each memory, so recalling a memory brings its whole setup back, and <b>CLEAR ALL</b> on the tab returns to automatic.
+Turning Expert Mode off ignores them all.</p>
+<ul>
+  <li><b>Bitrates:</b> <i>Target TS bitrate</i> (FFmpeg's TS rate) and <i>Video bitrate</i>. The DVB tab then shows your value with
+  the calculated one as a guide, e.g. "Target TS bitrate • expert (calculated 495)". If you set only the TS bitrate, the video
+  bitrate follows it. More than the channel carries overfills the stream and breaks up the picture.</li>
+  <li><b>Video:</b> keyframe interval, encoder preset / tune / profile, constant video rate, buffer factor, extra FFmpeg video options.</li>
+  <li><b>Audio:</b> codec, sample rate and sync offset.</li>
+  <li><b>Transport stream:</b> service name and provider, Service ID, Transport stream ID, Network ID, video / audio / PMT PIDs,
+  PCR and PAT periods, max delay, extra FFmpeg output options.</li>
+</ul>
+<p class="muted">The full FFmpeg command is in the log at each START, so you can check what your values did.</p>
 
 <h2 id="synctest">Sync test card (audio/video timing)</h2>
 <p>Choose <b>Sync test card</b> as the input to send a test card with your callsign (from Settings) and no camera or OBS needed.
@@ -131,6 +194,9 @@ a UTC clock and date, a sliding block and a scrolling banner, with an 8-bit styl
 <table>
   <tr><th>Problem</th><th>What to try</th></tr>
   <tr><td>"Enter your callsign…" at START</td><td>Settings → Station → Callsign.</td></tr>
+  <tr><td>Pluto (MQTT) connected but no carrier</td><td>Check the log at START for the callsign the Pluto reports, and that the Hardware type matches the firmware.</td></tr>
+  <tr><td>"dts &lt; pcr, TS is invalid" in the log</td><td>The video is overfilling the transport stream (break-up on air). Lower the video bitrate or resolution, use a higher FEC, or remove an Expert bitrate you set too high.</td></tr>
+  <tr><td>Power slider doesn't change the output while on air</td><td>The log shows what the radio reports after each change ("TX gain now…"). Send that log to jim@m0cke.co.uk.</td></tr>
   <tr><td>Encoder stops straight away</td><td>Look at the last lines on the STATUS tab or in the log file. Try Stereo audio and H.264 to rule out the codec, then change one thing at a time.</td></tr>
   <tr><td>"Camera in use" / no picture</td><td>Close other programs using the camera (Teams, Zoom, the Windows Camera app, OBS's own preview of the same camera).</td></tr>
   <tr><td>NVENC (NVIDIA) errors</td><td>Update the NVIDIA driver. Older cards without H.265 B-frames still work; DATV TX uses a compatible FFmpeg for them automatically.</td></tr>
