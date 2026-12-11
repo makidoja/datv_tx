@@ -1,3 +1,11 @@
+## DATV TX (M0CKE) v1.3.10
+
+### Help
+- **The help page (HELP button) is up to date:** installing and updating on Windows and Linux, the MONITOR tab and
+  stream relay, AV1 (which encoder runs on what, and which receivers decode it), lip sync, Expert Mode (every field,
+  including the TS and video bitrates with the calculated guide), callsigns with a name after them, and new
+  troubleshooting entries ("connected but no carrier", "dts < pcr, TS is invalid", the power slider).
+
 ## DATV TX (M0CKE) v1.3.9
 
 ### Fixed
