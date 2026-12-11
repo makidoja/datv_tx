@@ -152,7 +152,8 @@ namespace DatvTx.Core
             // expect 4:2:0, so always convert. VVC picks its own 10-bit format.
             if (p.Codec.EndsWith("_qsv", StringComparison.Ordinal)) a.Add("-pix_fmt nv12");
             else if (p.Codec != "libvvenc") a.Add("-pix_fmt yuv420p");
-            a.Add("-b:v " + N(e.VideoBitrateK) + "K");
+            // SVT-AV1 runs in capped-CRF mode (below), where a -b:v target makes it refuse to start.
+            if (p.Codec != "libsvtav1") a.Add("-b:v " + N(e.VideoBitrateK) + "K");
 
             string fps = N(p.Fps);
             var expert = ExpertParams.Active(p, s);
@@ -212,9 +213,12 @@ namespace DatvTx.Core
                     a.Add(shaping);
                     break;
                 case "libsvtav1":
-                    // Current SVT-AV1 rejects a max bitrate in VBR mode. Use its CBR mode
-                    // (needs the low-delay prediction structure) and a real-time preset.
-                    a.Add("-preset 10 -r " + fps + " -svtav1-params tune=0:rc=2:pred-struct=1");
+                    // Capped CRF: SVT-AV1's CBR mode ignores -maxrate and overshot the video budget by up to ~70% on busy
+                    // pictures, overfilling the TS ("dts < pcr, TS is invalid"). CRF 30 with a hard ceiling (mbr) at 93% of
+                    // the video budget stays inside it. Short hierarchy (8 frames) keeps the delay down; preset 9 is the
+                    // fastest SVT recommends for live use in this mode.
+                    a.Add("-preset 9 -r " + fps + " -crf 30 -svtav1-params tune=0:hierarchical-levels=3:mbr="
+                          + N(Math.Max(10, Math.Floor(e.VideoBitrateK * 0.93))));
                     break;
             }
 

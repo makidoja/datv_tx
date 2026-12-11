@@ -52,8 +52,11 @@ namespace DatvTx.Core
                         // the form DH1RK's OpenTuner reads: private data PID, each PES a temporal unit, a sequence header at the keyframe
                         int units, withTd, withSeq;
                         Av1TsCheck(File.ReadAllBytes(outFile), s.VideoPid, out units, out withTd, out withSeq);
-                        ok = units > 10 && withTd == units && withSeq >= 1;
-                        av1 = "  AV1 in TS: " + units + " temporal units, " + withSeq + " with sequence header";
+                        // and the TS was never overfilled (SVT-AV1 used to overshoot: "dts < pcr, TS is invalid")
+                        int overfill = System.Text.RegularExpressions.Regex.Matches(output ?? "", "dts < pcr").Count;
+                        ok = units > 10 && withTd == units && withSeq >= 1 && overfill == 0;
+                        if (overfill > 0) av1 = "  TS overfilled " + overfill + " times;";
+                        av1 += "  AV1 in TS: " + units + " temporal units, " + withSeq + " with sequence header";
                         // and the MONITOR converter turns it into Matroska (EBML header first)
                         var conv = new DatvTx.Core.Av1.Av1TsToMatroska();
                         byte[] ts = File.ReadAllBytes(outFile);

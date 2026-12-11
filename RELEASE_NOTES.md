@@ -1,3 +1,11 @@
+## DATV TX (M0CKE) v1.3.9
+
+### Fixed
+- **SVT-AV1 overfilled the transport stream** on busy pictures ("dts < pcr, TS is invalid" in the log, break-up on
+  air), especially at lower FEC/symbol rates. Its CBR mode ignored the bitrate ceiling and overshot by up to ~70%.
+  SVT-AV1 now runs in capped-quality mode with a hard ceiling just inside the video budget (tested: on target, no
+  errors), preset 9. Latency goes up by about half a second. libaom AV1 and the GPU encoders were not affected.
+
 ## DATV TX (M0CKE) v1.3.8
 
 ### Added (Expert Mode)
