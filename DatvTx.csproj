@@ -7,8 +7,8 @@
     <AssemblyName>DatvTx</AssemblyName>
     <RootNamespace>DatvTx</RootNamespace>
     <PlatformTarget>x64</PlatformTarget>
-    <Version>1.4.2</Version>
-    <InformationalVersion>1.4.2</InformationalVersion>
+    <Version>1.4.3</Version>
+    <InformationalVersion>1.4.3</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>DATV-TX</Product>
     <Company>M0CKE</Company>
