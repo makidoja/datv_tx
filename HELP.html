@@ -61,7 +61,7 @@
 
 <div class="card bug" id="bugs-top">
   <h2>Found a bug?</h2>
-  <p>Email <a href="mailto:jim@m0cke.co.uk?subject=DATV%20TX%20bug%20report">jim@m0cke.co.uk</a> and attach today's log file.
+  <p>Email <a href="mailto:jim@m0cke.co.uk?subject=DATV-TX%20bug%20report">jim@m0cke.co.uk</a> and attach today's log file.
   See <a href="#bugs">Reporting a bug</a> for what to include.</p>
   <a class="btn" href="mailto:jim@m0cke.co.uk?subject=DATV%20TX%20bug%20report&amp;body=Version%20(from%20the%20title%20bar)%3A%0AWindows%20or%20Linux%3A%0AHardware%20and%20firmware%3A%0AWhat%20I%20did%3A%0AWhat%20happened%3A%0AWhat%20I%20expected%3A%0A%0A(Please%20attach%20the%20log%20file%3A%20STATUS%20tab%20-%3E%20OPEN%20LOG%20FOLDER)">Email a bug report</a>
 </div>
@@ -84,7 +84,7 @@
   <li><b>SETTINGS → Station:</b> enter your <b>callsign</b>, optionally followed by a name (e.g. <i>G4ABC - John</i>).
   The whole text is the DVB service name receivers show; only the callsign itself is used to address an F5OEO Pluto. START won't run without it.</li>
   <li><b>SETTINGS → Hardware:</b> choose your radio (see <a href="#hardware">Hardware</a>) and fill in its address or port.</li>
-  <li><b>SOURCE tab:</b> choose the input and a camera and microphone (or OBS's virtual camera, PRISM Live Studio, or a video file).</li>
+  <li><b>SOURCE tab:</b> choose the input: a camera and microphone (or OBS's virtual camera, PRISM Live Studio), a network stream (UDP, RTMP or SRT), a video file, or one of the built-in test cards.</li>
   <li><b>DVB tab:</b> pick the standard (DVB-S / DVB-S2), constellation, symbol rate and FEC, then the codec, image size, frame rate and audio. It shows the transport-stream bitrate and how much is left for the video.</li>
   <li>In the <b>TRANSMIT</b> panel, set the frequency (or click a channel on the spectrum) and the POWER slider.</li>
   <li>Press <b>START</b> to begin encoding, then <b>PTT</b> to go on air. Press PTT again to go off air and STOP to finish.</li>
@@ -93,7 +93,9 @@
 <b>COMPACT</b> shrinks the window to the essentials; <b>ON TOP</b> keeps it above other windows.
 <b>SPECTRUM</b> shows the QO-100 wideband transponder with the band plan along the bottom.
 <b>MONITOR STREAM</b> (after START) opens a player showing exactly the stream going to your radio, so you can check
-the picture and sound while transmitting.</p>
+the picture and sound while transmitting.
+The <b>OUTPUTS</b> tab switches relays or Arduino pins for an amplifier or sequencer (see <a href="#outputs">Outputs</a>), and
+DATV-TX can be watched and controlled from other programs over MQTT (see <a href="#remote">Remote control</a>).</p>
 <p class="muted">Always start on a dummy load or with low power when trying new hardware or settings.</p>
 
 <h2 id="hardware">Hardware</h2>
@@ -248,13 +250,18 @@ The details are those at START.</p>
   <tr><td>"Enter your callsign…" at START</td><td>Settings → Station → Callsign.</td></tr>
   <tr><td>Pluto (MQTT) connected but no carrier</td><td>Check the log at START for the callsign the Pluto reports, and that the Hardware type matches the firmware.</td></tr>
   <tr><td>"dts &lt; pcr, TS is invalid" in the log</td><td>The video is overfilling the transport stream (break-up on air). Lower the video bitrate or resolution, use a higher FEC, or remove an Expert bitrate you set too high.</td></tr>
-  <tr><td>Power slider doesn't change the output while on air</td><td>The log shows what the radio reports after each change ("TX gain now…"). Send that log to jim@m0cke.co.uk.</td></tr>
+  <tr><td>Power slider doesn't change the output while on air</td><td>The log shows what the radio reports after each change ("TX gain now…"). On a 0303 Pluto that can't change power live, each change is saved and the modulator restarts for about 2 seconds. If it still doesn't change, send the log to jim@m0cke.co.uk.</td></tr>
   <tr><td>Encoder stops straight away</td><td>Look at the last lines on the STATUS tab or in the log file. Try Stereo audio and H.264 to rule out the codec, then change one thing at a time.</td></tr>
   <tr><td>"Camera in use" / no picture</td><td>Close other programs using the camera (Teams, Zoom, the Windows Camera app, OBS's own preview of the same camera).</td></tr>
   <tr><td>NVENC (NVIDIA) errors</td><td>Update the NVIDIA driver. Older cards without H.265 B-frames still work; DATV-TX uses a compatible FFmpeg for them automatically.</td></tr>
   <tr><td>COM port "not found" or "in use"</td><td>Check the port in Device Manager (Windows) or <code>ls /dev/ttyACM*</code> (Linux); close C3CAST or serial monitors; or leave the port blank to find the board.</td></tr>
   <tr><td>PTT shows N/A on a Pluto</td><td>Make sure the Hardware type matches the Pluto's firmware (F5OEO MQTT, 0303, or standard ADI).</td></tr>
   <tr><td>Signal not decoding at the receiver</td><td>Check frequency, symbol rate, FEC and DVB-S/S2 match the receiver; reduce the video bitrate (the TS must not overfill).</td></tr>
+  <tr><td>OUTPUTS: CHECK finds no relay board</td><td>Windows: try another USB port; the board shows as "USBRelay" HID in Device Manager. Linux: add the udev rule in <a href="#outputs">Outputs</a>, then unplug and replug the board.</td></tr>
+  <tr><td>Arduino outputs do nothing</td><td>Check the sketch is loaded and the port is right (and on Linux that you're in the <code>dialout</code> group). Close the Arduino IDE's serial monitor.</td></tr>
+  <tr><td>Remote control: "can't reach MQTT broker"</td><td>Check the broker address and port in Settings → Remote control, that Mosquitto is running, and (from another PC) that it has a <code>listener 1883</code> line and the firewall allows port 1883.</td></tr>
+  <tr><td>Remote control: START or PTT ignored</td><td>Tick Settings → Remote control → <i>Allow transmit commands</i>. The reason is published on <code>&lt;base&gt;/reply</code> and in the log.</td></tr>
+  <tr><td>Network SRT: no picture</td><td>Press START in DATV-TX before Start Streaming in OBS, check OBS's server is <code>srt://&lt;DATV-TX PC address&gt;:9000</code>, and allow port 9000 (UDP) through the firewall.</td></tr>
   <tr><td>Linux: no menu entry after install</td><td>Log out and back in, or run <code>~/.local/bin/datvtx</code>.</td></tr>
 </table>
 

@@ -9,6 +9,9 @@
 ### Fixed
 - OUTPUTS tab ticks kept working on the old settings after Settings was saved.
 
+### Help
+- New Remote control section; Getting started, Troubleshooting (relay board, Arduino, MQTT, SRT, 0303 power) updated.
+
 ## DATV-TX v1.4.3
 
 ### Added
