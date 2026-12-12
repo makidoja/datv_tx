@@ -1,3 +1,9 @@
+## DATV-TX v1.4.2
+
+### Changed
+- **Tab buttons are narrower** (sized to their names), so all the tabs, including OUTPUTS and EXPERT, fit
+  without making the window wider.
+
 ## DATV-TX v1.4.1
 
 ### Added
