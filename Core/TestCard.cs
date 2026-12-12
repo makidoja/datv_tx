@@ -55,6 +55,42 @@ namespace DatvTx.Core
             return "aevalsrc='" + e + "|" + e + "':s=48000:c=stereo";
         }
 
+        /// <summary>
+        /// The transmission details for the banner, e.g. "2406.25 MHz (QO-100 10495.75)   -   DVB-S2 QPSK 333 KS FEC 3/4
+        ///   -   H.265 1280x720 15 fps". Only characters drawtext takes without escaping.
+        /// </summary>
+        public static string Details(TxParams p)
+        {
+            var parts = new List<string>();
+            if (p.TxFrequencyMHz > 0)
+            {
+                string fr = p.TxFrequencyMHz.ToString("0.00", Inv) + " MHz";
+                double down = p.TxFrequencyMHz + 8089.5;                       // QO-100 uplink -> downlink
+                if (down > 10490 && down < 10500) fr += " (QO-100 " + down.ToString("0.00", Inv) + ")";
+                parts.Add(fr);
+            }
+            parts.Add((p.DvbS2 ? "DVB-S2 " : "DVB-S ") + (p.DvbS2 ? (p.Constellation ?? "qpsk").ToUpperInvariant() : "QPSK")
+                      + " " + p.SymbolRateKs.ToString(Inv) + " KS FEC " + p.Fec);
+            parts.Add(CodecName(p.Codec) + " " + (p.ImageSize ?? "") + " " + (p.Fps > 0 ? N(p.Fps) : "25") + " fps");
+            var sb = new StringBuilder();
+            foreach (char c in string.Join("   -   ", parts))
+                if (char.IsLetterOrDigit(c) || " ./-()".IndexOf(c) >= 0) sb.Append(c);
+            return sb.ToString();
+        }
+
+        private static string N(double v) { return SyncTestCard.N(v); }
+
+        /// <summary>H.264 / H.265 / AV1 / H.266 for an FFmpeg encoder name.</summary>
+        public static string CodecName(string codec)
+        {
+            string c = codec ?? "";
+            if (c.Contains("264")) return "H.264";
+            if (c.Contains("265") || c.StartsWith("hevc", StringComparison.Ordinal)) return "H.265";
+            if (c.Contains("av1")) return "AV1";
+            if (c.Contains("vvenc") || c.Contains("266")) return "H.266";
+            return c;
+        }
+
         public static string VideoGraph(TxParams p, string callsign)
         {
             int W = 1280, H = 720;
@@ -102,7 +138,7 @@ namespace DatvTx.Core
 
             // scrolling banner
             box(X(0), Y(612), L(1280), L(64), "0x1A1A1A", "");
-            f.Add("drawtext=" + font + ":text='" + call + "   -   DATV TEST TRANSMISSION   -   " + call + "':fontsize=" + L(36)
+            f.Add("drawtext=" + font + ":text='" + call + "   -   DATV TEST TRANSMISSION   -   " + Details(p) + "   -   " + call + "':fontsize=" + L(36)
                 + ":fontcolor=white:x='w-mod(n*" + Step(120) + "\\,w+tw)':y=(" + Y(644) + "-th/2)");
 
             var g = new StringBuilder();

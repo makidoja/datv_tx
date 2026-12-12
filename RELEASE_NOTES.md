@@ -1,3 +1,11 @@
+## DATV TX (M0CKE) v1.3.11
+
+### Changed
+- **Test card banner** now scrolls the transmission details after your callsign: frequency (with the QO-100
+  downlink), DVB-S/S2, constellation, symbol rate, FEC, codec (H.264 / H.265 / AV1 / H.266), image size and
+  frame rate, e.g. "M0CKE - DATV TEST TRANSMISSION - 2406.25 MHz (QO-100 10495.75) - DVB-S2 QPSK 333 KS FEC 3/4 -
+  H.265 1280x720 15 fps".
+
 ## DATV TX (M0CKE) v1.3.10
 
 ### Help
