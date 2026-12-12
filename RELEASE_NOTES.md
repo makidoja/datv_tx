@@ -1,4 +1,4 @@
-## DATV-TX v1.3.12
+## DATV-TX v1.4.1
 
 ### Added
 - **OUTPUTS tab** for amplifier / sequencer control, as in DATV-Easy: USB HID relay boards (1–8 relays, no DLL
