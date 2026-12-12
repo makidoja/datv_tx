@@ -101,7 +101,7 @@ the picture and sound while transmitting.</p>
   <tr><td>Pluto – F5OEO firmware (MQTT)</td><td>Pluto IP.</td><td>Power, frequency and PTT are live. Telemetry shows on the STATUS tab.
   DATV-TX sends its commands to the callsign the Pluto reports, so it works even if the Pluto is set to another callsign;
   to change the Pluto's own callsign, use <b>Send callsign</b> in Settings, then reboot the Pluto.</td></tr>
-  <tr><td>Pluto – 0303 firmware</td><td>Pluto IP.</td><td>Uses the Pluto's web control (the same settings as its own web page). The callsign is sent at each START.</td></tr>
+  <tr><td>Pluto – 0303 firmware</td><td>Pluto IP.</td><td>Uses the Pluto's web control (the same settings as its own web page). The callsign is sent at each START. If the firmware can't set the power live, a power change is saved like the page's Apply Settings and the modulator restarts for about 2 seconds.</td></tr>
   <tr><td>Pluto – standard ADI firmware (and clones)</td><td>Pluto IP, or <code>usb</code> for USB.</td><td>This PC makes the DVB signal and streams it to the Pluto (libiio). On Linux: <code>sudo apt install libiio0</code>.</td></tr>
   <tr><td>LimeSDR Mini</td><td>—</td><td>Windows: FTDI D3XX driver. Linux: <code>sudo apt install limesuite</code>. "Lime calibration at start" can be turned off in Settings.</td></tr>
   <tr><td>HackRF One</td><td>—</td><td>Windows: WinUSB driver via Zadig. Linux: <code>sudo apt install hackrf</code>.</td></tr>
@@ -132,6 +132,9 @@ Use an attenuator if you need less power. The ends can be changed in Settings �
 <p>Choose <b>OBS Virtual Camera</b> as the video device. If OBS isn't running when you press START, DATV-TX opens it with the
 virtual camera on and waits for it (Settings → Input: <i>Start OBS automatically</i>, <i>OBS program</i>, <i>OBS start-up wait</i>).
 PRISM Live Studio's virtual camera works the same way.</p>
+<p><b>Network SRT</b> takes a stream from OBS (or another PC) over SRT, which copes with a lossy network better than UDP.
+DATV-TX listens on port 9000 by default (Settings → Input → <i>SRT input</i>). In OBS choose Settings → Stream → Custom,
+server <code>srt://&lt;DATV-TX PC address&gt;:9000</code> (127.0.0.1 on the same PC), and press Start Streaming after START in DATV-TX.</p>
 
 <h2 id="monitor">MONITOR STREAM</h2>
 <p>After START, open the <b>MONITOR</b> tab or press <b>MONITOR STREAM</b> to see exactly the stream going to your radio,

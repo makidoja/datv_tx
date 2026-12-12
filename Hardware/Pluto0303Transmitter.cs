@@ -189,25 +189,57 @@ namespace DatvTx.Hardware
 
         private const string Phy = "/sys/bus/iio/devices/iio:device$(sh /root/device_sel.sh compact)";
 
+        // null = not tried yet; false = this Pluto's requests.php won't run commands, so power goes through settings.txt
+        private bool? _liveGain;
+        private CancellationTokenSource _gainDebounce;
+        private readonly SemaphoreSlim _gainLock = new SemaphoreSlim(1, 1);
+
         public override async Task SetGainAsync(double db)
         {
             double g = Math.Max(-89.75, Math.Min(0, Math.Round(db * 4) / 4));
-            string reply = await PlutoCommandAsync("echo " + g.ToString("0.00", Inv) + " > " + Phy + "/out_voltage0_hardwaregain");
-            if (!string.IsNullOrWhiteSpace(reply) && reply.Trim().Length < 200) RaiseLog("Pluto 0303 replied: " + reply.Trim());
-            // read it back, so the log shows what the Pluto's AD9363 is really set to
+            if (_liveGain != false)
+            {
+                bool took = false;
+                try
+                {
+                    await PlutoCommandAsync("echo " + g.ToString("0.00", Inv) + " > " + Phy + "/out_voltage0_hardwaregain");
+                    string now = (await PlutoCommandAsync("cat " + Phy + "/out_voltage0_hardwaregain")).Trim();
+                    var m = System.Text.RegularExpressions.Regex.Match(now, @"-?\d+(\.\d+)?");
+                    double v;
+                    took = now.Length < 120 && m.Success && double.TryParse(m.Value, NumberStyles.Float, Inv, out v) && Math.Abs(v - g) < 0.3;
+                }
+                catch { }
+                if (took)
+                {
+                    if (_liveGain == null) RaiseLog("Pluto 0303: power changes are applied live.");
+                    _liveGain = true;
+                    return;
+                }
+                if (_liveGain == null)
+                    RaiseLog("Pluto 0303: this firmware can't set the power live, so power changes are saved to the Pluto "
+                           + "like its own Apply Settings (the modulator restarts for about 2 seconds).");
+                _liveGain = false;
+            }
+
+            // Wait until the slider stops moving, then save once: each save restarts the modulator.
+            if (_gainDebounce != null) _gainDebounce.Cancel();
+            var cts = _gainDebounce = new CancellationTokenSource();
+            try { await Task.Delay(800, cts.Token); } catch (OperationCanceledException) { return; }
+            await _gainLock.WaitAsync();
             try
             {
-                string now = (await PlutoCommandAsync("cat " + Phy + "/out_voltage0_hardwaregain")).Trim();
-                if (now.Length > 0 && now.Length < 120)
-                {
-                    double v;
-                    var m = System.Text.RegularExpressions.Regex.Match(now, @"-?\d+(\.\d+)?");
-                    bool same = m.Success && double.TryParse(m.Value, System.Globalization.NumberStyles.Float, Inv, out v) && Math.Abs(v - g) < 0.3;
-                    RaiseLog("Pluto 0303 TX gain now " + now + (same ? "" : "  (asked for " + g.ToString("0.00", Inv) + ": the Pluto didn't take it)"));
-                }
-                else RaiseLog("Pluto 0303 gave no TX gain read-back (requests.php may not run commands on this firmware).");
+                if (cts.IsCancellationRequested) return;
+                bool ptt = _ptt;
+                var st = await ReadSettingsAsync();
+                st["power"] = g.ToString("0.##", Inv);
+                await SaveSettingsAsync(st);
+                RaiseLog("Pluto 0303 power " + g.ToString("0.##", Inv) + " dB saved (modulator restarting).");
+                await Task.Delay(2500);
+                // the restarted modulator comes up with PTT as it was
+                await SetPttAsync(ptt);
             }
-            catch (Exception ex) { RaiseLog("Pluto 0303 TX gain read-back failed: " + ex.Message); }
+            catch (Exception ex) { RaiseLog("Pluto 0303 power change failed: " + ex.Message); }
+            finally { _gainLock.Release(); }
         }
 
         public override async Task SetFrequencyAsync(double mhz)

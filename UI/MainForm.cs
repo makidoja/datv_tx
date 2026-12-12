@@ -550,7 +550,7 @@ namespace DatvTx.UI
             var grid = Theme.FieldGrid(120);
 
             _cmbInput = Theme.Combo();
-            _cmbInput.Items.AddRange(new object[] { "Capture device (OBS Virtual Camera / camera)", "Network UDP", "Network RTMP", "Video file", "Sync test card (callsign, A/V timing)", "Test card (callsign, clock, tune)" });
+            _cmbInput.Items.AddRange(new object[] { "Capture device (OBS Virtual Camera / camera)", "Network UDP", "Network RTMP", "Video file", "Sync test card (callsign, A/V timing)", "Test card (callsign, clock, tune)", "Network SRT" });
             _cmbInput.SelectedIndexChanged += (s, e) => UpdateInputVisibility();
             Theme.AddRow(grid, "Input", _cmbInput);
 
@@ -579,7 +579,7 @@ namespace DatvTx.UI
                 Font = Theme.Ui(8.5f),
                 Padding = new Padding(S(0), S(10), S(0), S(0)),
                 Text = "OBS: Tools → Start Virtual Camera, and send audio to a virtual cable (e.g. VB-Audio) or the OBS audio device.\n" +
-                       "Network UDP / RTMP and the file loop are set in Settings → Input. Press ↻ after plugging in a device."
+                       "Network UDP / RTMP / SRT and the file loop are set in Settings → Input. Press ↻ after plugging in a device."
             };
 
             page.Controls.Add(hint);

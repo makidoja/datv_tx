@@ -28,7 +28,7 @@ namespace DatvTx.Core
         [Description("Control radio only (external encoder, e.g. OBS)")] ControlOnly
     }
 
-    public enum InputType { Capture, NetworkUdp, NetworkRtmp, File, SyncTest, TestCard }
+    public enum InputType { Capture, NetworkUdp, NetworkRtmp, File, SyncTest, TestCard, NetworkSrt }   // new types go on the end: memories store the number
     public enum EncoderType { Software, Nvidia }
     public enum StreamProtocol { Udp, Srt }
     public enum RxPlayer { Ffplay, Mpv }
@@ -226,6 +226,9 @@ namespace DatvTx.Core
 
         [Category("6 Input"), DisplayName("RTMP input"), Description("Used when input is Network RTMP (this app listens).")]
         public string InputRtmp { get; set; } = "rtmp://127.0.0.1:20000/live/aaaa";
+
+        [Category("6 Input"), DisplayName("SRT input"), Description("Used when input is Network SRT. mode=listener: this app waits for OBS (Stream → Custom, server srt://<this PC's address>:9000). latency is in microseconds.")]
+        public string InputSrt { get; set; } = "srt://0.0.0.0:9000?mode=listener&latency=200000";
 
         [Category("6 Input"), DisplayName("File loop"), Description("-1 = loop forever, 0 = play once.")]
         public int FileLoop { get; set; } = -1;

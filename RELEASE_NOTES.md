@@ -1,3 +1,14 @@
+## DATV-TX v1.4.3
+
+### Added
+- **Network SRT input** (SOURCE → Input). DATV-TX listens on port 9000 by default (Settings → Input → SRT input);
+  in OBS set Stream → Custom, server `srt://<DATV-TX PC address>:9000`.
+
+### Fixed
+- **Pluto 0303 power slider**: where the firmware can't set the power live, a power change is now saved to the Pluto
+  the same way as its own Apply Settings (the modulator restarts for about 2 seconds, PTT is kept as it was). The
+  slider waits until you stop moving it, so there is one restart per change.
+
 ## DATV-TX v1.4.2
 
 ### Changed

@@ -528,7 +528,7 @@ namespace DatvTx.LinuxUi
         {
             var grid = new LTheme.FieldGrid(130);
             _cmbInput = LTheme.Combo();
-            foreach (var x in new[] { "Capture device (OBS Virtual Camera / camera)", "Network UDP", "Network RTMP", "Video file", "Sync test card (callsign, A/V timing)", "Test card (callsign, clock, tune)" }) _cmbInput.Items.Add(x);
+            foreach (var x in new[] { "Capture device (OBS Virtual Camera / camera)", "Network UDP", "Network RTMP", "Video file", "Sync test card (callsign, A/V timing)", "Test card (callsign, clock, tune)", "Network SRT" }) _cmbInput.Items.Add(x);
             _cmbInput.SelectionChanged += (s, e) => UpdateInputVisibility();
             grid.Add("Input", _cmbInput);
 
@@ -548,7 +548,7 @@ namespace DatvTx.LinuxUi
             var hint = LTheme.Label(
                 "OBS: install v4l2loopback (sudo apt install v4l2loopback-dkms), then Tools → Start Virtual Camera and choose \"OBS Virtual Camera\" here.\n" +
                 "Audio: pick a microphone, or a \"Monitor of …\" source to send what the PC is playing (OBS monitoring, a browser).\n" +
-                "Network UDP / RTMP and the file loop are set in Settings → Input. Press ↻ after plugging in a device.", 11.5);
+                "Network UDP / RTMP / SRT and the file loop are set in Settings → Input. Press ↻ after plugging in a device.", 11.5);
             hint.Margin = new Thickness(0, 12, 0, 0);
 
             var page = new StackPanel();

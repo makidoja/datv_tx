@@ -131,6 +131,9 @@ namespace DatvTx.Core
                     case InputType.NetworkRtmp:
                         a.Add("-f flv -listen 1 -i " + Q(s.InputRtmp));
                         break;
+                    case InputType.NetworkSrt:
+                        a.Add("-i " + Q(s.InputSrt));
+                        break;
                     case InputType.File:
                         a.Add("-re -stream_loop " + s.FileLoop + " -i " + Q(p.InputFile));
                         break;
