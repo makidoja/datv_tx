@@ -413,7 +413,7 @@ namespace DatvTx.Core
                 try { c2.DisconnectAsync().Wait(1000); pre.DisconnectAsync().Wait(1000); } catch { }
             }
             catch (Exception ex) { Check(false, "test crashed: " + ex.Message); }
-            finally { try { server.StopAsync().Wait(2000); } catch { } }
+            finally { try { server.StopAsync(new MQTTnet.Server.MqttServerStopOptions()).Wait(2000); } catch { } try { server.Dispose(); } catch { } }
             return fail;
         }
 
