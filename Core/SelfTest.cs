@@ -337,7 +337,8 @@ namespace DatvTx.Core
                 Check(d["freq"] == "2403.250" && d["f-central"] == "2403.250" && d["finefreqtune"] == "0", "frequency fields");
                 Check(d["mode"] == "DVBS2" && d["mod"] == "8PSK" && d["sr"] == "500" && d["srselect"] == "500", "mode / constellation / SR");
                 Check(d["fec"] == "34" && d["pilots"] == "Off" && d["frame"] == "LongFrame" && d["rolloff"] == "0.20", "FEC / pilots / frame / roll-off");
-                Check(d["power"] == "-12.5" && d["callsign"] == "M0CKE" && d["provname"] == "DATV-TX", "power / callsign / provider");
+                // the simulated Pluto runs no commands, so the live power change falls back to a settings.txt save
+                Check(d["power"] == "-15.25" && d["callsign"] == "M0CKE" && d["provname"] == "DATV-TX", "power (saved when not live) / callsign / provider");
                 Check(d["pcrpts"] == "800" && d["patperiod"] == "200" && d["codec"] == "H265" && d["trvlo"] == "0", "other Pluto settings kept");
                 string seq;
                 lock (requests) seq = string.Join(" | ", requests);
