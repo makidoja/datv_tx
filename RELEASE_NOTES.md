@@ -1,3 +1,14 @@
+## DATV-TX v1.4.4
+
+### Added
+- **Remote control over MQTT** (Settings → Remote control (MQTT)). DATV-TX connects to your broker (e.g. Mosquitto)
+  and publishes its status (`datvtx/<callsign>/state`, `status`, `memories`, `log`). It accepts `cmd/start`,
+  `cmd/stop`, `cmd/ptt` (on/off/toggle), `cmd/memory` (name) and `cmd/power` (dB) for Node-RED, Home Assistant or
+  scripts. START, PTT ON and power need "Allow transmit commands", which is off by default. See HELP → Remote control.
+
+### Fixed
+- OUTPUTS tab ticks kept working on the old settings after Settings was saved.
+
 ## DATV-TX v1.4.3
 
 ### Added

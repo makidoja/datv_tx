@@ -234,6 +234,27 @@ namespace DatvTx.Core
         public int FileLoop { get; set; } = -1;
 
         // ---------------- Transport stream (advanced) ----------------
+        [Category("8 Remote control (MQTT)"), DisplayName("Enable remote control"), Description("Connect to an MQTT broker (e.g. Mosquitto) to publish DATV-TX's status and accept commands. See HELP → Remote control.")]
+        public bool RemoteMqttEnabled { get; set; } = false;
+
+        [Category("8 Remote control (MQTT)"), DisplayName("Broker address"), Description("IP address or name of the MQTT broker (127.0.0.1 if it runs on this PC).")]
+        public string RemoteMqttHost { get; set; } = "127.0.0.1";
+
+        [Category("8 Remote control (MQTT)"), DisplayName("Broker port"), Description("Usually 1883.")]
+        public int RemoteMqttPort { get; set; } = 1883;
+
+        [Category("8 Remote control (MQTT)"), DisplayName("User name"), Description("Leave blank if the broker needs no login.")]
+        public string RemoteMqttUser { get; set; } = "";
+
+        [Category("8 Remote control (MQTT)"), DisplayName("Password"), PasswordPropertyText(true), Description("Broker password (stored in the settings file as plain text).")]
+        public string RemoteMqttPassword { get; set; } = "";
+
+        [Category("8 Remote control (MQTT)"), DisplayName("Base topic"), Description("Blank = datvtx/<your callsign>. Status goes to <base>/state, commands to <base>/cmd/….")]
+        public string RemoteMqttTopic { get; set; } = "";
+
+        [Category("8 Remote control (MQTT)"), DisplayName("Allow transmit commands"), Description("Accept START, PTT ON and power commands over MQTT. Off = status only, memory recall and STOP / PTT OFF. Only turn this on with a broker you control.")]
+        public bool RemoteAllowTx { get; set; } = false;
+
         [Category("9 Updates"), DisplayName("Check for updates"), Description("Look for a newer release on GitHub when the app starts.")]
         public bool CheckForUpdates { get; set; } = true;
 

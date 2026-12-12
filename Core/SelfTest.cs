@@ -4,6 +4,8 @@ using System.Linq;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using MQTTnet;
+using MQTTnet.Client;
 
 namespace DatvTx.Core
 {
@@ -211,6 +213,7 @@ namespace DatvTx.Core
 
             failures += Pluto0303MockTest(log);
             failures += RelayTest(log);
+            failures += RemoteMqttTest(log);
 
             // Pluto MQTT topics use only the callsign; the service name keeps the full text
             foreach (var c in new[] { new[] { "ON6AJ - ALEX", "ON6AJ" }, new[] { "M0CKE", "M0CKE" }, new[] { "G4ABC/P portable", "G4ABC/P" }, new[] { " PA3XYZ (Jan)", "PA3XYZ" } })
@@ -355,6 +358,65 @@ namespace DatvTx.Core
         }
 
         /// <summary>The stream relay passes every packet to the radio, and copies to the monitor only while monitoring.</summary>
+        /// <summary>MQTT remote control against an in-process broker: state is retained, commands arrive, stale retained commands are ignored.</summary>
+        private static int RemoteMqttTest(System.Text.StringBuilder log)
+        {
+            int fail = 0;
+            void Check(bool ok, string what) { log.AppendLine((ok ? "PASS " : "FAIL ") + "MQTT remote " + what); if (!ok) fail++; }
+            int port;
+            var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); l.Start(); port = ((System.Net.IPEndPoint)l.LocalEndpoint).Port; l.Stop();
+            var factory = new MQTTnet.MqttFactory();
+            var server = factory.CreateMqttServer(factory.CreateServerOptionsBuilder().WithDefaultEndpoint().WithDefaultEndpointPort(port).Build());
+            try
+            {
+                server.StartAsync().GetAwaiter().GetResult();
+                var s = new AppSettings { RemoteMqttEnabled = true, RemoteMqttHost = "127.0.0.1", RemoteMqttPort = port, Callsign = "m0cke - Jim" };
+                s.Normalise();
+                Check(DatvTx.Core.Remote.MqttRemote.BaseTopicFor(s) == "datvtx/M0CKE", "default topic from callsign");
+
+                // a stale retained command, published before DATV-TX connects, must not be acted on
+                var pre = factory.CreateMqttClient();
+                pre.ConnectAsync(new MQTTnet.Client.MqttClientOptionsBuilder().WithTcpServer("127.0.0.1", port).Build()).GetAwaiter().GetResult();
+                pre.PublishAsync(new MQTTnet.MqttApplicationMessageBuilder().WithTopic("datvtx/M0CKE/cmd/start").WithPayload("1").WithRetainFlag(true).Build()).GetAwaiter().GetResult();
+
+                var got = new System.Collections.Concurrent.ConcurrentQueue<string>();
+                var remote = new DatvTx.Core.Remote.MqttRemote(s, t => log.AppendLine("  " + t));
+                remote.Command += (c, p) => got.Enqueue(c + "=" + p);
+                remote.Start();
+                for (int i = 0; i < 50 && !remote.IsConnected; i++) System.Threading.Thread.Sleep(100);
+                Check(remote.IsConnected, "connects to broker");
+                remote.PublishState(new DatvTx.Core.Remote.RemoteState { Running = true, Ptt = false, FrequencyMHz = 2409.25, Memory = "QO-100 333" });
+
+                // a second client sees the retained state and sends commands
+                var seen = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
+                var c2 = factory.CreateMqttClient();
+                c2.ApplicationMessageReceivedAsync += e => { seen[e.ApplicationMessage.Topic] = e.ApplicationMessage.ConvertPayloadToString(); return System.Threading.Tasks.Task.FromResult(0); };
+                c2.ConnectAsync(new MQTTnet.Client.MqttClientOptionsBuilder().WithTcpServer("127.0.0.1", port).Build()).GetAwaiter().GetResult();
+                System.Threading.Thread.Sleep(300);
+                c2.SubscribeAsync("datvtx/M0CKE/#").GetAwaiter().GetResult();
+                c2.PublishAsync(new MQTTnet.MqttApplicationMessageBuilder().WithTopic("datvtx/M0CKE/cmd/ptt").WithPayload("on").Build()).GetAwaiter().GetResult();
+                c2.PublishAsync(new MQTTnet.MqttApplicationMessageBuilder().WithTopic("datvtx/M0CKE/cmd/Memory").WithPayload("QO-100 333").Build()).GetAwaiter().GetResult();
+                for (int i = 0; i < 30 && got.Count < 2; i++) System.Threading.Thread.Sleep(100);
+                string all = string.Join(", ", got);
+                log.AppendLine("  commands received: " + all);
+                Check(got.Contains("ptt=on") && got.Contains("memory=QO-100 333"), "commands arrive (ptt, memory)");
+                Check(!all.Contains("start"), "stale retained command ignored");
+                string st, status;
+                seen.TryGetValue("datvtx/M0CKE/state", out st);
+                seen.TryGetValue("datvtx/M0CKE/status", out status);
+                Check(st != null && st.Contains("\"Running\":true") && st.Contains("2409.25"), "state retained (" + (st ?? "none") + ")");
+                Check(status == "online", "status online");
+                remote.Dispose();
+                System.Threading.Thread.Sleep(300);
+                seen.TryGetValue("datvtx/M0CKE/status", out status);
+                Check(status == "offline", "status offline on close");
+                try { c2.DisconnectAsync().Wait(1000); pre.DisconnectAsync().Wait(1000); } catch { }
+            }
+            catch (Exception ex) { Check(false, "test crashed: " + ex.Message); }
+            finally { try { server.StopAsync().Wait(2000); } catch { } }
+            return fail;
+        }
+
         private static int RelayTest(System.Text.StringBuilder log)
         {
             try

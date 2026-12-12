@@ -48,6 +48,7 @@
     <a href="#obs">OBS</a>
     <a href="#monitor">Monitor</a>
     <a href="#outputs">Outputs</a>
+    <a href="#remote">Remote</a>
     <a href="#av1">AV1</a>
     <a href="#lipsync">Lip sync</a>
     <a href="#expert">Expert Mode</a>
@@ -160,6 +161,33 @@ sudo udevadm control --reload-rules</pre>
 (e.g. COM5 or /dev/ttyUSB0). Outputs are D2–D5; set <code>ACTIVE_LOW</code> in the sketch for relay modules that switch on a low input.
 The pins go off by themselves if DATV-TX stops talking to the Arduino for 5 seconds. On Linux your user needs to be in the <code>dialout</code> group.</p>
 <p><b>Pluto</b>: with F5OEO firmware the Pluto switches its own GPO0 pin with PTT; nothing needs setting here.</p>
+
+<h2 id="remote">Remote control (MQTT)</h2>
+<p>DATV-TX can connect to an MQTT broker so other programs (Node-RED, Home Assistant, a script, another PC) can see what it is doing
+and control it. Turn it on in Settings → <b>Remote control (MQTT)</b> and give the broker's address.
+If you don't have a broker, install <a href="https://mosquitto.org/download/">Mosquitto</a> (Windows installer, or <code>sudo apt install mosquitto</code> on Linux) and use 127.0.0.1.
+To reach it from other PCs, Mosquitto 2 needs a <code>listener 1883</code> line (and a password file) in its config.</p>
+<p>The base topic is <code>datvtx/&lt;your callsign&gt;</code> unless you set one. DATV-TX publishes:</p>
+<table>
+  <tr><th>Topic</th><th>What</th></tr>
+  <tr><td><code>&lt;base&gt;/status</code></td><td><code>online</code> / <code>offline</code> (retained; also sent by the broker if DATV-TX disappears)</td></tr>
+  <tr><td><code>&lt;base&gt;/state</code></td><td>JSON: running, PTT, hardware, frequency, mode, symbol rate, FEC, codec, power, last memory (retained)</td></tr>
+  <tr><td><code>&lt;base&gt;/memories</code></td><td>JSON list of memory names (retained)</td></tr>
+  <tr><td><code>&lt;base&gt;/log</code></td><td>each log line</td></tr>
+  <tr><td><code>&lt;base&gt;/reply</code></td><td>the answer to each command, e.g. why it was ignored</td></tr>
+</table>
+<p>Commands go to <code>&lt;base&gt;/cmd/…</code>:</p>
+<table>
+  <tr><th>Topic</th><th>Payload</th><th>Needs "Allow transmit commands"</th></tr>
+  <tr><td><code>cmd/start</code></td><td>anything</td><td>yes</td></tr>
+  <tr><td><code>cmd/stop</code></td><td>anything</td><td>no</td></tr>
+  <tr><td><code>cmd/ptt</code></td><td><code>on</code>, <code>off</code> or <code>toggle</code></td><td>for on</td></tr>
+  <tr><td><code>cmd/memory</code></td><td>a memory name (while stopped)</td><td>no</td></tr>
+  <tr><td><code>cmd/power</code></td><td>dB, e.g. <code>-20</code></td><td>yes</td></tr>
+</table>
+<p>Example: <code>mosquitto_pub -t datvtx/M0CKE/cmd/memory -m "QO-100 333"</code>. Retained commands are ignored, so an old
+message left on the broker can never start a transmission. Only allow transmit commands with a broker you control:
+anyone who can publish to it can key your transmitter.</p>
 
 <h2 id="av1">AV1</h2>
 <p>AV1 is sent in the normal DVB transport stream, like H.264 and H.265, so it works with every radio. It gives the best picture

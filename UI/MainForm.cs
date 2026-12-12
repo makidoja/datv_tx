@@ -33,7 +33,8 @@ namespace DatvTx.UI
         private Button _btnMute;
         private DatvTx.Core.Av1.Av1MonitorBridge _av1Bridge;   // AV1 monitor: TS -> Matroska for the player
         private StreamRelay _relay;
-        private DatvTx.Core.Outputs.OutputController _outputs;   // relays / Arduino pins for amplifier control   // encoder -> DATV-TX -> radio (and the monitor player)
+        private DatvTx.Core.Outputs.OutputController _outputs;   // relays / Arduino pins for amplifier control
+        private DatvTx.Core.Remote.MqttRemote _remote;            // MQTT remote control / status   // encoder -> DATV-TX -> radio (and the monitor player)
         private bool _running, _busy, _ptt, _loading;
         private TxParams _active;
         private readonly ConcurrentDictionary<string, string> _telemetry = new ConcurrentDictionary<string, string>();
@@ -138,7 +139,7 @@ namespace DatvTx.UI
             _uiTimer.Start();
             _gainTimer.Tick += async (s, e) => { _gainTimer.Stop(); await GainCommitted(); };
 
-            Load += async (s, e) => { Theme.DarkTitleBar(this); await RefreshDevicesAsync(); await CheckForUpdateAsync(); };
+            Load += async (s, e) => { Theme.DarkTitleBar(this); await RefreshDevicesAsync(); StartRemote(); await CheckForUpdateAsync(); };
             FormClosing += OnClosing;
         }
 
@@ -723,8 +724,9 @@ namespace DatvTx.UI
             grid.Controls.Add(head("DELAYED"), 2, 0);
             grid.Controls.Add(head("PTT"), 3, 0);
             int row = 1;
-            foreach (var ch in OutputChannels)
+            foreach (var ch0 in OutputChannels)
             {
+                string ch = ch0;
                 var rule = Rule(ch);
                 grid.Controls.Add(new Label { Text = DatvTx.Core.Outputs.OutputController.Name(ch).Replace("relay", "Relay"), AutoSize = false, Height = S(26), Dock = DockStyle.Fill,
                                               ForeColor = Theme.Text, Font = Theme.Ui(9.5f), TextAlign = ContentAlignment.MiddleLeft }, 0, row);
@@ -735,7 +737,8 @@ namespace DatvTx.UI
                     cb.Checked = which == 0 ? rule.Start : which == 1 ? rule.Delayed : rule.Ptt;
                     cb.CheckedChanged += (o, e) =>
                     {
-                        if (which == 0) rule.Start = cb.Checked; else if (which == 1) rule.Delayed = cb.Checked; else rule.Ptt = cb.Checked;
+                        var rr = Rule(ch);   // _s is replaced when Settings is saved
+                        if (which == 0) rr.Start = cb.Checked; else if (which == 1) rr.Delayed = cb.Checked; else rr.Ptt = cb.Checked;
                         try { _s.Save(); } catch { }
                         if (!_running) Outputs.Reset();
                     };
@@ -1057,6 +1060,101 @@ namespace DatvTx.UI
         }
 
         // ================================================================== memories
+
+        // ================================================================== MQTT remote control
+
+        private void StartRemote()
+        {
+            if (_remote != null) { try { _remote.Dispose(); } catch { } _remote = null; }
+            if (!_s.RemoteMqttEnabled) return;
+            _remote = new DatvTx.Core.Remote.MqttRemote(_s, t => UI(() => AppendLog(t)));
+            _remote.Command += (c, p) => UI(async () => await RemoteCommandAsync(c, p));
+            _remote.PublishMemories(_s.Memories.Where(m => m != null).Select(m => m.Name));
+            _remote.Start();
+        }
+
+        private string _remoteMemory;
+
+        private void PublishRemoteState()
+        {
+            var r = _remote;
+            if (r == null) return;
+            try
+            {
+                var p = _active ?? ReadParams();
+                r.PublishState(new DatvTx.Core.Remote.RemoteState
+                {
+                    Version = UpdateChecker.DisplayVersion(Application.ProductVersion),
+                    Hardware = _tx != null ? _tx.DisplayName : "",
+                    Connected = _tx != null && (!_tx.NeedsConnection || _tx.IsConnected),
+                    Running = _running,
+                    Ptt = _ptt,
+                    FrequencyMHz = p.TxFrequencyMHz,
+                    Mode = p.DvbS2 ? "DVB-S2" : "DVB-S",
+                    Constellation = p.Constellation,
+                    SymbolRateKs = p.SymbolRateKs,
+                    Fec = p.Fec,
+                    Codec = p.Codec,
+                    PowerDb = SliderGainDb(),
+                    Memory = _remoteMemory,
+                    RemoteTxAllowed = _s.RemoteAllowTx
+                });
+                r.PublishMemories(_s.Memories.Where(m => m != null).Select(m => m.Name));
+            }
+            catch { }
+        }
+
+        private async Task RemoteCommandAsync(string cmd, string payload)
+        {
+            var r = _remote;
+            if (r == null) return;
+            Action<string> say = t => { AppendLog("Remote: " + t); r.Reply(t); };
+            string p = (payload ?? "").Trim().ToLowerInvariant();
+            switch (cmd)
+            {
+                case "start":
+                    if (!_s.RemoteAllowTx) { say("START ignored - transmit commands are off (Settings → Remote control)."); return; }
+                    if (_running) { say("already started."); return; }
+                    say("START");
+                    await StartStopAsync(true);
+                    return;
+                case "stop":
+                    if (!_running) { say("already stopped."); return; }
+                    say("STOP");
+                    await StopAsync("Stopped by remote control.");
+                    return;
+                case "ptt":
+                    if (!_running) { say("PTT ignored - not started."); return; }
+                    bool want = p == "toggle" ? !_ptt : (p == "on" || p == "1" || p == "true");
+                    if (want && !_s.RemoteAllowTx) { say("PTT ON ignored - transmit commands are off (Settings → Remote control)."); return; }
+                    say("PTT " + (want ? "ON" : "OFF"));
+                    await TogglePttAsync(want);
+                    return;
+                case "memory":
+                {
+                    if (_running) { say("memory ignored - stop transmitting first."); return; }
+                    var m = _s.Memories.FirstOrDefault(x => x != null && string.Equals((x.Name ?? "").Trim(), (payload ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
+                    if (m == null || m.Params == null) { say("no memory called \"" + payload + "\"."); return; }
+                    ApplyParams(m.Params);
+                    _remoteMemory = m.Name;
+                    say("recalled \"" + m.Name + "\": " + m.Params.Summary());
+                    return;
+                }
+                case "power":
+                {
+                    if (!_s.RemoteAllowTx) { say("power ignored - transmit commands are off (Settings → Remote control)."); return; }
+                    double db;
+                    if (!double.TryParse((payload ?? "").Replace(" dB", "").Replace("dB", "").Trim(), NumberStyles.Float, Inv, out db)) { say("power needs a number in dB, e.g. -20"); return; }
+                    SetGainSlider(db);
+                        await GainCommitted();
+                    say("power " + SliderGainDb().ToString("0.00", Inv) + " dB");
+                    return;
+                }
+                default:
+                    say("unknown command \"" + cmd + "\" (start, stop, ptt, memory, power).");
+                    return;
+            }
+        }
 
         private void RefreshMemories()
         {
@@ -1429,14 +1527,14 @@ namespace DatvTx.UI
             return null;
         }
 
-        private async Task StartStopAsync()
+        private async Task StartStopAsync(bool remote = false)
         {
             if (_busy) return;
             if (_running) { await StopAsync("Stopped."); return; }
 
             var p = ReadParams();
             string err = Validate(p);
-            if (err != null) { AppendLog(err); MessageBox.Show(this, err, ProductTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            if (err != null) { AppendLog(err); if (remote) { if (_remote != null) _remote.Reply("START refused: " + err); } else MessageBox.Show(this, err, ProductTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
 
             _busy = true; UpdateHeader();
             _s.LastRun = p.Clone();
@@ -1539,10 +1637,11 @@ namespace DatvTx.UI
             await StopAsync("Stopped because the encoder exited. Check the log above for the ffmpeg error.");
         }
 
-        private async Task TogglePttAsync()
+        private async Task TogglePttAsync(bool? set = null)
         {
             if (!_running || !_tx.SupportsPtt || _busy) return;
-            bool want = !_ptt;
+            bool want = set ?? !_ptt;
+            if (want == _ptt) return;
             try
             {
                 if (!want) Outputs.OnPtt(false);   // amplifier off before the RF stops
@@ -1814,6 +1913,8 @@ namespace DatvTx.UI
                 ShowExpertTab();
             }
             CreateTransmitter();
+            if (_outputs != null) { try { _outputs.Dispose(); } catch { } _outputs = null; }   // follow the new settings
+            StartRemote();
             ApplyParams(current);
             AppendLog("Settings saved. Transmitter: " + _tx.DisplayName);
         }
@@ -1868,6 +1969,7 @@ namespace DatvTx.UI
 
         private void RefreshLive()
         {
+            PublishRemoteState();
             // traffic light
             bool ready = _tx != null && (!_tx.NeedsConnection || _tx.IsConnected);
             _light.State = _running ? (_ptt ? TxLight.OnAir : TxLight.Standby) : ready ? TxLight.Ready : TxLight.Off;
@@ -1923,6 +2025,7 @@ namespace DatvTx.UI
 
         private void AppendLog(string line)
         {
+            if (_remote != null) _remote.PublishLog(line);
             if (_log == null) return;
             if (_log.TextLength > 60000) _log.Text = _log.Text.Substring(_log.TextLength - 30000);
             _log.AppendText(DateTime.Now.ToString("HH:mm:ss ") + line + Environment.NewLine);
@@ -1981,6 +2084,7 @@ namespace DatvTx.UI
             _spectrum.Stop();
             ClosePlayer();
             if (_outputs != null) { try { _outputs.Dispose(); } catch { } }
+            if (_remote != null) { try { _remote.Dispose(); } catch { } }
             _ffmpeg.Dispose();
             if (_tx != null) { try { await _tx.DisconnectAsync(); } catch { } _tx.Dispose(); }
         }
