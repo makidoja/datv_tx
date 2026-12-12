@@ -306,7 +306,7 @@ namespace DatvTx.LinuxUi
 
         private Control BuildTabs()
         {
-            var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 0, 12) };
+            var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 0, 0, 12) };
             var host = new Panel();
             AddTab(strip, host, "DVB", BuildDvbPage());
             AddTab(strip, host, "SOURCE", BuildSourcePage());
@@ -328,7 +328,9 @@ namespace DatvTx.LinuxUi
         {
             int index = _tabButtons.Count;
             var b = LTheme.Button(name);
-            b.Width = 104; b.Height = 32;
+            // sized to the text so all the tabs fit without widening the window
+            b.MinWidth = 52; b.Height = 32; b.Padding = new Thickness(11, 0);
+            b.HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center;
             b.Click += (s, e) => SelectTab(index);
             strip.Children.Add(b);
             _tabButtons.Add(b);

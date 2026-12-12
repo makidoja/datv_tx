@@ -355,8 +355,10 @@ namespace DatvTx.UI
         {
             int index = _tabButtons.Count;
             var b = Theme.Button(name);
-            b.Size = new Size(S(104), S(32));
-            b.Margin = new Padding(S(0), S(0), S(6), S(0));
+            // sized to the text so all the tabs fit without widening the window
+            int w = TextRenderer.MeasureText(name, b.Font).Width + S(22);
+            b.Size = new Size(Math.Max(S(52), w), S(32));
+            b.Margin = new Padding(S(0), S(0), S(4), S(0));
             b.Click += (s, e) => SelectTab(index);
             strip.Controls.Add(b);
             _tabButtons.Add(b);
