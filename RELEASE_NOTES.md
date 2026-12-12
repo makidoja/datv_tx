@@ -1,3 +1,9 @@
+## DATV-TX v1.4.5
+
+### Changed
+- **Header**: the "based on DATV-NotSoEasy" text is removed so the connected hardware name has more room
+  (the credit to DL5OCD stays in HELP and the README).
+
 ## DATV-TX v1.4.4
 
 ### Added
