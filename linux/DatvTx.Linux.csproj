@@ -21,6 +21,7 @@
     <Compile Include="../Hardware/**/*.cs" LinkBase="Hardware" />
     <EmbeddedResource Include="../Assets/DatvTx.ico" LogicalName="DatvTx.ico" />
     <None Include="../HELP.html" Link="HELP.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../Arduino/DATV-TX-Outputs/DATV-TX-Outputs.ino" Link="Arduino/DATV-TX-Outputs/DATV-TX-Outputs.ino" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../Assets/testcard-tune.mp3" Link="testcard-tune.mp3" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
@@ -32,5 +33,6 @@
     <PackageReference Include="Avalonia.Skia" Version="11.2.3" />
     <PackageReference Include="MQTTnet" Version="4.3.3.952" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="System.IO.Ports" Version="8.0.0" />
   </ItemGroup>
 </Project>

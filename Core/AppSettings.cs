@@ -170,6 +170,11 @@ namespace DatvTx.Core
         [Category("5 Encoder"), DisplayName("Relay stream for monitoring"), Description("The encoder sends to DATV-TX, which passes every packet on to the radio unchanged and, while MONITOR STREAM is open, a copy to the player. Turn off to send straight to the radio (MONITOR STREAM then works in Local test only). UDP only, not SRT.")]
         public bool MonitorRelay { get; set; } = true;
 
+        // ---- OUTPUTS tab: relays / Arduino pins for amplifier and sequencer control (set on the tab, not here)
+        [Browsable(false)] public List<DatvTx.Core.Outputs.OutputRule> OutputRules { get; set; } = new List<DatvTx.Core.Outputs.OutputRule>();
+        [Browsable(false)] public double OutputDelaySeconds { get; set; } = 3;
+        [Browsable(false)] public string ArduinoPort { get; set; } = "";
+
         [Category("5 Encoder"), DisplayName("Monitor port"), Description("Local UDP port the MONITOR STREAM player listens on (on this PC).")]
         public int MonitorPort { get; set; } = 10101;
 
@@ -350,6 +355,7 @@ namespace DatvTx.Core
         public void Normalise()
         {
             if (LastRun == null) LastRun = new TxParams();
+            if (OutputRules == null) OutputRules = new List<DatvTx.Core.Outputs.OutputRule>();
             MonitorVolume = Math.Max(0, Math.Min(100, MonitorVolume));
             if (Profiles == null) Profiles = new List<TxParams>();
             while (Profiles.Count < 3) Profiles.Add(null);

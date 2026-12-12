@@ -35,7 +35,8 @@ namespace DatvTx.LinuxUi
         private readonly FfmpegRunner _ffmpeg = new FfmpegRunner();
         private Process _player;
         private DatvTx.Core.Av1.Av1MonitorBridge _av1Bridge;   // AV1 monitor: TS -> Matroska for the player
-        private StreamRelay _relay;   // encoder -> DATV-TX -> radio (and the monitor player)
+        private StreamRelay _relay;
+        private DatvTx.Core.Outputs.OutputController _outputs;   // relays / Arduino pins for amplifier control   // encoder -> DATV-TX -> radio (and the monitor player)
         private bool _running, _busy, _ptt, _loading, _closing;
         private TxParams _active;
         private readonly ConcurrentDictionary<string, string> _telemetry = new ConcurrentDictionary<string, string>();
@@ -311,6 +312,7 @@ namespace DatvTx.LinuxUi
             AddTab(strip, host, "SOURCE", BuildSourcePage());
             AddTab(strip, host, "MEMORIES", BuildMemoriesPage());
             AddTab(strip, host, "STATUS", BuildStatusPage());
+            AddTab(strip, host, "OUTPUTS", BuildOutputsPage());
             _expertTab = _tabButtons.Count;
             AddTab(strip, host, "EXPERT", BuildExpertPage());
             ShowExpertTab();
@@ -612,6 +614,95 @@ namespace DatvTx.LinuxUi
             _lstMem.Margin = new Thickness(0, 8, 0, 0);
             _lockWhileRunning.Add(recall);
             return dock;
+        }
+
+        private DatvTx.Core.Outputs.OutputController Outputs
+        {
+            get { return _outputs ?? (_outputs = new DatvTx.Core.Outputs.OutputController(_s, t => UI(() => AppendLog(t)))); }
+        }
+
+        private static readonly string[] OutputChannels = { "relay1", "relay2", "relay3", "relay4", "relay5", "relay6", "relay7", "relay8", "ard2", "ard3", "ard4", "ard5" };
+
+        private DatvTx.Core.Outputs.OutputRule Rule(string channel)
+        {
+            if (_s.OutputRules == null) _s.OutputRules = new List<DatvTx.Core.Outputs.OutputRule>();
+            var r = _s.OutputRules.Find(x => x != null && x.Channel == channel);
+            if (r == null) { r = new DatvTx.Core.Outputs.OutputRule { Channel = channel }; _s.OutputRules.Add(r); }
+            return r;
+        }
+
+        /// <summary>OUTPUTS: relays (USB HID relay board) and Arduino pins switched at START, after a delay, and/or with PTT.</summary>
+        private Control BuildOutputsPage()
+        {
+            var top = new LTheme.FieldGrid(130);
+            var delay = new NumericUpDown { Minimum = 0, Maximum = 120, Increment = 0.5m, FormatString = "0.0", Value = (decimal)Math.Max(0, Math.Min(120, _s.OutputDelaySeconds)),
+                                            Background = LTheme.B(LTheme.Surface2), Foreground = LTheme.B(LTheme.Text), BorderBrush = LTheme.B(LTheme.SoftBorder), CornerRadius = new CornerRadius(LTheme.Radius), Width = 140, HorizontalAlignment = HorizontalAlignment.Left };
+            delay.ValueChanged += (o, e) => { _s.OutputDelaySeconds = (double)(delay.Value ?? 0); try { _s.Save(); } catch { } };
+            top.Add("Delay (s)", delay);
+
+            var port = LTheme.Edit();
+            port.Items.Add("");
+            try { foreach (var n in System.IO.Ports.SerialPort.GetPortNames()) port.Items.Add(n); } catch { }
+            port.Text = _s.ArduinoPort ?? "";
+            port.TextChanged += (o, e) =>
+            {
+                if ((_s.ArduinoPort ?? "") == (port.Text ?? "").Trim()) return;
+                _s.ArduinoPort = (port.Text ?? "").Trim();
+                try { _s.Save(); } catch { }
+                if (!_running) Outputs.Reset();
+            };
+            top.Add("Arduino port", port);
+
+            var hw = LTheme.Label("Press CHECK to look for a USB relay board.", 11.5, false, LTheme.Muted);
+            hw.VerticalAlignment = VerticalAlignment.Center;
+            var check = LTheme.Button("CHECK"); check.Width = 80;
+            check.Click += (o, e) => { hw.Text = DatvTx.Core.Outputs.OutputController.DescribeHardware(); };
+            top.Add("Hardware", Inline(hw, check));
+
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("130,96,96,96"), Margin = new Thickness(0, 8, 0, 0) };
+            Action<Control, int, int> put = (c, r, col) => { Grid.SetRow(c, r); Grid.SetColumn(c, col); grid.Children.Add(c); };
+            grid.RowDefinitions.Add(new RowDefinition(24, GridUnitType.Pixel));
+            string[] heads = { "OUTPUT", "START", "DELAYED", "PTT" };
+            for (int c = 0; c < 4; c++) put(LTheme.Label(heads[c], 11.5, true, LTheme.Muted), 0, c);
+            int row = 1;
+            foreach (var ch in OutputChannels)
+            {
+                grid.RowDefinitions.Add(new RowDefinition(30, GridUnitType.Pixel));
+                var rule = Rule(ch);
+                var name = LTheme.Label(DatvTx.Core.Outputs.OutputController.Name(ch).Replace("relay", "Relay"), 12.5);
+                name.VerticalAlignment = VerticalAlignment.Center;
+                put(name, row, 0);
+                for (int c = 0; c < 3; c++)
+                {
+                    int which = c;
+                    var cb = LTheme.Check("");
+                    cb.IsChecked = which == 0 ? rule.Start : which == 1 ? rule.Delayed : rule.Ptt;
+                    cb.IsCheckedChanged += (o, e) =>
+                    {
+                        bool v = cb.IsChecked == true;
+                        if (which == 0) rule.Start = v; else if (which == 1) rule.Delayed = v; else rule.Ptt = v;
+                        try { _s.Save(); } catch { }
+                        if (!_running) Outputs.Reset();
+                    };
+                    put(cb, row, c + 1);
+                }
+                row++;
+            }
+
+            var note = LTheme.Label(
+                "Each output is on while any ticked condition holds: START (from START to STOP), DELAYED (from START + the delay, e.g. a PA after the relays " +
+                "have changed over) and PTT. At STOP the PTT and DELAYED outputs go off first, the START outputs a second later; all go off when DATV-TX closes.\n" +
+                "Relays: USB HID relay boards (USBRelay1/2/4/8); Linux needs a udev rule for access (see HELP). Arduino: load Arduino/DATV-TX-Outputs/DATV-TX-Outputs.ino " +
+                "from the program folder; D2-D5 go off by themselves if DATV-TX stops talking to it. A Pluto with F5OEO firmware switches its GPO0 pin with PTT on its own.", 11);
+            note.TextWrapping = TextWrapping.Wrap;
+            note.Margin = new Thickness(0, 10, 0, 0);
+
+            var page = new StackPanel();
+            page.Children.Add(GroupTitle("AMPLIFIER / RELAY OUTPUTS"));
+            page.Children.Add(top.Grid);
+            page.Children.Add(grid);
+            page.Children.Add(note);
+            return new ScrollViewer { Content = page };
         }
 
         private Control BuildStatusPage()
@@ -1220,6 +1311,7 @@ namespace DatvTx.LinuxUi
 
                 _active = p;
                 _running = true;
+                Outputs.OnStart();
                 AppendLog(_tx.SupportsPtt ? "Ready. Press PTT to go on air." : "Streaming. Transmit is controlled in the radio.");
             }
             catch (Exception ex)
@@ -1240,6 +1332,7 @@ namespace DatvTx.LinuxUi
         private async Task StopAsync(string reason)
         {
             _busy = true; UpdateHeader();
+            Outputs.OnStop();   // amplifier off first
             try
             {
                 if (_ptt && _tx.SupportsPtt) { try { await _tx.SetPttAsync(false); } catch { } }
@@ -1276,8 +1369,10 @@ namespace DatvTx.LinuxUi
             bool want = !_ptt;
             try
             {
+                if (!want) Outputs.OnPtt(false);   // amplifier off before the RF stops
                 await _tx.SetPttAsync(want);
                 _ptt = want;
+                if (want) Outputs.OnPtt(true);
                 AppendLog(want ? "PTT ON - transmitting." : "PTT OFF.");
             }
             catch (Exception ex) { AppendLog("PTT failed: " + ex.Message); }
@@ -1621,6 +1716,7 @@ namespace DatvTx.LinuxUi
             _uiTimer.Stop();
             _spectrum.Stop();
             ClosePlayer();
+            if (_outputs != null) { try { _outputs.Dispose(); } catch { } }
             _ffmpeg.Dispose();
             if (_tx != null) { try { await _tx.DisconnectAsync(); } catch { } _tx.Dispose(); }
         }

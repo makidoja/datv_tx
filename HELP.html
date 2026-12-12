@@ -47,6 +47,7 @@
     <a href="#power">Power</a>
     <a href="#obs">OBS</a>
     <a href="#monitor">Monitor</a>
+    <a href="#outputs">Outputs</a>
     <a href="#av1">AV1</a>
     <a href="#lipsync">Lip sync</a>
     <a href="#expert">Expert Mode</a>
@@ -138,6 +139,24 @@ picture and sound, with any hardware (the player is ffplay or MPV: Settings → 
 on to the radio unchanged and, while the player is open, a copy to it. Settings → Encoder → <i>Relay stream for monitoring</i>
 (on by default) turns this off; the stream then goes straight to the radio and MONITOR STREAM works in Local test only.
 It isn't used with the SRT protocol. With AV1 the monitor copy is converted for the player, and the picture starts at the next keyframe.</p>
+
+<h2 id="outputs">OUTPUTS (amplifier and relay control)</h2>
+<p>The <b>OUTPUTS</b> tab switches relays or Arduino pins for a PA, sequencer or coax relay, like the PTT outputs in DATV-Easy.
+Each output has three ticks and is <b>on while any ticked condition holds</b>:</p>
+<ul>
+  <li><b>START</b> – on from START until STOP.</li>
+  <li><b>DELAYED</b> – on from START plus the <b>Delay (s)</b>, e.g. switch the PA on after the coax relay has changed over.</li>
+  <li><b>PTT</b> – on while PTT is on.</li>
+</ul>
+<p>At STOP the PTT and DELAYED outputs go off first and the START outputs a second later. Everything goes off when DATV-TX closes.</p>
+<p><b>USB HID relay boards</b> (the common "USBRelay1/2/4/8" boards, USB ID 16c0:05df) need no driver or DLL. Press <b>CHECK</b> to see whether one is found.
+On Linux, give your user access once with a udev rule, then unplug and replug the board:</p>
+<pre>echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="16c0", ATTRS{idProduct}=="05df", MODE="0666"' | sudo tee /etc/udev/rules.d/50-usbrelay.rules
+sudo udevadm control --reload-rules</pre>
+<p><b>Arduino</b>: load <code>Arduino/DATV-TX-Outputs/DATV-TX-Outputs.ino</code> (in the program folder) onto an Uno or Nano and pick its port
+(e.g. COM5 or /dev/ttyUSB0). Outputs are D2–D5; set <code>ACTIVE_LOW</code> in the sketch for relay modules that switch on a low input.
+The pins go off by themselves if DATV-TX stops talking to the Arduino for 5 seconds. On Linux your user needs to be in the <code>dialout</code> group.</p>
+<p><b>Pluto</b>: with F5OEO firmware the Pluto switches its own GPO0 pin with PTT; nothing needs setting here.</p>
 
 <h2 id="av1">AV1</h2>
 <p>AV1 is sent in the normal DVB transport stream, like H.264 and H.265, so it works with every radio. It gives the best picture

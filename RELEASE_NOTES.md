@@ -1,5 +1,11 @@
 ## DATV-TX v1.3.12
 
+### Added
+- **OUTPUTS tab** for amplifier / sequencer control, as in DATV-Easy: USB HID relay boards (1–8 relays, no DLL
+  needed, Windows and Linux) and Arduino pins D2–D5 (sketch included in the program folder). Each output can be
+  ticked for START, DELAYED (after a set delay) and PTT, and is on while any ticked condition holds. Outputs go off
+  in order at STOP and all go off on exit. See HELP → OUTPUTS (Linux needs a one-off udev rule for the relay board).
+
 ### Changed
 - **Renamed DATV-TX** (was "DATV TX (M0CKE)"): window titles, the Start menu and Linux applications menu, the help
   page and the download files (`DATV-TX-x.y.z-Setup.exe` etc.). Installing over an older version keeps your
