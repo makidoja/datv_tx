@@ -261,7 +261,7 @@ namespace DatvTx.UI
             p.Margin = new Padding(S(0));
 
             var title = new Label { Text = "◉  " + ProductTitle, AutoSize = true, Location = new Point(S(16), S(8)), ForeColor = Theme.Text, Font = Theme.Semi(14f) };
-            var credit = _lblCredit = new Label { Text = "v" + UpdateChecker.DisplayVersion(Application.ProductVersion) + "  •  by M0CKE  •  based on DATV-NotSoEasy", AutoSize = true, Location = new Point(S(20), S(42)), ForeColor = Theme.Muted, Font = Theme.Ui(8.5f) };
+            var credit = _lblCredit = new Label { Text = "v" + UpdateChecker.DisplayVersion(Application.ProductVersion) + "  •  by M0CKE", AutoSize = true, Location = new Point(S(20), S(42)), ForeColor = Theme.Muted, Font = Theme.Ui(8.5f) };
             // Hardware name and note sit just right of the title block, and end before the buttons (… when too long).
             _lblHardware = new Label { AutoSize = false, AutoEllipsis = true, Location = new Point(S(260), S(12)), Size = new Size(S(400), S(22)), ForeColor = Theme.Text, Font = Theme.Semi(10f) };
             _lblHelp = new Label { AutoSize = false, AutoEllipsis = true, Location = new Point(S(260), S(34)), Size = new Size(S(400), S(32)), ForeColor = Theme.Muted, Font = Theme.Ui(8.5f) };

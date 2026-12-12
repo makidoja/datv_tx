@@ -210,7 +210,7 @@ namespace DatvTx.LinuxUi
             var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
             left.Children.Add(LTheme.Label("◉  " + ProductTitle, 19, true, LTheme.Text));
             var creditRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(4, 2, 0, 0) };
-            _lblCredit = LTheme.Label("v" + Program.Version + "  •  by M0CKE  •  based on DATV-NotSoEasy", 11.5);
+            _lblCredit = LTheme.Label("v" + Program.Version + "  •  by M0CKE", 11.5);
             _lnkUpdate = new Button
             {
                 IsVisible = false, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0),
