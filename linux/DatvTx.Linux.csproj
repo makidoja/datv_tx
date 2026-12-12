@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- DATV TX for Linux: Avalonia UI on top of the same Core/ and Hardware/ code as the Windows app. -->
+  <!-- DATV-TX for Linux: Avalonia UI on top of the same Core/ and Hardware/ code as the Windows app. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0</TargetFramework>

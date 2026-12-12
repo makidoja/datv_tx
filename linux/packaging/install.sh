@@ -1,11 +1,11 @@
 #!/bin/sh
-# DATV TX (M0CKE) - install for the current user (no sudo needed).
+# DATV-TX - install for the current user (no sudo needed).
 #
 #   ./install.sh              install or update
 #   ./install.sh --uninstall  remove it again (your settings in ~/.config/DatvTx are kept)
 #
 # Puts the program in ~/.local/share/datvtx, a "datvtx" command in ~/.local/bin,
-# and "DATV TX (M0CKE)" with its icon in the applications menu.
+# and "DATV-TX" with its icon in the applications menu.
 set -e
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -34,7 +34,7 @@ if [ "$1" = "--uninstall" ]; then
     rm -f "$BIN/datvtx" "$APPS/datvtx.desktop"
     for f in "$ICONS"/*/apps/datvtx.png; do [ -e "$f" ] && rm -f "$f"; done
     refresh_menu
-    echo "DATV TX removed. Your settings are still in ~/.config/DatvTx (delete that folder to remove them too)."
+    echo "DATV-TX removed. Your settings are still in ~/.config/DatvTx (delete that folder to remove them too)."
     exit 0
 fi
 
@@ -44,7 +44,7 @@ if [ ! -x "$HERE/app/datvtx" ]; then
 fi
 
 VERSION="$(cat "$HERE/VERSION" 2>/dev/null || echo "")"
-echo "Installing DATV TX (M0CKE) ${VERSION} into $DEST ..."
+echo "Installing DATV-TX ${VERSION} into $DEST ..."
 
 # Replace the old program files (settings live elsewhere, in ~/.config/DatvTx).
 rm -rf "$DEST.new"
@@ -78,7 +78,7 @@ chmod 644 "$APPS/datvtx.desktop"
 refresh_menu
 
 echo
-echo "Done. Open \"DATV TX (M0CKE)\" from your applications menu"
+echo "Done. Open \"DATV-TX\" from your applications menu"
 case ":$PATH:" in
     *":$BIN:"*) echo "or type: datvtx" ;;
     *)          echo "or run: $BIN/datvtx   (log out and back in to use just \"datvtx\")" ;;

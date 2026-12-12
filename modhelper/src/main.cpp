@@ -1,4 +1,4 @@
-// datvtx_mod - DVB-S/S2 modulator for LimeSDR and HackRF, driven by DATV TX (M0CKE).
+// datvtx_mod - DVB-S/S2 modulator for LimeSDR and HackRF, driven by DATV-TX.
 //
 // Transport stream in : UDP (ffmpeg sends to 127.0.0.1:<port>, as it would to a Pluto)
 // Control in          : text lines on stdin  (ptt 0|1, gain <dB>, freq <Hz>, quit)

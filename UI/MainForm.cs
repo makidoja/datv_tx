@@ -16,7 +16,7 @@ namespace DatvTx.UI
     public sealed class MainForm : Form
     {
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-        public const string ProductTitle = "DATV TX (M0CKE)";
+        public const string ProductTitle = "DATV-TX";
 
         private AppSettings _s;
         private Transmitter _tx;
@@ -32,7 +32,7 @@ namespace DatvTx.UI
         private Label _lblMonVol;
         private Button _btnMute;
         private DatvTx.Core.Av1.Av1MonitorBridge _av1Bridge;   // AV1 monitor: TS -> Matroska for the player
-        private StreamRelay _relay;   // encoder -> DATV TX -> radio (and the monitor player)
+        private StreamRelay _relay;   // encoder -> DATV-TX -> radio (and the monitor player)
         private bool _running, _busy, _ptt, _loading;
         private TxParams _active;
         private readonly ConcurrentDictionary<string, string> _telemetry = new ConcurrentDictionary<string, string>();
@@ -259,7 +259,7 @@ namespace DatvTx.UI
             p.Margin = new Padding(S(0));
 
             var title = new Label { Text = "◉  " + ProductTitle, AutoSize = true, Location = new Point(S(16), S(8)), ForeColor = Theme.Text, Font = Theme.Semi(14f) };
-            var credit = _lblCredit = new Label { Text = "v" + UpdateChecker.DisplayVersion(Application.ProductVersion) + "  •  based on DATV-NotSoEasy", AutoSize = true, Location = new Point(S(20), S(42)), ForeColor = Theme.Muted, Font = Theme.Ui(8.5f) };
+            var credit = _lblCredit = new Label { Text = "v" + UpdateChecker.DisplayVersion(Application.ProductVersion) + "  •  by M0CKE  •  based on DATV-NotSoEasy", AutoSize = true, Location = new Point(S(20), S(42)), ForeColor = Theme.Muted, Font = Theme.Ui(8.5f) };
             // Hardware name and note sit just right of the title block, and end before the buttons (… when too long).
             _lblHardware = new Label { AutoSize = false, AutoEllipsis = true, Location = new Point(S(260), S(12)), Size = new Size(S(400), S(22)), ForeColor = Theme.Text, Font = Theme.Semi(10f) };
             _lblHelp = new Label { AutoSize = false, AutoEllipsis = true, Location = new Point(S(260), S(34)), Size = new Size(S(400), S(32)), ForeColor = Theme.Muted, Font = Theme.Ui(8.5f) };
@@ -1521,7 +1521,7 @@ namespace DatvTx.UI
                     catch { }
                 };
                 if (!embed)
-                    Theme.StyleExternalWindow(p, "DATV TX (M0CKE) - " + title);
+                    Theme.StyleExternalWindow(p, "DATV-TX - " + title);
                 else if (mpv)
                     _monitorHint.Visible = false;
                 else
@@ -1610,7 +1610,7 @@ namespace DatvTx.UI
                 var r = new StreamRelay(host, port, _s.MonitorPort);
                 r.Start();
                 _relay = r;
-                AppendLog("Stream relayed through DATV TX to " + r.Target + " (MONITOR STREAM available).");
+                AppendLog("Stream relayed through DATV-TX to " + r.Target + " (MONITOR STREAM available).");
                 return StreamRelay.Redirect(radioUrl, r.ListenPort);
             }
             catch (Exception ex)
@@ -1834,7 +1834,7 @@ namespace DatvTx.UI
                     foreach (var f in Directory.GetFiles(LogFolder, "datvtx-*.log"))
                         if (File.GetLastWriteTime(f) < DateTime.Now.AddDays(-14)) File.Delete(f);
                     File.AppendAllText(Path.Combine(LogFolder, "datvtx-" + DateTime.Now.ToString("yyyy-MM-dd") + ".log"),
-                        Environment.NewLine + "==== DATV TX " + Application.ProductVersion + " started " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " ====" + Environment.NewLine);
+                        Environment.NewLine + "==== DATV-TX " + Application.ProductVersion + " started " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " ====" + Environment.NewLine);
                 }
                 File.AppendAllText(Path.Combine(LogFolder, "datvtx-" + DateTime.Now.ToString("yyyy-MM-dd") + ".log"),
                     DateTime.Now.ToString("HH:mm:ss ") + line + Environment.NewLine);

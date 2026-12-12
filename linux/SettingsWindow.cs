@@ -28,7 +28,7 @@ namespace DatvTx.LinuxUi
         public SettingsWindow(AppSettings working, Transmitter tx)
         {
             Result = working;
-            Title = "Settings - DATV TX (M0CKE)";
+            Title = "Settings - DATV-TX";
             Width = 760; Height = 700;
             MinWidth = 560; MinHeight = 420;
             Background = LTheme.B(LTheme.Bg);

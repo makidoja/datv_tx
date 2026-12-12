@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DATV TX (M0CKE) – Help</title>
+<title>DATV-TX – Help</title>
 <style>
   :root { --bg:#14171c; --surface:#1c2027; --border:#2c323c; --text:#e6e9ee; --muted:#9aa3af; --accent:#4c9aff; --amber:#f0b43c; }
   * { box-sizing: border-box; }
@@ -37,7 +37,7 @@
 <div class="wrap">
 
 <header>
-  <h1><span>◉</span> DATV TX (M0CKE) – Help</h1>
+  <h1><span>◉</span> DATV-TX – Help</h1>
   <p class="sub">A DATV transmitter for QO-100 and terrestrial bands, for Windows and Linux. Based on DATV-NotSoEasy by DL5OCD.</p>
   <nav>
     <a href="#install">Install &amp; update</a>
@@ -53,7 +53,7 @@
     <a href="#trouble">Troubleshooting</a>
     <a href="#logs">Log files</a>
     <a href="#bugs">Reporting a bug</a>
-    <a href="#support">Support DATV TX</a>
+    <a href="#support">Support DATV-TX</a>
   </nav>
 </header>
 
@@ -66,13 +66,13 @@
 
 <h2 id="install">Installing and updating</h2>
 <ul>
-  <li><b>Windows:</b> run <code>DatvTx-M0CKE-x.y.z-Setup.exe</code>, then start <i>DATV TX (M0CKE)</i> from the Start menu.
+  <li><b>Windows:</b> run <code>DATV-TX-x.y.z-Setup.exe</code>, then start <i>DATV-TX</i> from the Start menu.
   Or unzip the <code>portable.zip</code> anywhere and run <code>DatvTx.exe</code>.</li>
-  <li><b>Linux (64-bit PC):</b> run <code>sh DatvTx-M0CKE-x.y.z-linux-installer.run</code> as your normal user (no sudo).
-  It installs into your home folder and adds <i>DATV TX (M0CKE)</i> to the applications menu, and a <code>datvtx</code> command.
+  <li><b>Linux (64-bit PC):</b> run <code>sh DATV-TX-x.y.z-linux-installer.run</code> as your normal user (no sudo).
+  It installs into your home folder and adds <i>DATV-TX</i> to the applications menu, and a <code>datvtx</code> command.
   Remove it with <code>~/.local/share/datvtx/uninstall.sh</code>. Or use the <code>.AppImage</code> (<code>chmod +x</code> it, then run it).
   You also need FFmpeg (<code>sudo apt install ffmpeg</code>).</li>
-  <li><b>Updates:</b> DATV TX checks for a new version when it starts and shows a link in the header. Install the new version
+  <li><b>Updates:</b> DATV-TX checks for a new version when it starts and shows a link in the header. Install the new version
   over the old one: your settings and memories are kept (Windows: <code>%APPDATA%\DatvTx</code>, Linux: <code>~/.config/DatvTx</code>).</li>
   <li>All downloads: <a href="https://github.com/makidoja/datv_tx/releases/latest">github.com/makidoja/datv_tx/releases/latest</a>.</li>
 </ul>
@@ -98,7 +98,7 @@ the picture and sound while transmitting.</p>
 <table>
   <tr><th>Hardware</th><th>What to set</th><th>Notes</th></tr>
   <tr><td>Pluto – F5OEO firmware (MQTT)</td><td>Pluto IP.</td><td>Power, frequency and PTT are live. Telemetry shows on the STATUS tab.
-  DATV TX sends its commands to the callsign the Pluto reports, so it works even if the Pluto is set to another callsign;
+  DATV-TX sends its commands to the callsign the Pluto reports, so it works even if the Pluto is set to another callsign;
   to change the Pluto's own callsign, use <b>Send callsign</b> in Settings, then reboot the Pluto.</td></tr>
   <tr><td>Pluto – 0303 firmware</td><td>Pluto IP.</td><td>Uses the Pluto's web control (the same settings as its own web page). The callsign is sent at each START.</td></tr>
   <tr><td>Pluto – standard ADI firmware (and clones)</td><td>Pluto IP, or <code>usb</code> for USB.</td><td>This PC makes the DVB signal and streams it to the Pluto (libiio). On Linux: <code>sudo apt install libiio0</code>.</td></tr>
@@ -128,13 +128,13 @@ the picture and sound while transmitting.</p>
 Use an attenuator if you need less power. The ends can be changed in Settings → ESP32-C3 DATV.</p>
 
 <h2 id="obs">OBS and other video sources</h2>
-<p>Choose <b>OBS Virtual Camera</b> as the video device. If OBS isn't running when you press START, DATV TX opens it with the
+<p>Choose <b>OBS Virtual Camera</b> as the video device. If OBS isn't running when you press START, DATV-TX opens it with the
 virtual camera on and waits for it (Settings → Input: <i>Start OBS automatically</i>, <i>OBS program</i>, <i>OBS start-up wait</i>).
 PRISM Live Studio's virtual camera works the same way.</p>
 
 <h2 id="monitor">MONITOR STREAM</h2>
 <p>After START, open the <b>MONITOR</b> tab or press <b>MONITOR STREAM</b> to see exactly the stream going to your radio,
-picture and sound, with any hardware (the player is ffplay or MPV: Settings → Encoder → <i>Monitor player</i>). The encoder sends to DATV TX, which passes every packet
+picture and sound, with any hardware (the player is ffplay or MPV: Settings → Encoder → <i>Monitor player</i>). The encoder sends to DATV-TX, which passes every packet
 on to the radio unchanged and, while the player is open, a copy to it. Settings → Encoder → <i>Relay stream for monitoring</i>
 (on by default) turns this off; the stream then goes straight to the radio and MONITOR STREAM works in Local test only.
 It isn't used with the SRT protocol. With AV1 the monitor copy is converted for the player, and the picture starts at the next keyframe.</p>
@@ -201,7 +201,7 @@ The details are those at START.</p>
   <tr><td>Power slider doesn't change the output while on air</td><td>The log shows what the radio reports after each change ("TX gain now…"). Send that log to jim@m0cke.co.uk.</td></tr>
   <tr><td>Encoder stops straight away</td><td>Look at the last lines on the STATUS tab or in the log file. Try Stereo audio and H.264 to rule out the codec, then change one thing at a time.</td></tr>
   <tr><td>"Camera in use" / no picture</td><td>Close other programs using the camera (Teams, Zoom, the Windows Camera app, OBS's own preview of the same camera).</td></tr>
-  <tr><td>NVENC (NVIDIA) errors</td><td>Update the NVIDIA driver. Older cards without H.265 B-frames still work; DATV TX uses a compatible FFmpeg for them automatically.</td></tr>
+  <tr><td>NVENC (NVIDIA) errors</td><td>Update the NVIDIA driver. Older cards without H.265 B-frames still work; DATV-TX uses a compatible FFmpeg for them automatically.</td></tr>
   <tr><td>COM port "not found" or "in use"</td><td>Check the port in Device Manager (Windows) or <code>ls /dev/ttyACM*</code> (Linux); close C3CAST or serial monitors; or leave the port blank to find the board.</td></tr>
   <tr><td>PTT shows N/A on a Pluto</td><td>Make sure the Hardware type matches the Pluto's firmware (F5OEO MQTT, 0303, or standard ADI).</td></tr>
   <tr><td>Signal not decoding at the receiver</td><td>Check frequency, symbol rate, FEC and DVB-S/S2 match the receiver; reduce the video bitrate (the TS must not overfill).</td></tr>
@@ -226,11 +226,11 @@ The details are those at START.</p>
   <li>a <b>screenshot</b> if it helps.</li>
 </ul>
 <p>Releases and the source code: <a href="https://github.com/makidoja/datv_tx/releases">github.com/makidoja/datv_tx</a>.
-DATV TX checks for new versions at start-up and shows a link in the header when one is available.</p>
+DATV-TX checks for new versions at start-up and shows a link in the header when one is available.</p>
 
 <div class="card kofi" id="support">
-  <h2>♥ Support DATV TX</h2>
-  <p>DATV TX is free. If it's useful to you and you'd like to support its development, you can buy me a coffee on Ko-fi.
+  <h2>♥ Support DATV-TX</h2>
+  <p>DATV-TX is free. If it's useful to you and you'd like to support its development, you can buy me a coffee on Ko-fi.
   Thank you – Jim, M0CKE.</p>
   <a class="btn kofi-btn" href="https://ko-fi.com/m0cke">Donate on Ko-fi</a>
   <p class="muted" style="margin-bottom:0">ko-fi.com/m0cke</p>
@@ -238,7 +238,7 @@ DATV TX checks for new versions at start-up and shows a link in the header when 
 
 <h2>Credits</h2>
 <p class="muted">Based on DATV-NotSoEasy by DL5OCD. Pluto firmware by F5OEO; ESP32-DATV firmware by SP8ESA; C3CAST by HB9IIU;
-Muntjac by the BATC; DVB modulation by libdvbmod; encoding by FFmpeg. DATV TX by Jim, M0CKE.</p>
+Muntjac by the BATC; DVB modulation by libdvbmod; encoding by FFmpeg. DATV-TX by Jim, M0CKE.</p>
 
 </div>
 </body>

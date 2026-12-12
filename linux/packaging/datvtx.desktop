@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=DATV TX (M0CKE)
+Name=DATV-TX
 Comment=DATV transmitter for QO-100 and terrestrial (Pluto, LimeSDR, HackRF, Muntjac)
 Exec=datvtx
 Icon=datvtx

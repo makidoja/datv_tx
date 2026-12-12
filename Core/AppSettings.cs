@@ -167,7 +167,7 @@ namespace DatvTx.Core
         [JsonConverter(typeof(StringEnumConverter))]
         public RxPlayer Player { get; set; } = RxPlayer.Ffplay;
 
-        [Category("5 Encoder"), DisplayName("Relay stream for monitoring"), Description("The encoder sends to DATV TX, which passes every packet on to the radio unchanged and, while MONITOR STREAM is open, a copy to the player. Turn off to send straight to the radio (MONITOR STREAM then works in Local test only). UDP only, not SRT.")]
+        [Category("5 Encoder"), DisplayName("Relay stream for monitoring"), Description("The encoder sends to DATV-TX, which passes every packet on to the radio unchanged and, while MONITOR STREAM is open, a copy to the player. Turn off to send straight to the radio (MONITOR STREAM then works in Local test only). UDP only, not SRT.")]
         public bool MonitorRelay { get; set; } = true;
 
         [Category("5 Encoder"), DisplayName("Monitor port"), Description("Local UDP port the MONITOR STREAM player listens on (on this PC).")]

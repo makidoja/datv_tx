@@ -100,7 +100,7 @@ jobs:
           curl -sL --fail --retry 8 --retry-all-errors --retry-delay 5 -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           curl -sL --fail --retry 8 --retry-all-errors --retry-delay 5 -o runtime-x86_64 https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
           chmod +x appimagetool
-          ARCH=x86_64 ./appimagetool --appimage-extract-and-run --runtime-file runtime-x86_64 AppDir "DatvTx-M0CKE-$v-x86_64.AppImage"
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run --runtime-file runtime-x86_64 AppDir "DATV-TX-$v-x86_64.AppImage"
 
           # Installer package: datvtx-<v>/{app/, icons/, install.sh, datvtx.desktop, VERSION}
           pkg="datvtx-$v"
@@ -111,13 +111,13 @@ jobs:
           echo "$v" > "pkg/$pkg/VERSION"
           chmod +x "pkg/$pkg/install.sh" "pkg/$pkg/app/datvtx"
           chmod -R a+rX pkg
-          tar -czf "DatvTx-M0CKE-$v-linux-x64.tar.gz" -C pkg "$pkg"
-          cat linux/packaging/installer-header.sh "DatvTx-M0CKE-$v-linux-x64.tar.gz" > "DatvTx-M0CKE-$v-linux-installer.run"
-          chmod +x "DatvTx-M0CKE-$v-linux-installer.run"
+          tar -czf "DATV-TX-$v-linux-x64.tar.gz" -C pkg "$pkg"
+          cat linux/packaging/installer-header.sh "DATV-TX-$v-linux-x64.tar.gz" > "DATV-TX-$v-linux-installer.run"
+          chmod +x "DATV-TX-$v-linux-installer.run"
 
           # Prove the installer works: install, check the files, uninstall, all in a throwaway home.
           th="$(mktemp -d)"
-          HOME="$th" XDG_DATA_HOME= sh "DatvTx-M0CKE-$v-linux-installer.run"
+          HOME="$th" XDG_DATA_HOME= sh "DATV-TX-$v-linux-installer.run"
           test -x "$th/.local/share/datvtx/app/datvtx"
           test -L "$th/.local/bin/datvtx"
           test -f "$th/.local/share/datvtx/app/HELP.html"

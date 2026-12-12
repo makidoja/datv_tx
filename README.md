@@ -1,9 +1,9 @@
-# DATV TX (M0CKE)
+# DATV-TX
 
 [![Latest release](https://img.shields.io/github/v/release/makidoja/datv_tx?label=download&style=for-the-badge)](https://github.com/makidoja/datv_tx/releases/latest)
 ![Windows and Linux](https://img.shields.io/badge/Windows%20%7C%20Linux-informational?style=for-the-badge)
 
-A DATV transmitter for **Windows and Linux**, for QO-100 and the terrestrial bands, in the OpenTuner M0CKE style.
+**DATV-TX** by M0CKE: a DATV transmitter for **Windows and Linux**, for QO-100 and the terrestrial bands, in the OpenTuner M0CKE style.
 It started as a GUI rewrite of DL5OCD's **DATV-NotSoEasy** scripts. It works with the Pluto (F5OEO and standard
 firmware), LimeSDR Mini, HackRF, BATC Muntjac and ESP32-C3.
 
@@ -14,12 +14,12 @@ under **Assets** at the bottom of that page:
 
 | Your computer | File | What to do |
 |---|---|---|
-| **Windows** (most people) | `DatvTx-M0CKE-x.y.z-Setup.exe` | Run it, then start *DATV TX (M0CKE)* from the Start menu |
-| Windows, without installing | `DatvTx-M0CKE-x.y.z-portable.zip` | Unzip anywhere and run `DatvTx.exe` |
-| **Linux** (64-bit PC) | `DatvTx-M0CKE-x.y.z-linux-installer.run` | `sh DatvTx-M0CKE-*-linux-installer.run` (no sudo): adds it to your applications menu |
-| Linux, without installing | `DatvTx-M0CKE-x.y.z-x86_64.AppImage` | `chmod +x` it and run it |
+| **Windows** (most people) | `DATV-TX-x.y.z-Setup.exe` | Run it, then start *DATV-TX* from the Start menu |
+| Windows, without installing | `DATV-TX-x.y.z-portable.zip` | Unzip anywhere and run `DatvTx.exe` |
+| **Linux** (64-bit PC) | `DATV-TX-x.y.z-linux-installer.run` | `sh DATV-TX-*-linux-installer.run` (no sudo): adds it to your applications menu |
+| Linux, without installing | `DATV-TX-x.y.z-x86_64.AppImage` | `chmod +x` it and run it |
 
-Already installed? DATV TX tells you when a new version is out. Install over the old one, and your settings
+Already installed? DATV-TX tells you when a new version is out. Install over the old one, and your settings
 and memories are kept.
 
 **Help:** press **HELP** in the app. **Bugs:** email jim@m0cke.co.uk with the log file (STATUS tab → OPEN LOG FOLDER).
@@ -93,14 +93,14 @@ encoder streams to the radio itself).
 A Linux version (PC, x86-64) is built from the same core code with an Avalonia interface that looks and
 works like the Windows app. The .NET runtime is included.
 
-**Install (recommended):** download `DatvTx-M0CKE-<version>-linux-installer.run` and run it as your normal
+**Install (recommended):** download `DATV-TX-<version>-linux-installer.run` and run it as your normal
 user (no sudo):
 
 ```
-sh DatvTx-M0CKE-*-linux-installer.run
+sh DATV-TX-*-linux-installer.run
 ```
 
-It installs into your home folder (`~/.local/share/datvtx`), adds **DATV TX (M0CKE)** with its icon to the
+It installs into your home folder (`~/.local/share/datvtx`), adds **DATV-TX** with its icon to the
 applications menu, and a `datvtx` command. Running a newer installer updates it; settings in `~/.config/DatvTx`
 are kept. To remove it: `~/.local/share/datvtx/uninstall.sh`.
 

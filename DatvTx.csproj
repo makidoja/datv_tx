@@ -10,7 +10,7 @@
     <Version>1.3.11</Version>
     <InformationalVersion>1.3.11</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <Product>DATV TX (M0CKE)</Product>
+    <Product>DATV-TX</Product>
     <Company>M0CKE</Company>
     <Description>DATV transmitter control for Pluto (F5OEO), LimeSDR Mini and HackRF</Description>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>

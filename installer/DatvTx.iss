@@ -1,4 +1,4 @@
-#define MyAppName "DATV TX (M0CKE)"
+#define MyAppName "DATV-TX"
 #ifndef MyAppVersion
   #define MyAppVersion "0.1.0-dev"
 #endif
@@ -13,11 +13,13 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={localappdata}\Programs\DatvTx
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
+; renamed from "DATV TX (M0CKE)": use the new Start menu folder, not the one remembered from the old install
+UsePreviousGroup=no
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\installer-output
-OutputBaseFilename=DatvTx-M0CKE-{#MyAppVersion}-Setup
+OutputBaseFilename=DATV-TX-{#MyAppVersion}-Setup
 UninstallDisplayIcon={app}\{#MyAppExeName}
 SetupIconFile=..\Assets\DatvTx.ico
 Compression=lzma2/max
@@ -35,6 +37,13 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 Source: "..\out\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\RELEASE_NOTES.md"; DestDir: "{app}"; Flags: ignoreversion
+
+[InstallDelete]
+; shortcuts from before the rename to DATV-TX
+Type: filesandordirs; Name: "{userprograms}\DATV TX (M0CKE)"
+Type: filesandordirs; Name: "{commonprograms}\DATV TX (M0CKE)"
+Type: files; Name: "{userdesktop}\DATV TX (M0CKE).lnk"
+Type: files; Name: "{commondesktop}\DATV TX (M0CKE).lnk"
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"

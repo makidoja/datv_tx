@@ -28,14 +28,14 @@ namespace DatvTx.LinuxUi
     public sealed class MainWindow : Window
     {
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-        public const string ProductTitle = "DATV TX (M0CKE)";
+        public const string ProductTitle = "DATV-TX";
 
         private AppSettings _s;
         private Transmitter _tx;
         private readonly FfmpegRunner _ffmpeg = new FfmpegRunner();
         private Process _player;
         private DatvTx.Core.Av1.Av1MonitorBridge _av1Bridge;   // AV1 monitor: TS -> Matroska for the player
-        private StreamRelay _relay;   // encoder -> DATV TX -> radio (and the monitor player)
+        private StreamRelay _relay;   // encoder -> DATV-TX -> radio (and the monitor player)
         private bool _running, _busy, _ptt, _loading, _closing;
         private TxParams _active;
         private readonly ConcurrentDictionary<string, string> _telemetry = new ConcurrentDictionary<string, string>();
@@ -207,7 +207,7 @@ namespace DatvTx.LinuxUi
             var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
             left.Children.Add(LTheme.Label("◉  " + ProductTitle, 19, true, LTheme.Text));
             var creditRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(4, 2, 0, 0) };
-            _lblCredit = LTheme.Label("v" + Program.Version + "  •  based on DATV-NotSoEasy", 11.5);
+            _lblCredit = LTheme.Label("v" + Program.Version + "  •  by M0CKE  •  based on DATV-NotSoEasy", 11.5);
             _lnkUpdate = new Button
             {
                 IsVisible = false, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0),
@@ -1350,7 +1350,7 @@ namespace DatvTx.LinuxUi
                 var r = new StreamRelay(host, port, _s.MonitorPort);
                 r.Start();
                 _relay = r;
-                AppendLog("Stream relayed through DATV TX to " + r.Target + " (MONITOR STREAM available).");
+                AppendLog("Stream relayed through DATV-TX to " + r.Target + " (MONITOR STREAM available).");
                 return StreamRelay.Redirect(radioUrl, r.ListenPort);
             }
             catch (Exception ex)
@@ -1588,7 +1588,7 @@ namespace DatvTx.LinuxUi
                     _logPruned = true;
                     foreach (var f in Directory.GetFiles(LogFolder, "datvtx-*.log"))
                         if (File.GetLastWriteTime(f) < DateTime.Now.AddDays(-14)) File.Delete(f);
-                    File.AppendAllText(file, "\n==== DATV TX " + Program.Version + " (Linux) started " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " ====\n");
+                    File.AppendAllText(file, "\n==== DATV-TX " + Program.Version + " (Linux) started " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " ====\n");
                 }
                 File.AppendAllText(file, DateTime.Now.ToString("HH:mm:ss ") + line + "\n");
             }

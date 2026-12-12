@@ -13,7 +13,7 @@ namespace DatvTx.LinuxUi
         {
             var w = new Window
             {
-                Title = "DATV TX (M0CKE)",
+                Title = "DATV-TX",
                 Width = 440, SizeToContent = SizeToContent.Height,
                 CanResize = false,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,

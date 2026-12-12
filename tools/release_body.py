@@ -43,16 +43,16 @@ def main():
               "[latest release](%s/releases/latest).\n" % REPO)
     print("| Your computer | Download | |")
     print("|---|---|---|")
-    print("| **Windows** (most people) | [`DatvTx-M0CKE-%s-Setup.exe`](%s/releases/download/%s/DatvTx-M0CKE-%s-Setup.exe) "
-          "| Installer: run it, then start *DATV TX (M0CKE)* from the Start menu |" % (ver, REPO, tag, ver))
-    print("| Windows, no install | [`DatvTx-M0CKE-%s-portable.zip`](%s/releases/download/%s/DatvTx-M0CKE-%s-portable.zip) "
+    print("| **Windows** (most people) | [`DATV-TX-%s-Setup.exe`](%s/releases/download/%s/DATV-TX-%s-Setup.exe) "
+          "| Installer: run it, then start *DATV-TX* from the Start menu |" % (ver, REPO, tag, ver))
+    print("| Windows, no install | [`DATV-TX-%s-portable.zip`](%s/releases/download/%s/DATV-TX-%s-portable.zip) "
           "| Unzip anywhere and run `DatvTx.exe` |" % (ver, REPO, tag, ver))
-    print("| **Linux** (PC, 64-bit) | [`DatvTx-M0CKE-%s-linux-installer.run`](%s/releases/download/%s/DatvTx-M0CKE-%s-linux-installer.run) "
-          "| Run `sh DatvTx-M0CKE-%s-linux-installer.run` (no sudo): adds it to your applications menu |" % (ver, REPO, tag, ver, ver))
-    print("| Linux, no install | [`DatvTx-M0CKE-%s-x86_64.AppImage`](%s/releases/download/%s/DatvTx-M0CKE-%s-x86_64.AppImage) "
+    print("| **Linux** (PC, 64-bit) | [`DATV-TX-%s-linux-installer.run`](%s/releases/download/%s/DATV-TX-%s-linux-installer.run) "
+          "| Run `sh DATV-TX-%s-linux-installer.run` (no sudo): adds it to your applications menu |" % (ver, REPO, tag, ver, ver))
+    print("| Linux, no install | [`DATV-TX-%s-x86_64.AppImage`](%s/releases/download/%s/DATV-TX-%s-x86_64.AppImage) "
           "| `chmod +x` it and run it |" % (ver, REPO, tag, ver))
     print()
-    print("Already using DATV TX? It tells you when a new version is out: just install over the old one, "
+    print("Already using DATV-TX? It tells you when a new version is out: just install over the old one, "
           "your settings and memories are kept. Help: press **HELP** in the app. "
           "Bugs: jim@m0cke.co.uk (attach the log file). Support: [ko-fi.com/m0cke](https://ko-fi.com/m0cke)\n")
     print("## What's new\n")

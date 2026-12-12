@@ -1,3 +1,10 @@
+## DATV-TX v1.3.12
+
+### Changed
+- **Renamed DATV-TX** (was "DATV TX (M0CKE)"): window titles, the Start menu and Linux applications menu, the help
+  page and the download files (`DATV-TX-x.y.z-Setup.exe` etc.). Installing over an older version keeps your
+  settings and memories, and replaces the old "DATV TX (M0CKE)" Start menu and desktop shortcuts.
+
 ## DATV TX (M0CKE) v1.3.11
 
 ### Changed
