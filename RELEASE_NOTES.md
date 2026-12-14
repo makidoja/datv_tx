@@ -1,4 +1,4 @@
-## DATV-TX v1.5.0-beta
+## DATV-TX v1.5.0
 
 ### Added
 - **RADIOS tab** (before DVB): keep several radios, each with its own hardware settings (type, address / port,
