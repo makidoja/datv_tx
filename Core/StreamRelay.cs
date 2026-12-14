@@ -24,6 +24,19 @@ namespace DatvTx.Core
         /// <summary>True while a monitor player is open: copies go to 127.0.0.1:<see cref="MonitorPort"/>.</summary>
         public volatile bool Monitoring;
 
+        /// <summary>When not 0, a second copy goes to 127.0.0.1:CopyPort (the sub-stream encoder).</summary>
+        public volatile int CopyPort;
+
+        /// <summary>A free local UDP port for <see cref="CopyPort"/>.</summary>
+        public static int FreeUdpPort()
+        {
+            using (var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+            {
+                s.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+                return ((IPEndPoint)s.LocalEndPoint).Port;
+            }
+        }
+
         public int ListenPort { get; private set; }
         public int MonitorPort { get { return _monitor.Port; } }
         public long Packets { get { return Interlocked.Read(ref _packets); } }
@@ -96,6 +109,13 @@ namespace DatvTx.Core
                 if (Monitoring)
                 {
                     try { _mon.SendTo(buf, 0, n, SocketFlags.None, _monitor); }
+                    catch (ObjectDisposedException) { break; }
+                    catch (SocketException) { }
+                }
+                int cp = CopyPort;
+                if (cp > 0)
+                {
+                    try { _mon.SendTo(buf, 0, n, SocketFlags.None, new IPEndPoint(IPAddress.Loopback, cp)); }
                     catch (ObjectDisposedException) { break; }
                     catch (SocketException) { }
                 }

@@ -37,7 +37,8 @@ namespace DatvTx.LinuxUi
         private DatvTx.Core.Av1.Av1MonitorBridge _av1Bridge;   // AV1 monitor: TS -> Matroska for the player
         private StreamRelay _relay;
         private DatvTx.Core.Outputs.OutputController _outputs;   // relays / Arduino pins for amplifier control
-        private DatvTx.Core.Remote.MqttRemote _remote;            // MQTT remote control / status   // encoder -> DATV-TX -> radio (and the monitor player)
+        private DatvTx.Core.Remote.MqttRemote _remote;            // MQTT remote control / status
+        private SubStream _sub;                                    // small re-encode for remote viewing (RTSP)   // encoder -> DATV-TX -> radio (and the monitor player)
         private bool _running, _busy, _ptt, _loading, _closing;
         private TxParams _active;
         private readonly ConcurrentDictionary<string, string> _telemetry = new ConcurrentDictionary<string, string>();
@@ -912,6 +913,41 @@ namespace DatvTx.LinuxUi
 
         private string _remoteMemory;
 
+        /// <summary>Sub-stream for remote viewing: fed from a copy of the stream the relay makes (or the Local test address).</summary>
+        private void StartSubStream()
+        {
+            StopSubStream();
+            string url;
+            if (_relay != null)
+            {
+                int port = StreamRelay.FreeUdpPort();
+                _relay.CopyPort = port;
+                url = "udp://127.0.0.1:" + port.ToString(Inv);
+            }
+            else if (_s.Hardware == HardwareType.LocalTest && !string.IsNullOrWhiteSpace(_s.LocalTestUrl))
+            {
+                url = _s.LocalTestUrl;
+                int q = url.IndexOf('?'); if (q > 0) url = url.Substring(0, q);
+            }
+            else
+            {
+                AppendLog("Sub-stream needs Settings → Encoder → Relay stream for monitoring (on by default) with a UDP radio.");
+                return;
+            }
+            var p = _active ?? ReadParams();
+            bool av1 = p.Codec != null && p.Codec.IndexOf("av1", StringComparison.OrdinalIgnoreCase) >= 0;
+            var sub = new SubStream(_s, t => UI(() => AppendLog(t)));
+            try { sub.Start(url, av1); _sub = sub; }
+            catch (Exception ex) { AppendLog("Sub-stream failed: " + ex.Message); try { sub.Dispose(); } catch { } if (_relay != null) _relay.CopyPort = 0; }
+        }
+
+        private void StopSubStream()
+        {
+            if (_relay != null) _relay.CopyPort = 0;
+            var s = _sub; _sub = null;
+            if (s != null) { try { s.Dispose(); } catch { } }
+        }
+
         private void PublishRemoteState()
         {
             var r = _remote;
@@ -926,6 +962,8 @@ namespace DatvTx.LinuxUi
                     Connected = _tx != null && (!_tx.NeedsConnection || _tx.IsConnected),
                     Running = _running,
                     Ptt = _ptt,
+                    SubStream = _sub != null && _sub.Running,
+                    SubStreamUrl = _sub != null && _sub.Running ? _sub.ViewUrl : null,
                     Monitor = (_player != null && !_player.HasExited),
                     FrequencyMHz = p.TxFrequencyMHz,
                     Mode = p.DvbS2 ? "DVB-S2" : "DVB-S",
@@ -999,8 +1037,18 @@ namespace DatvTx.LinuxUi
                     
                     return;
                 }
+                case "substream":
+                {
+                    bool on = _sub != null && _sub.Running;
+                    bool wantSub = p == "toggle" ? !on : (p == "on" || p == "1" || p == "true");
+                    if (wantSub == on) { say("sub-stream already " + (on ? "on." : "off.")); return; }
+                    if (wantSub && !_running) { say("sub-stream will start with START: set Settings → Sub-stream → Enable to have it start every time."); return; }
+                    if (wantSub) StartSubStream(); else StopSubStream();
+                    say("sub-stream " + (wantSub ? "ON: " + (_sub != null ? _sub.ViewUrl : "failed") : "OFF"));
+                    return;
+                }
                 default:
-                    say("unknown command \"" + cmd + "\" (start, stop, ptt, memory, power, monitor).");
+                    say("unknown command \"" + cmd + "\" (start, stop, ptt, memory, power, monitor, substream).");
                     return;
             }
         }
@@ -1425,6 +1473,7 @@ namespace DatvTx.LinuxUi
                 _active = p;
                 _running = true;
                 Outputs.OnStart();
+                if (_s.SubStreamEnabled) StartSubStream();
                 AppendLog(_tx.SupportsPtt ? "Ready. Press PTT to go on air." : "Streaming. Transmit is controlled in the radio.");
             }
             catch (Exception ex)
@@ -1446,6 +1495,7 @@ namespace DatvTx.LinuxUi
         {
             _busy = true; UpdateHeader();
             Outputs.OnStop();   // amplifier off first
+            StopSubStream();
             try
             {
                 if (_ptt && _tx.SupportsPtt) { try { await _tx.SetPttAsync(false); } catch { } }
@@ -1657,6 +1707,7 @@ namespace DatvTx.LinuxUi
             CreateTransmitter();
             if (_outputs != null) { try { _outputs.Dispose(); } catch { } _outputs = null; }   // follow the new settings
             StartRemote();
+            if (_running) { StopSubStream(); if (_s.SubStreamEnabled) StartSubStream(); }   // follow the new settings
             ApplyParams(current);
             AppendLog("Settings saved. Transmitter: " + _tx.DisplayName);
         }
@@ -1836,6 +1887,7 @@ namespace DatvTx.LinuxUi
             ClosePlayer();
             if (_outputs != null) { try { _outputs.Dispose(); } catch { } }
             if (_remote != null) { try { _remote.Dispose(); } catch { } }
+            StopSubStream();
             _ffmpeg.Dispose();
             if (_tx != null) { try { await _tx.DisconnectAsync(); } catch { } _tx.Dispose(); }
         }

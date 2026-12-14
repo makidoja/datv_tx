@@ -1,8 +1,12 @@
 ## DATV-TX v1.4.6
 
 ### Added
+- **Sub-stream for remote viewing** (Settings → Sub-stream): a small re-encode of what you transmit (default H.264
+  640×360, 10 fps, 500 kb/s with sound) served over RTSP by the bundled MediaMTX at `rtsp://<this PC>:8554/datvtx`,
+  for Home Assistant, VLC or a phone. Starts with START; can publish to your own RTSP/RTMP/SRT server instead.
 - **MQTT `cmd/monitor`** (`on` / `off` / `toggle`) opens or closes the monitor player, and `state` now includes
   `Monitor`.
+- **MQTT `cmd/substream`** (`on` / `off` / `toggle`); `state` includes `SubStream` and `SubStreamUrl`.
 
 ## DATV-TX v1.4.5
 

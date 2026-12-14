@@ -18,6 +18,8 @@ namespace DatvTx.Core.Remote
         public bool Running;
         public bool Ptt;
         public bool Monitor;
+        public bool SubStream;
+        public string SubStreamUrl;
         public double FrequencyMHz;
         public string Mode;
         public string Constellation;

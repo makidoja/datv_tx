@@ -49,6 +49,7 @@
     <a href="#monitor">Monitor</a>
     <a href="#outputs">Outputs</a>
     <a href="#remote">Remote</a>
+    <a href="#substream">Sub-stream</a>
     <a href="#av1">AV1</a>
     <a href="#lipsync">Lip sync</a>
     <a href="#expert">Expert Mode</a>
@@ -173,7 +174,7 @@ To reach it from other PCs, Mosquitto 2 needs a <code>listener 1883</code> line 
 <table>
   <tr><th>Topic</th><th>What</th></tr>
   <tr><td><code>&lt;base&gt;/status</code></td><td><code>online</code> / <code>offline</code> (retained; also sent by the broker if DATV-TX disappears)</td></tr>
-  <tr><td><code>&lt;base&gt;/state</code></td><td>JSON: running, PTT, monitor, hardware, frequency, mode, symbol rate, FEC, codec, power, last memory (retained)</td></tr>
+  <tr><td><code>&lt;base&gt;/state</code></td><td>JSON: running, PTT, monitor, sub-stream (and its address), hardware, frequency, mode, symbol rate, FEC, codec, power, last memory (retained)</td></tr>
   <tr><td><code>&lt;base&gt;/memories</code></td><td>JSON list of memory names (retained)</td></tr>
   <tr><td><code>&lt;base&gt;/log</code></td><td>each log line</td></tr>
   <tr><td><code>&lt;base&gt;/reply</code></td><td>the answer to each command, e.g. why it was ignored</td></tr>
@@ -186,11 +187,30 @@ To reach it from other PCs, Mosquitto 2 needs a <code>listener 1883</code> line 
   <tr><td><code>cmd/ptt</code></td><td><code>on</code>, <code>off</code> or <code>toggle</code></td><td>for on</td></tr>
   <tr><td><code>cmd/memory</code></td><td>a memory name (while stopped)</td><td>no</td></tr>
   <tr><td><code>cmd/monitor</code></td><td><code>on</code>, <code>off</code> or <code>toggle</code> (after START; plays on the DATV-TX PC)</td><td>no</td></tr>
+  <tr><td><code>cmd/substream</code></td><td><code>on</code>, <code>off</code> or <code>toggle</code> (after START)</td><td>no</td></tr>
   <tr><td><code>cmd/power</code></td><td>dB, e.g. <code>-20</code></td><td>yes</td></tr>
 </table>
 <p>Example: <code>mosquitto_pub -t datvtx/M0CKE/cmd/memory -m "QO-100 333"</code>. Retained commands are ignored, so an old
 message left on the broker can never start a transmission. Only allow transmit commands with a broker you control:
 anyone who can publish to it can key your transmitter.</p>
+
+<h2 id="substream">Sub-stream (remote viewing)</h2>
+<p>The sub-stream is a small extra copy of what you transmit, for watching in Home Assistant, VLC or on a phone.
+DATV-TX re-encodes the stream that goes to the radio (picture and sound) at a lower size and bitrate and serves it
+with its built-in RTSP server. It never changes what goes to the radio.</p>
+<ul>
+  <li>Turn it on in Settings → <b>Sub-stream (remote viewing)</b>. It starts with START (or straight away if you turn it
+  on while transmitting) and stops with STOP. Over MQTT, <code>cmd/substream</code> switches it on and off.</li>
+  <li>The log shows the address, e.g. <code>rtsp://192.168.1.20:8554/datvtx</code>. In Home Assistant add a
+  <b>Generic Camera</b> with that as the <i>Stream source</i>; in VLC use Media → Open Network Stream.</li>
+  <li>Defaults: H.264, up to 640×360, 10 fps, 500 kb/s, with sound. All can be changed; the graphics-card encoders
+  (h264_nvenc, h264_qsv, h264_amf) take the work off the processor.</li>
+  <li>Other PCs need port 8554 (TCP) open in the firewall; Windows asks the first time.</li>
+  <li>Already run MediaMTX or go2rtc? Put its address in <i>Own server</i> (e.g. <code>rtsp://192.168.1.5:8554/datvtx</code>)
+  and DATV-TX publishes there instead. rtmp://, srt://, udp:// and rtp:// addresses work too.</li>
+  <li>It uses the same copy of the stream as MONITOR, so Settings → Encoder → <i>Relay stream for monitoring</i> must be on (the default).</li>
+</ul>
+<p>The RTSP server is <a href="https://github.com/bluenviron/mediamtx">MediaMTX</a> (MIT licence), installed with DATV-TX.</p>
 
 <h2 id="av1">AV1</h2>
 <p>AV1 is sent in the normal DVB transport stream, like H.264 and H.265, so it works with every radio. It gives the best picture
@@ -263,6 +283,7 @@ The details are those at START.</p>
   <tr><td>Remote control: "can't reach MQTT broker"</td><td>Check the broker address and port in Settings → Remote control, that Mosquitto is running, and (from another PC) that it has a <code>listener 1883</code> line and the firewall allows port 1883.</td></tr>
   <tr><td>Remote control: START or PTT ignored</td><td>Tick Settings → Remote control → <i>Allow transmit commands</i>. The reason is published on <code>&lt;base&gt;/reply</code> and in the log.</td></tr>
   <tr><td>Network SRT: no picture</td><td>Press START in DATV-TX before Start Streaming in OBS, check OBS's server is <code>srt://&lt;DATV-TX PC address&gt;:9000</code>, and allow port 9000 (UDP) through the firewall.</td></tr>
+  <tr><td>Sub-stream: Home Assistant shows nothing</td><td>Check the address in the log after START, that port 8554 (TCP) is allowed through the PC's firewall, and try the address in VLC first. If the PC is busy, lower the sub-stream size or frame rate, or use a graphics-card encoder.</td></tr>
   <tr><td>Linux: no menu entry after install</td><td>Log out and back in, or run <code>~/.local/bin/datvtx</code>.</td></tr>
 </table>
 

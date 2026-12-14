@@ -61,12 +61,21 @@ jobs:
           echo "$o" | grep -q "no Pluto answered" || { echo "libiio binding failed"; exit 1; }
 
       - name: App (self-contained .NET 8, linux-x64)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           dotnet publish linux/DatvTx.Linux.csproj -c Release -r linux-x64 --self-contained true \
             -p:Version=$(echo "${{ steps.ver.outputs.version }}" | cut -d- -f1) \
             -p:InformationalVersion=${{ steps.ver.outputs.version }} \
             -p:PublishSingleFile=false -o out-linux
           cp modhelper/build-linux/datvtx_mod out-linux/
+          # MediaMTX: RTSP server for the sub-stream
+          mkdir -p out-linux/mediamtx mtx
+          gh release download -R bluenviron/mediamtx --pattern '*_linux_amd64.tar.gz' -D mtx
+          echo "MediaMTX: $(ls mtx)"
+          tar -xzf mtx/*.tar.gz -C out-linux/mediamtx
+          rm -f out-linux/mediamtx/mediamtx.yml
+          test -x out-linux/mediamtx/mediamtx
           cp RELEASE_NOTES.md README.md out-linux/ 2>/dev/null || true
           ls -la out-linux | head -40
 

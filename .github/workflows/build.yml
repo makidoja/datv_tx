@@ -123,6 +123,19 @@ jobs:
           if ($o -notmatch 'no Pluto answered') { throw 'unexpected modulator output' }
           exit 0
 
+      - name: Add MediaMTX (RTSP server for the sub-stream)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R bluenviron/mediamtx --pattern '*_windows_amd64.zip' -D mtx
+          if ($LASTEXITCODE -ne 0) { throw 'MediaMTX download failed' }
+          $zip = Get-ChildItem mtx/*.zip | Select-Object -First 1
+          Write-Host "MediaMTX: $($zip.Name)"
+          Expand-Archive -Path $zip.FullName -DestinationPath 'out/mediamtx' -Force
+          Remove-Item 'out/mediamtx/mediamtx.yml' -ErrorAction SilentlyContinue
+          if (-not (Test-Path 'out/mediamtx/mediamtx.exe')) { throw 'mediamtx.exe missing' }
+
       - name: Add FFmpeg (BtbN GPL builds)
         shell: pwsh
         env:

@@ -255,6 +255,37 @@ namespace DatvTx.Core
         [Category("8 Remote control (MQTT)"), DisplayName("Allow transmit commands"), Description("Accept START, PTT ON and power commands over MQTT. Off = status only, memory recall and STOP / PTT OFF. Only turn this on with a broker you control.")]
         public bool RemoteAllowTx { get; set; } = false;
 
+        [Category("8b Sub-stream (remote viewing)"), DisplayName("Enable sub-stream"), Description("A small extra stream of what you transmit, for Home Assistant, VLC or a phone. Starts with START. Doesn't change what goes to the radio. See HELP → Sub-stream.")]
+        public bool SubStreamEnabled { get; set; } = false;
+
+        [Category("8b Sub-stream (remote viewing)"), DisplayName("Codec"), Description("libx264 (H.264) plays almost everywhere; h264_nvenc / h264_qsv / h264_amf use the graphics card; libx265 = H.265.")]
+        [TypeConverter(typeof(SubStreamCodecConverter))]
+        public string SubStreamCodec { get; set; } = "libx264";
+
+        [Category("8b Sub-stream (remote viewing)"), DisplayName("Width"), Description("Largest width in pixels (the picture keeps its shape).")]
+        public int SubStreamWidth { get; set; } = 640;
+
+        [Category("8b Sub-stream (remote viewing)"), DisplayName("Height"), Description("Largest height in pixels.")]
+        public int SubStreamHeight { get; set; } = 360;
+
+        [Category("8b Sub-stream (remote viewing)"), DisplayName("Frame rate"), Description("Frames per second.")]
+        public double SubStreamFps { get; set; } = 10;
+
+        [Category("8b Sub-stream (remote viewing)"), DisplayName("Video bitrate (kb/s)"), Description("e.g. 300-1000.")]
+        public int SubStreamBitrateK { get; set; } = 500;
+
+        [Category("8b Sub-stream (remote viewing)"), DisplayName("Audio"), Description("Include the sound (AAC 48 kb/s).")]
+        public bool SubStreamAudio { get; set; } = true;
+
+        [Category("8b Sub-stream (remote viewing)"), DisplayName("RTSP port"), Description("Port of the built-in RTSP server (MediaMTX). Watch at rtsp://<this PC>:<port>/<path>.")]
+        public int SubStreamRtspPort { get; set; } = 8554;
+
+        [Category("8b Sub-stream (remote viewing)"), DisplayName("RTSP path"), Description("The name at the end of the address (default datvtx).")]
+        public string SubStreamPath { get; set; } = "datvtx";
+
+        [Category("8b Sub-stream (remote viewing)"), DisplayName("Own server (optional)"), Description("Blank = built-in RTSP server. Or publish to your own: rtsp://… (MediaMTX, go2rtc), rtmp://…, srt://…, udp://… or rtp://….")]
+        public string SubStreamServer { get; set; } = "";
+
         [Category("9 Updates"), DisplayName("Check for updates"), Description("Look for a newer release on GitHub when the app starts.")]
         public bool CheckForUpdates { get; set; } = true;
 
@@ -468,6 +499,20 @@ namespace DatvTx.Core
             return string.Format(System.Globalization.CultureInfo.InvariantCulture,
                 "{0:0.###} MHz  {1} {2}KS {3}  {4} {5}",
                 TxFrequencyMHz, Constellation.ToUpperInvariant(), SymbolRateKs, Fec, Codec, ImageSize);
+        }
+    }
+}
+
+namespace DatvTx.Core
+{
+    /// <summary>Drop-down list (still editable) for the sub-stream codec.</summary>
+    public sealed class SubStreamCodecConverter : System.ComponentModel.StringConverter
+    {
+        public override bool GetStandardValuesSupported(System.ComponentModel.ITypeDescriptorContext c) { return true; }
+        public override bool GetStandardValuesExclusive(System.ComponentModel.ITypeDescriptorContext c) { return false; }
+        public override StandardValuesCollection GetStandardValues(System.ComponentModel.ITypeDescriptorContext c)
+        {
+            return new StandardValuesCollection(new[] { "libx264", "h264_nvenc", "h264_qsv", "h264_amf", "libx265" });
         }
     }
 }

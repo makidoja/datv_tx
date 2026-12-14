@@ -214,6 +214,7 @@ namespace DatvTx.Core
             failures += Pluto0303MockTest(log);
             failures += RelayTest(log);
             failures += RemoteMqttTest(log);
+            failures += SubStreamTest(s, log);
 
             // Pluto MQTT topics use only the callsign; the service name keeps the full text
             foreach (var c in new[] { new[] { "ON6AJ - ALEX", "ON6AJ" }, new[] { "M0CKE", "M0CKE" }, new[] { "G4ABC/P portable", "G4ABC/P" }, new[] { " PA3XYZ (Jan)", "PA3XYZ" } })
@@ -358,6 +359,46 @@ namespace DatvTx.Core
         }
 
         /// <summary>The stream relay passes every packet to the radio, and copies to the monitor only while monitoring.</summary>
+        /// <summary>Sub-stream: a test transport stream over UDP → SubStream (FFmpeg + bundled MediaMTX) → read back over RTSP.</summary>
+        private static int SubStreamTest(AppSettings app, System.Text.StringBuilder log)
+        {
+            int fail = 0;
+            void Check(bool ok, string what) { log.AppendLine((ok ? "PASS " : "FAIL ") + "Sub-stream " + what); if (!ok) fail++; }
+            if (!File.Exists(SubStream.MediaMtxExe)) { log.AppendLine("SKIP Sub-stream: MediaMTX not bundled in this build"); return 0; }
+            var s = new AppSettings { FfmpegFolder = app.FfmpegFolder, SubStreamEnabled = true, SubStreamRtspPort = 18554, SubStreamWidth = 640, SubStreamHeight = 360, SubStreamFps = 10, SubStreamBitrateK = 400 };
+            s.Normalise();
+            Check(SubStream.MediaMtxConfig(18554).Contains("rtspAddress: :18554"), "MediaMTX config");
+            int port = StreamRelay.FreeUdpPort();
+            Process sender = null;
+            var sub = new SubStream(s, t => log.AppendLine("  " + t));
+            try
+            {
+                // 20 s of 720p test card + tone as an MPEG-TS over UDP, in real time, like the encoder's output
+                var psi = new ProcessStartInfo(app.FfmpegExe, "-hide_banner -loglevel error -re -f lavfi -i testsrc2=size=1280x720:rate=25 -f lavfi -i sine=frequency=1000:sample_rate=48000 -t 20 "
+                    + "-c:v libx264 -preset ultrafast -g 25 -b:v 800k -c:a aac -b:a 64k -f mpegts udp://127.0.0.1:" + port + "?pkt_size=1316")
+                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
+                sender = Process.Start(psi);
+                sender.BeginErrorReadLine(); sender.BeginOutputReadLine();
+                sub.Start("udp://127.0.0.1:" + port, false);
+                Check(sub.ViewUrl.EndsWith(":18554/datvtx", StringComparison.Ordinal), "view address " + sub.ViewUrl);
+                System.Threading.Thread.Sleep(7000);
+                string probe = Path.Combine(Path.GetDirectoryName(app.FfmpegExe) ?? "", Platform.Exe("ffprobe"));
+                if (!File.Exists(probe)) probe = Platform.Exe("ffprobe");
+                string output;
+                int code = RunFfmpeg(probe, "-hide_banner -v error -rtsp_transport tcp -i rtsp://127.0.0.1:18554/datvtx -show_entries stream=codec_name,width,height -of compact", 20000, out output);
+                log.AppendLine("  ffprobe: " + output.Trim().Replace("\n", " | "));
+                Check(code == 0 && output.Contains("h264") && output.Contains("width=640") && output.Contains("height=360"), "H.264 640x360 readable over RTSP");
+                Check(output.Contains("aac"), "audio in the sub-stream");
+            }
+            catch (Exception ex) { Check(false, "test crashed: " + ex.Message); }
+            finally
+            {
+                sub.Dispose();
+                try { if (sender != null && !sender.HasExited) sender.Kill(); } catch { }
+            }
+            return fail;
+        }
+
         /// <summary>MQTT remote control against an in-process broker: state is retained, commands arrive, stale retained commands are ignored.</summary>
         private static int RemoteMqttTest(System.Text.StringBuilder log)
         {
