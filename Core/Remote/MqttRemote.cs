@@ -17,6 +17,7 @@ namespace DatvTx.Core.Remote
         public bool Connected;
         public bool Running;
         public bool Ptt;
+        public bool Monitor;
         public double FrequencyMHz;
         public string Mode;
         public string Constellation;

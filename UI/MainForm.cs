@@ -1089,6 +1089,7 @@ namespace DatvTx.UI
                     Connected = _tx != null && (!_tx.NeedsConnection || _tx.IsConnected),
                     Running = _running,
                     Ptt = _ptt,
+                    Monitor = MonitorPlaying,
                     FrequencyMHz = p.TxFrequencyMHz,
                     Mode = p.DvbS2 ? "DVB-S2" : "DVB-S",
                     Constellation = p.Constellation,
@@ -1150,8 +1151,19 @@ namespace DatvTx.UI
                     say("power " + SliderGainDb().ToString("0.00", Inv) + " dB");
                     return;
                 }
+                case "monitor":
+                {
+                    bool on = MonitorPlaying;
+                    bool want = p == "toggle" ? !on : (p == "on" || p == "1" || p == "true");
+                    if (want == on) { say("monitor already " + (on ? "on." : "off.")); return; }
+                    if (want && !_running) { say("monitor ignored - not started."); return; }
+                    say("monitor " + (want ? "ON" : "OFF"));
+                    if (want) { OpenMonitor(true); SelectTab(_monitorTab); } else ClosePlayer();
+                    UpdateMonitorButton();
+                    return;
+                }
                 default:
-                    say("unknown command \"" + cmd + "\" (start, stop, ptt, memory, power).");
+                    say("unknown command \"" + cmd + "\" (start, stop, ptt, memory, power, monitor).");
                     return;
             }
         }

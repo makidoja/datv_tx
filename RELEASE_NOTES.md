@@ -1,3 +1,9 @@
+## DATV-TX v1.4.6
+
+### Added
+- **MQTT `cmd/monitor`** (`on` / `off` / `toggle`) opens or closes the monitor player, and `state` now includes
+  `Monitor`.
+
 ## DATV-TX v1.4.5
 
 ### Changed

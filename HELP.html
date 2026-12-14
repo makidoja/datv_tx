@@ -173,7 +173,7 @@ To reach it from other PCs, Mosquitto 2 needs a <code>listener 1883</code> line 
 <table>
   <tr><th>Topic</th><th>What</th></tr>
   <tr><td><code>&lt;base&gt;/status</code></td><td><code>online</code> / <code>offline</code> (retained; also sent by the broker if DATV-TX disappears)</td></tr>
-  <tr><td><code>&lt;base&gt;/state</code></td><td>JSON: running, PTT, hardware, frequency, mode, symbol rate, FEC, codec, power, last memory (retained)</td></tr>
+  <tr><td><code>&lt;base&gt;/state</code></td><td>JSON: running, PTT, monitor, hardware, frequency, mode, symbol rate, FEC, codec, power, last memory (retained)</td></tr>
   <tr><td><code>&lt;base&gt;/memories</code></td><td>JSON list of memory names (retained)</td></tr>
   <tr><td><code>&lt;base&gt;/log</code></td><td>each log line</td></tr>
   <tr><td><code>&lt;base&gt;/reply</code></td><td>the answer to each command, e.g. why it was ignored</td></tr>
@@ -185,6 +185,7 @@ To reach it from other PCs, Mosquitto 2 needs a <code>listener 1883</code> line 
   <tr><td><code>cmd/stop</code></td><td>anything</td><td>no</td></tr>
   <tr><td><code>cmd/ptt</code></td><td><code>on</code>, <code>off</code> or <code>toggle</code></td><td>for on</td></tr>
   <tr><td><code>cmd/memory</code></td><td>a memory name (while stopped)</td><td>no</td></tr>
+  <tr><td><code>cmd/monitor</code></td><td><code>on</code>, <code>off</code> or <code>toggle</code> (after START; plays on the DATV-TX PC)</td><td>no</td></tr>
   <tr><td><code>cmd/power</code></td><td>dB, e.g. <code>-20</code></td><td>yes</td></tr>
 </table>
 <p>Example: <code>mosquitto_pub -t datvtx/M0CKE/cmd/memory -m "QO-100 333"</code>. Retained commands are ignored, so an old
