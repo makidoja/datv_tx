@@ -28,6 +28,7 @@ namespace DatvTx.Core.Remote
         public string Codec;
         public double PowerDb;
         public string Memory;
+        public string Radio;
         public bool RemoteTxAllowed;
     }
 
@@ -131,6 +132,7 @@ namespace DatvTx.Core.Remote
             string st = _lastState, mem = _lastMemories;
             if (st != null) await Pub("state", st, true);
             if (mem != null) await Pub("memories", mem, true);
+            if (_lastRadios != null) await Pub("radios", _lastRadios, true);
         }
 
         private Task OnMessage(MqttApplicationMessageReceivedEventArgs e)
@@ -175,6 +177,16 @@ namespace DatvTx.Core.Remote
             if (json == _lastMemories) return;
             _lastMemories = json;
             var _ = Pub("memories", json, true);
+        }
+
+        private string _lastRadios;
+        public void PublishRadios(IEnumerable<string> names)
+        {
+            if (!_s.RemoteMqttEnabled) return;
+            string json = JsonConvert.SerializeObject(new List<string>(names));
+            if (json == _lastRadios) return;
+            _lastRadios = json;
+            var _ = Pub("radios", json, true);
         }
 
         public void PublishLog(string line)

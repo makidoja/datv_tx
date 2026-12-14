@@ -13,10 +13,11 @@ namespace DatvTx.UI
         private readonly PropertyGrid _grid;
         private readonly Label _status;
 
-        public SettingsForm(AppSettings working, Transmitter current)
+        /// <param name="categories">Which Settings categories to show (null = all); the RADIOS tab shows only the radio ones.</param>
+        public SettingsForm(AppSettings working, Transmitter current, Func<string, bool> categories = null, string title = null)
         {
             Result = working;
-            Text = "Settings - " + MainForm.ProductTitle;
+            Text = (title ?? "Settings") + " - " + MainForm.ProductTitle;
             Icon = Theme.AppIcon();
             BackColor = Theme.Bg;
             ForeColor = Theme.Text;
@@ -30,7 +31,7 @@ namespace DatvTx.UI
             _grid = new PropertyGrid
             {
                 Dock = DockStyle.Fill,
-                SelectedObject = working,
+                SelectedObject = categories == null ? (object)working : new CategoryView(working, categories),
                 PropertySort = PropertySort.Categorized,
                 ToolbarVisible = false,
                 HelpVisible = true,

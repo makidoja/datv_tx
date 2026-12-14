@@ -34,6 +34,8 @@ namespace DatvTx.UI
         private DatvTx.Core.Av1.Av1MonitorBridge _av1Bridge;   // AV1 monitor: TS -> Matroska for the player
         private StreamRelay _relay;
         private DatvTx.Core.Outputs.OutputController _outputs;   // relays / Arduino pins for amplifier control
+        private ListBox _lstRadio;
+        private TextBox _txtRadioName;
         private DatvTx.Core.Remote.MqttRemote _remote;            // MQTT remote control / status
         private SubStream _sub;                                    // small re-encode for remote viewing (RTSP)   // encoder -> DATV-TX -> radio (and the monitor player)
         private bool _running, _busy, _ptt, _loading;
@@ -336,6 +338,7 @@ namespace DatvTx.UI
             var strip = new FlowLayoutPanel { Dock = DockStyle.Top, Height = S(40), BackColor = Theme.Surface, WrapContents = false, Padding = new Padding(S(0), S(0), S(0), S(4)) };
             var host = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Surface, Padding = new Padding(S(0), S(8), S(0), S(0)) };
 
+            AddTab(strip, host, "RADIOS", BuildRadiosPage());
             AddTab(strip, host, "DVB", BuildDvbPage());
             AddTab(strip, host, "SOURCE", BuildSourcePage());
             AddTab(strip, host, "MEMORIES", BuildMemoriesPage());
@@ -358,9 +361,9 @@ namespace DatvTx.UI
             int index = _tabButtons.Count;
             var b = Theme.Button(name);
             // sized to the text so all the tabs fit without widening the window
-            int w = TextRenderer.MeasureText(name, b.Font).Width + S(22);
+            int w = TextRenderer.MeasureText(name, b.Font).Width + S(16);
             b.Size = new Size(Math.Max(S(52), w), S(32));
-            b.Margin = new Padding(S(0), S(0), S(4), S(0));
+            b.Margin = new Padding(S(0), S(0), S(3), S(0));
             b.Click += (s, e) => SelectTab(index);
             strip.Controls.Add(b);
             _tabButtons.Add(b);
@@ -591,6 +594,133 @@ namespace DatvTx.UI
             return page;
         }
 
+        /// <summary>RADIOS: saved radios, each with its own hardware settings. Memories remember their radio.</summary>
+        private Control BuildRadiosPage()
+        {
+            var page = new Panel { BackColor = Theme.Surface };
+            _lstRadio = new ListBox
+            {
+                Dock = DockStyle.Fill, BackColor = Theme.Surface2, ForeColor = Theme.Text, BorderStyle = BorderStyle.None,
+                Font = Theme.Ui(9.5f), DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = S(40), IntegralHeight = false
+            };
+            _lstRadio.DrawItem += DrawRadio;
+            _lstRadio.DoubleClick += (s, e) => EditRadio();
+            _lstRadio.SelectedIndexChanged += (s, e) => { var r = _lstRadio.SelectedItem as RadioProfile; if (r != null) _txtRadioName.Text = r.Name; };
+
+            var bar = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = S(46), ColumnCount = 6, BackColor = Theme.Surface, Padding = new Padding(S(0), S(8), S(0), S(0)) };
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            for (int i = 0; i < 5; i++) bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(76)));
+            _txtRadioName = Theme.TextBox();
+            _txtRadioName.Margin = new Padding(S(0), S(4), S(8), S(4));
+            Func<string, bool, Button> btn = (t, accent) => { var b = Theme.Button(t, accent); b.Dock = DockStyle.Fill; b.Margin = new Padding(S(0), S(2), S(6), S(2)); return b; };
+            var use = btn("USE", true); var add = btn("NEW", false); var edit = btn("EDIT", false); var ren = btn("RENAME", false); var del = btn("DELETE", false);
+            del.Margin = new Padding(S(0), S(2), S(0), S(2));
+            use.Click += (s, e) => UseRadio(_lstRadio.SelectedItem as RadioProfile);
+            add.Click += (s, e) => NewRadio();
+            edit.Click += (s, e) => EditRadio();
+            ren.Click += (s, e) => RenameRadio();
+            del.Click += (s, e) => DeleteRadio();
+            bar.Controls.Add(_txtRadioName, 0, 0);
+            bar.Controls.Add(use, 1, 0); bar.Controls.Add(add, 2, 0); bar.Controls.Add(edit, 3, 0); bar.Controls.Add(ren, 4, 0); bar.Controls.Add(del, 5, 0);
+
+            var hint = new Label { Text = "Each radio keeps its own hardware settings. USE (or recall a memory saved with it) to switch; double-click or EDIT to change its settings.", Dock = DockStyle.Top, Height = S(34), ForeColor = Theme.Muted, Font = Theme.Ui(8.5f) };
+            page.Controls.Add(_lstRadio);
+            page.Controls.Add(bar);
+            page.Controls.Add(hint);
+            page.Controls.Add(GroupTitle("RADIOS"));
+            _lockWhileRunning.Add(use);
+            _lockWhileRunning.Add(del);
+            RefreshRadios();
+            return page;
+        }
+
+        private void DrawRadio(object sender, DrawItemEventArgs e)
+        {
+            if (e.Index < 0) return;
+            var r = (RadioProfile)_lstRadio.Items[e.Index];
+            bool sel = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+            bool active = r.Id == _s.ActiveRadioId;
+            using (var b = new SolidBrush(sel ? Theme.Accent : (e.Index % 2 == 0 ? Theme.Surface2 : Color.FromArgb(15, 33, 52))))
+                e.Graphics.FillRectangle(b, e.Bounds);
+            using (var f = Theme.Semi(10f))
+                TextRenderer.DrawText(e.Graphics, (active ? "\u25CF  " : "") + r.Name + (active ? "   (in use)" : ""), f, new Point(e.Bounds.X + 8, e.Bounds.Y + 3), active && !sel ? Theme.Green : Theme.Text);
+            using (var f = Theme.Ui(8.5f))
+                TextRenderer.DrawText(e.Graphics, RadioProfiles.Describe(r), f, new Point(e.Bounds.X + 8, e.Bounds.Y + 21), sel ? Theme.Text : Theme.Muted);
+        }
+
+        private void RefreshRadios()
+        {
+            if (_lstRadio == null) return;
+            RadioProfiles.Ensure(_s);
+            var sel = _lstRadio.SelectedItem as RadioProfile;
+            _lstRadio.Items.Clear();
+            foreach (var r in _s.Radios) if (r != null) _lstRadio.Items.Add(r);
+            var keep = sel == null ? null : _s.Radios.FirstOrDefault(x => x != null && x.Id == sel.Id);
+            _lstRadio.SelectedItem = keep ?? RadioProfiles.Active(_s);
+            _lstRadio.Invalidate();
+        }
+
+        /// <summary>NEW: a copy of the radio in use, opened for editing.</summary>
+        private void NewRadio()
+        {
+            RadioProfiles.Ensure(_s);
+            var r = new RadioProfile();
+            RadioProfiles.Capture(_s, r);
+            string name = (_txtRadioName.Text ?? "").Trim();
+            r.Name = NewRadioName(name.Length > 0 && !_s.Radios.Any(x => x.Name == name) ? name : "New radio");
+            _s.Radios.Add(r);
+            try { _s.Save(); } catch { }
+            RefreshRadios();
+            _lstRadio.SelectedItem = r;
+            if (!EditRadio(r, true)) { _s.Radios.Remove(r); try { _s.Save(); } catch { } RefreshRadios(); }
+        }
+
+        private void EditRadio() { EditRadio(_lstRadio.SelectedItem as RadioProfile, false); }
+
+        /// <summary>Opens the radio's own settings (only the hardware categories). True if saved.</summary>
+        private bool EditRadio(RadioProfile r, bool isNew)
+        {
+            if (r == null) { AppendLog("Select a radio first."); return false; }
+            bool active = r.Id == _s.ActiveRadioId;
+            if (active && _running) { AppendLog("Stop transmitting before changing the radio in use."); return false; }
+            var work = _s.Clone();
+            RadioProfiles.Apply(r, work);
+            var current = ReadParams();
+            using (var f = new SettingsForm(work, active ? _tx : null, RadioProfiles.IsRadioCategory, "Radio: " + r.Name))
+            {
+                if (f.ShowDialog(this) != DialogResult.OK) return false;
+                RadioProfiles.Capture(f.Result, r);
+            }
+            if (isNew && r.Name.StartsWith("New radio", StringComparison.Ordinal)) r.Name = NewRadioName(RadioProfiles.Describe(r));
+            if (active) RadioProfiles.Apply(r, _s);
+            try { _s.Save(); } catch (Exception ex) { AppendLog("Could not save settings: " + ex.Message); }
+            if (active) AfterRadioChange(current); else RefreshRadios();
+            AppendLog("Radio \"" + r.Name + "\" saved (" + RadioProfiles.Describe(r) + ")." + (active ? "" : " Press USE to switch to it."));
+            return true;
+        }
+
+        private void RenameRadio()
+        {
+            var r = _lstRadio.SelectedItem as RadioProfile;
+            string name = (_txtRadioName.Text ?? "").Trim();
+            if (r == null || name.Length == 0) { AppendLog("Select a radio and type its new name."); return; }
+            r.Name = name;
+            try { _s.Save(); } catch { }
+            RefreshRadios(); RefreshMemories();
+        }
+
+        private void DeleteRadio()
+        {
+            var r = _lstRadio.SelectedItem as RadioProfile;
+            if (r == null) return;
+            if (r.Id == _s.ActiveRadioId) { AppendLog("That radio is in use: USE another one first."); return; }
+            if (MessageBox.Show(this, "Delete radio \"" + r.Name + "\"? Memories saved with it will use whichever radio is selected.", ProductTitle, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            _s.Radios.Remove(r);
+            foreach (var m in _s.Memories) if (m != null && m.RadioId == r.Id) m.RadioId = "";
+            try { _s.Save(); } catch { }
+            RefreshRadios(); RefreshMemories();
+        }
+
         private Control BuildMemoriesPage()
         {
             var page = new Panel { BackColor = Theme.Surface };
@@ -654,6 +784,8 @@ namespace DatvTx.UI
             var p = m.Params;
             string detail = p == null ? "" : string.Format(Inv, "{0:0.00} MHz   {1} {2}  {3} KS  FEC {4}   {5}  {6}  {7:0.##} fps   {8:0.##} dB",
                 p.TxFrequencyMHz, p.DvbS2 ? "DVB-S2" : "DVB-S", p.Constellation.ToUpperInvariant(), p.SymbolRateKs, p.Fec, p.Codec, p.ImageSize, p.Fps, p.GainDb);
+            string radio = RadioName(m.RadioId);
+            if (radio.Length > 0) detail = radio + "   " + detail;
             using (var f = Theme.Ui(8.5f))
                 TextRenderer.DrawText(e.Graphics, detail, f, new Point(e.Bounds.X + 8, e.Bounds.Y + 21), sel ? Theme.Text : Theme.Muted);
         }
@@ -1136,9 +1268,11 @@ namespace DatvTx.UI
                     Codec = p.Codec,
                     PowerDb = SliderGainDb(),
                     Memory = _remoteMemory,
+                    Radio = RadioName(_s.ActiveRadioId),
                     RemoteTxAllowed = _s.RemoteAllowTx
                 });
                 r.PublishMemories(_s.Memories.Where(m => m != null).Select(m => m.Name));
+                r.PublishRadios(_s.Radios.Where(x => x != null).Select(x => x.Name));
             }
             catch { }
         }
@@ -1174,9 +1308,9 @@ namespace DatvTx.UI
                     if (_running) { say("memory ignored - stop transmitting first."); return; }
                     var m = _s.Memories.FirstOrDefault(x => x != null && string.Equals((x.Name ?? "").Trim(), (payload ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
                     if (m == null || m.Params == null) { say("no memory called \"" + payload + "\"."); return; }
-                    ApplyParams(m.Params);
+                    if (!RecallMemoryEntry(m)) { say("couldn't recall \"" + m.Name + "\"."); return; }
                     _remoteMemory = m.Name;
-                    say("recalled \"" + m.Name + "\": " + m.Params.Summary());
+                    say("recalled \"" + m.Name + "\": " + m.Params.Summary() + (string.IsNullOrEmpty(RadioName(m.RadioId)) ? "" : " on " + RadioName(m.RadioId)));
                     return;
                 }
                 case "power":
@@ -1200,6 +1334,14 @@ namespace DatvTx.UI
                     UpdateMonitorButton();
                     return;
                 }
+                case "radio":
+                {
+                    if (_running) { say("radio ignored - stop transmitting first."); return; }
+                    var r = _s.Radios.FirstOrDefault(x => x != null && string.Equals((x.Name ?? "").Trim(), (payload ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
+                    if (r == null) { say("no radio called \"" + payload + "\"."); return; }
+                    if (UseRadio(r)) say("radio " + r.Name);
+                    return;
+                }
                 case "substream":
                 {
                     bool on = _sub != null && _sub.Running;
@@ -1211,9 +1353,53 @@ namespace DatvTx.UI
                     return;
                 }
                 default:
-                    say("unknown command \"" + cmd + "\" (start, stop, ptt, memory, power, monitor, substream).");
+                    say("unknown command \"" + cmd + "\" (start, stop, ptt, memory, radio, power, monitor, substream).");
                     return;
             }
+        }
+
+        // ================================================================== RADIOS (saved radio profiles)
+
+        /// <summary>Switches to another saved radio (not while transmitting).</summary>
+        private bool UseRadio(RadioProfile r, bool quiet = false)
+        {
+            if (r == null) return false;
+            if (r.Id == _s.ActiveRadioId) return true;
+            if (_running) { AppendLog("Stop transmitting before changing radio."); return false; }
+            var current = ReadParams();
+            RadioProfiles.Use(_s, r);
+            try { _s.Save(); } catch (Exception ex) { AppendLog("Could not save settings: " + ex.Message); }
+            AfterRadioChange(current);
+            if (!quiet) AppendLog("Radio: " + r.Name + " (" + RadioProfiles.Describe(_s) + ").");
+            return true;
+        }
+
+        private void AfterRadioChange(TxParams current)
+        {
+            CreateTransmitter();
+            ApplyParams(current);
+            RefreshRadios();
+            RefreshMemories();
+        }
+
+        /// <summary>Recalls a memory, switching to its radio first if it has one.</summary>
+        private bool RecallMemoryEntry(TxMemory m)
+        {
+            if (m == null || m.Params == null) return false;
+            var r = RadioProfiles.Find(_s, m.RadioId);
+            if (r != null && r.Id != _s.ActiveRadioId && !UseRadio(r)) return false;
+            ApplyParams(m.Params);
+            AppendLog("Recalled \"" + m.Name + "\": " + m.Params.Summary() + (r != null ? " on " + r.Name : ""));
+            return true;
+        }
+
+        private string RadioName(string id) { var r = RadioProfiles.Find(_s, id); return r == null ? "" : r.Name; }
+
+        private string NewRadioName(string baseName)
+        {
+            string n = baseName; int i = 2;
+            while (_s.Radios.Any(x => x != null && string.Equals(x.Name, n, StringComparison.OrdinalIgnoreCase))) n = baseName + " (" + i++ + ")";
+            return n;
         }
 
         private void RefreshMemories()
@@ -1229,8 +1415,7 @@ namespace DatvTx.UI
             if (_running) { AppendLog("Stop transmitting before recalling a memory."); return; }
             var m = _lstMem.SelectedItem as TxMemory;
             if (m == null || m.Params == null) { AppendLog("Select a memory first."); return; }
-            ApplyParams(m.Params);
-            AppendLog("Recalled \"" + m.Name + "\": " + m.Params.Summary());
+            RecallMemoryEntry(m);
         }
 
         private void StoreMemory(bool overwrite)
@@ -1243,11 +1428,12 @@ namespace DatvTx.UI
                 if (m == null) { AppendLog("Select the memory to overwrite."); return; }
                 if (name.Length > 0) m.Name = name;
                 m.Params = p;
+                m.RadioId = _s.ActiveRadioId;
             }
             else
             {
                 if (name.Length == 0) name = p.TxFrequencyMHz.ToString("0.00", Inv) + " " + p.SymbolRateKs + "KS";
-                _s.Memories.Add(new TxMemory { Name = name, Params = p });
+                _s.Memories.Add(new TxMemory { Name = name, Params = p, RadioId = _s.ActiveRadioId });
             }
             try { _s.Save(); } catch (Exception ex) { AppendLog("Could not save: " + ex.Message); }
             RefreshMemories();
@@ -1963,7 +2149,7 @@ namespace DatvTx.UI
         {
             if (_running) return;
             var current = ReadParams();
-            using (var f = new SettingsForm(_s.Clone(), _tx))
+            using (var f = new SettingsForm(_s.Clone(), _tx, c => !RadioProfiles.IsRadioCategory(c)))
             {
                 if (f.ShowDialog(this) != DialogResult.OK) return;
                 f.Result.LastRun = current;

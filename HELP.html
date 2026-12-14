@@ -43,6 +43,7 @@
     <a href="#install">Install &amp; update</a>
     <a href="#start">Getting started</a>
     <a href="#hardware">Hardware</a>
+    <a href="#radios">Radios</a>
     <a href="#picture">Best picture</a>
     <a href="#power">Power</a>
     <a href="#obs">OBS</a>
@@ -84,12 +85,13 @@
 <ol>
   <li><b>SETTINGS → Station:</b> enter your <b>callsign</b>, optionally followed by a name (e.g. <i>G4ABC - John</i>).
   The whole text is the DVB service name receivers show; only the callsign itself is used to address an F5OEO Pluto. START won't run without it.</li>
-  <li><b>SETTINGS → Hardware:</b> choose your radio (see <a href="#hardware">Hardware</a>) and fill in its address or port.</li>
+  <li><b>RADIOS tab:</b> double-click the radio (or press EDIT), choose its type (see <a href="#hardware">Hardware</a>) and fill in its address or port.</li>
   <li><b>SOURCE tab:</b> choose the input: a camera and microphone (or OBS's virtual camera, PRISM Live Studio), a network stream (UDP, RTMP or SRT), a video file, or one of the built-in test cards.</li>
   <li><b>DVB tab:</b> pick the standard (DVB-S / DVB-S2), constellation, symbol rate and FEC, then the codec, image size, frame rate and audio. It shows the transport-stream bitrate and how much is left for the video.</li>
   <li>In the <b>TRANSMIT</b> panel, set the frequency (or click a channel on the spectrum) and the POWER slider.</li>
   <li>Press <b>START</b> to begin encoding, then <b>PTT</b> to go on air. Press PTT again to go off air and STOP to finish.</li>
 </ol>
+<p>If you have more than one radio, add each on the <b>RADIOS</b> tab (see <a href="#radios">Radios</a>).</p>
 <p>Use the <b>MEMORIES</b> tab to save complete set-ups (frequency, mode, source, power) and recall them with one click.
 <b>COMPACT</b> shrinks the window to the essentials; <b>ON TOP</b> keeps it above other windows.
 <b>SPECTRUM</b> shows the QO-100 wideband transponder with the band plan along the bottom.
@@ -104,16 +106,29 @@ DATV-TX can be watched and controlled from other programs over MQTT (see <a href
   <tr><th>Hardware</th><th>What to set</th><th>Notes</th></tr>
   <tr><td>Pluto – F5OEO firmware (MQTT)</td><td>Pluto IP.</td><td>Power, frequency and PTT are live. Telemetry shows on the STATUS tab.
   DATV-TX sends its commands to the callsign the Pluto reports, so it works even if the Pluto is set to another callsign;
-  to change the Pluto's own callsign, use <b>Send callsign</b> in Settings, then reboot the Pluto.</td></tr>
+  to change the Pluto's own callsign, use <b>Send callsign</b> in the radio's settings (RADIOS → EDIT), then reboot the Pluto.</td></tr>
   <tr><td>Pluto – 0303 firmware</td><td>Pluto IP.</td><td>Uses the Pluto's web control (the same settings as its own web page). The callsign is sent at each START. If the firmware can't set the power live, a power change is saved like the page's Apply Settings and the modulator restarts for about 2 seconds.</td></tr>
   <tr><td>Pluto – standard ADI firmware (and clones)</td><td>Pluto IP, or <code>usb</code> for USB.</td><td>This PC makes the DVB signal and streams it to the Pluto (libiio). On Linux: <code>sudo apt install libiio0</code>.</td></tr>
-  <tr><td>LimeSDR Mini</td><td>—</td><td>Windows: FTDI D3XX driver. Linux: <code>sudo apt install limesuite</code>. "Lime calibration at start" can be turned off in Settings.</td></tr>
+  <tr><td>LimeSDR Mini</td><td>—</td><td>Windows: FTDI D3XX driver. Linux: <code>sudo apt install limesuite</code>. "Lime calibration at start" can be turned off in the radio's settings (RADIOS → EDIT).</td></tr>
   <tr><td>HackRF One</td><td>—</td><td>Windows: WinUSB driver via Zadig. Linux: <code>sudo apt install hackrf</code>.</td></tr>
   <tr><td>BATC Muntjac</td><td>COM port, or blank to find it.</td><td>DVB-S2 QPSK / 8PSK, 125–1000 kS. "23" means COM23.</td></tr>
   <tr><td>ESP32-C3 (SP8ESA ESP32-DATV firmware)</td><td>COM port, or blank to find it.</td><td>Flash the firmware with C3CAST. DVB-S2 QPSK on 13 cm, roll-off 0.35. Needs filtering and a PA on air. Close C3CAST before START.</td></tr>
   <tr><td>Local test</td><td>—</td><td>Nothing is transmitted: use it to try the encoder and watch the stream.</td></tr>
 </table>
 <p class="muted">Linux: for a Muntjac or ESP32-C3 on USB, add yourself to the dialout group (<code>sudo usermod -aG dialout $USER</code>), then log out and back in.</p>
+
+<h2 id="radios">Radios</h2>
+<p>The <b>RADIOS</b> tab keeps a list of your radios, each with its own hardware settings: type, IP address or USB port,
+power limits, Pluto / Lime / HackRF / Muntjac / ESP32 options. These settings are no longer in the SETTINGS window.</p>
+<ul>
+  <li>The radio marked ● is in use. Select another and press <b>USE</b> to switch (not while transmitting).</li>
+  <li><b>NEW</b> copies the radio in use and opens its settings; give it a name in the box first, or it is named after the hardware.</li>
+  <li>Double-click or <b>EDIT</b> to change a radio's settings, <b>RENAME</b> to rename it, <b>DELETE</b> to remove it.</li>
+  <li><b>Memories remember their radio</b>: a memory stored while a radio is in use switches back to that radio when recalled
+  (its name shows on the memory). Memories from earlier versions use whichever radio is selected.</li>
+  <li>On first start your existing hardware settings become the first radio.</li>
+</ul>
+<p>Over MQTT, <code>cmd/radio</code> with a radio's name switches radio, and <code>&lt;base&gt;/radios</code> lists them.</p>
 
 <h2 id="picture">Getting the best picture</h2>
 <ul>
@@ -128,9 +143,9 @@ DATV-TX can be watched and controlled from other programs over MQTT (see <a href
 
 <h2 id="power">Power</h2>
 <p>The POWER slider is in dB below the radio's full output (0 dB = full). Changes are sent live while transmitting.
-<b>Settings → Power limit</b> caps the top of the slider for every radio.</p>
+<b>Power limit</b> in each radio's settings (RADIOS → EDIT) caps the top of the slider for that radio.</p>
 <p><b>ESP32-C3:</b> the slider covers firmware levels 75 to 125 (−10.5 to −6 dB), where the signal is cleanest; about −8 dB is best.
-Use an attenuator if you need less power. The ends can be changed in Settings → ESP32-C3 DATV.</p>
+Use an attenuator if you need less power. The ends can be changed in the radio's settings (RADIOS → EDIT → ESP32-C3 DATV).</p>
 
 <h2 id="obs">OBS and other video sources</h2>
 <p>Choose <b>OBS Virtual Camera</b> as the video device. If OBS isn't running when you press START, DATV-TX opens it with the
@@ -174,8 +189,9 @@ To reach it from other PCs, Mosquitto 2 needs a <code>listener 1883</code> line 
 <table>
   <tr><th>Topic</th><th>What</th></tr>
   <tr><td><code>&lt;base&gt;/status</code></td><td><code>online</code> / <code>offline</code> (retained; also sent by the broker if DATV-TX disappears)</td></tr>
-  <tr><td><code>&lt;base&gt;/state</code></td><td>JSON: running, PTT, monitor, sub-stream (and its address), hardware, frequency, mode, symbol rate, FEC, codec, power, last memory (retained)</td></tr>
+  <tr><td><code>&lt;base&gt;/state</code></td><td>JSON: running, PTT, monitor, sub-stream (and its address), radio, hardware, frequency, mode, symbol rate, FEC, codec, power, last memory (retained)</td></tr>
   <tr><td><code>&lt;base&gt;/memories</code></td><td>JSON list of memory names (retained)</td></tr>
+  <tr><td><code>&lt;base&gt;/radios</code></td><td>JSON list of radio names (retained)</td></tr>
   <tr><td><code>&lt;base&gt;/log</code></td><td>each log line</td></tr>
   <tr><td><code>&lt;base&gt;/reply</code></td><td>the answer to each command, e.g. why it was ignored</td></tr>
 </table>
@@ -185,7 +201,8 @@ To reach it from other PCs, Mosquitto 2 needs a <code>listener 1883</code> line 
   <tr><td><code>cmd/start</code></td><td>anything</td><td>yes</td></tr>
   <tr><td><code>cmd/stop</code></td><td>anything</td><td>no</td></tr>
   <tr><td><code>cmd/ptt</code></td><td><code>on</code>, <code>off</code> or <code>toggle</code></td><td>for on</td></tr>
-  <tr><td><code>cmd/memory</code></td><td>a memory name (while stopped)</td><td>no</td></tr>
+  <tr><td><code>cmd/memory</code></td><td>a memory name (while stopped; switches to its radio too)</td><td>no</td></tr>
+  <tr><td><code>cmd/radio</code></td><td>a radio name from the RADIOS tab (while stopped)</td><td>no</td></tr>
   <tr><td><code>cmd/monitor</code></td><td><code>on</code>, <code>off</code> or <code>toggle</code> (after START; plays on the DATV-TX PC)</td><td>no</td></tr>
   <tr><td><code>cmd/substream</code></td><td><code>on</code>, <code>off</code> or <code>toggle</code> (after START)</td><td>no</td></tr>
   <tr><td><code>cmd/power</code></td><td>dB, e.g. <code>-20</code></td><td>yes</td></tr>
@@ -269,14 +286,14 @@ The details are those at START.</p>
 <table>
   <tr><th>Problem</th><th>What to try</th></tr>
   <tr><td>"Enter your callsign…" at START</td><td>Settings → Station → Callsign.</td></tr>
-  <tr><td>Pluto (MQTT) connected but no carrier</td><td>Check the log at START for the callsign the Pluto reports, and that the Hardware type matches the firmware.</td></tr>
+  <tr><td>Pluto (MQTT) connected but no carrier</td><td>Check the log at START for the callsign the Pluto reports, and that the radio's Transmitter type (RADIOS → EDIT) matches the firmware.</td></tr>
   <tr><td>"dts &lt; pcr, TS is invalid" in the log</td><td>The video is overfilling the transport stream (break-up on air). Lower the video bitrate or resolution, use a higher FEC, or remove an Expert bitrate you set too high.</td></tr>
   <tr><td>Power slider doesn't change the output while on air</td><td>The log shows what the radio reports after each change ("TX gain now…"). On a 0303 Pluto that can't change power live, each change is saved and the modulator restarts for about 2 seconds. If it still doesn't change, send the log to jim@m0cke.co.uk.</td></tr>
   <tr><td>Encoder stops straight away</td><td>Look at the last lines on the STATUS tab or in the log file. Try Stereo audio and H.264 to rule out the codec, then change one thing at a time.</td></tr>
   <tr><td>"Camera in use" / no picture</td><td>Close other programs using the camera (Teams, Zoom, the Windows Camera app, OBS's own preview of the same camera).</td></tr>
   <tr><td>NVENC (NVIDIA) errors</td><td>Update the NVIDIA driver. Older cards without H.265 B-frames still work; DATV-TX uses a compatible FFmpeg for them automatically.</td></tr>
   <tr><td>COM port "not found" or "in use"</td><td>Check the port in Device Manager (Windows) or <code>ls /dev/ttyACM*</code> (Linux); close C3CAST or serial monitors; or leave the port blank to find the board.</td></tr>
-  <tr><td>PTT shows N/A on a Pluto</td><td>Make sure the Hardware type matches the Pluto's firmware (F5OEO MQTT, 0303, or standard ADI).</td></tr>
+  <tr><td>PTT shows N/A on a Pluto</td><td>Make sure the radio's Transmitter type (RADIOS → EDIT) matches the Pluto's firmware (F5OEO MQTT, 0303, or standard ADI).</td></tr>
   <tr><td>Signal not decoding at the receiver</td><td>Check frequency, symbol rate, FEC and DVB-S/S2 match the receiver; reduce the video bitrate (the TS must not overfill).</td></tr>
   <tr><td>OUTPUTS: CHECK finds no relay board</td><td>Windows: try another USB port; the board shows as "USBRelay" HID in Device Manager. Linux: add the udev rule in <a href="#outputs">Outputs</a>, then unplug and replug the board.</td></tr>
   <tr><td>Arduino outputs do nothing</td><td>Check the sketch is loaded and the port is right (and on Linux that you're in the <code>dialout</code> group). Close the Arduino IDE's serial monitor.</td></tr>

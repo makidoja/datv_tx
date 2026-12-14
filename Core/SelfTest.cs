@@ -215,6 +215,7 @@ namespace DatvTx.Core
             failures += RelayTest(log);
             failures += RemoteMqttTest(log);
             failures += SubStreamTest(s, log);
+            failures += RadioProfilesTest(log);
 
             // Pluto MQTT topics use only the callsign; the service name keeps the full text
             foreach (var c in new[] { new[] { "ON6AJ - ALEX", "ON6AJ" }, new[] { "M0CKE", "M0CKE" }, new[] { "G4ABC/P portable", "G4ABC/P" }, new[] { " PA3XYZ (Jan)", "PA3XYZ" } })
@@ -359,6 +360,38 @@ namespace DatvTx.Core
         }
 
         /// <summary>The stream relay passes every packet to the radio, and copies to the monitor only while monitoring.</summary>
+        /// <summary>Radio profiles: first-run migration, switching, memories, and a settings file round trip.</summary>
+        private static int RadioProfilesTest(System.Text.StringBuilder log)
+        {
+            int fail = 0;
+            void Check(bool ok, string what) { log.AppendLine((ok ? "PASS " : "FAIL ") + "Radios " + what); if (!ok) fail++; }
+            try
+            {
+                var s = new AppSettings { Hardware = HardwareType.Pluto0303, PlutoIp = "192.168.1.90", PowerLimitDb = -5, Callsign = "M0CKE" };
+                s.Normalise();
+                Check(s.Radios.Count == 1 && s.Radios[0].Name == "Pluto 0303 192.168.1.90" && s.ActiveRadioId == s.Radios[0].Id, "current hardware becomes the first radio");
+                var lime = new RadioProfile { Name = "Lime" };
+                var tmp = s.Clone(); tmp.Hardware = HardwareType.LimeSdr; tmp.PowerLimitDb = -10; tmp.LimeCalibrate = false;
+                RadioProfiles.Capture(tmp, lime);
+                s.Radios.Add(lime);
+                Check(!lime.Values.ContainsKey("Callsign") && lime.Values.ContainsKey("PlutoIp"), "only radio settings in a profile");
+                RadioProfiles.Use(s, lime);
+                Check(s.Hardware == HardwareType.LimeSdr && s.PowerLimitDb == -10 && !s.LimeCalibrate && s.Callsign == "M0CKE", "USE applies the radio, keeps the station");
+                s.Memories.Add(new TxMemory { Name = "QO-100 Lime", RadioId = lime.Id });
+                var json = Newtonsoft.Json.JsonConvert.SerializeObject(s);
+                var back = Newtonsoft.Json.JsonConvert.DeserializeObject<AppSettings>(json);
+                back.Normalise();
+                Check(back.Radios.Count == 2 && back.ActiveRadioId == lime.Id && back.Hardware == HardwareType.LimeSdr, "survives save / load");
+                var pluto = RadioProfiles.Find(back, back.Radios[0].Id);
+                RadioProfiles.Use(back, pluto);
+                Check(back.Hardware == HardwareType.Pluto0303 && back.PlutoIp == "192.168.1.90" && back.PowerLimitDb == -5 && back.LimeCalibrate, "switch back restores the first radio");
+                Check(RadioProfiles.Find(back, back.Memories[0].RadioId).Name == "Lime", "memory keeps its radio");
+                Check(RadioProfiles.IsRadioCategory("2 Hardware") && RadioProfiles.IsRadioCategory("3d ESP32-C3 DATV") && !RadioProfiles.IsRadioCategory("5 Encoder") && !RadioProfiles.IsRadioCategory("8 Remote control (MQTT)"), "categories");
+            }
+            catch (Exception ex) { Check(false, "test crashed: " + ex.Message); }
+            return fail;
+        }
+
         /// <summary>Sub-stream: a test transport stream over UDP → SubStream (FFmpeg + bundled MediaMTX) → read back over RTSP.</summary>
         private static int SubStreamTest(AppSettings app, System.Text.StringBuilder log)
         {

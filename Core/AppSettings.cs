@@ -317,6 +317,10 @@ namespace DatvTx.Core
         [Browsable(false)] public TxParams LastRun { get; set; } = new TxParams();
         [Browsable(false)] public List<TxParams> Profiles { get; set; } = new List<TxParams>();
         [Browsable(false)] public List<TxMemory> Memories { get; set; } = new List<TxMemory>();
+
+        /// <summary>Saved radios (RADIOS tab); the active one's values are also in the Hardware / Pluto / … properties above.</summary>
+        [Browsable(false)] public List<RadioProfile> Radios { get; set; } = new List<RadioProfile>();
+        [Browsable(false)] public string ActiveRadioId { get; set; } = "";
         [Browsable(false)] public bool ShowSpectrum { get; set; } = true;
         [Browsable(false)] public int SettingsVersion { get; set; } = 0;
         [Browsable(false)] public bool CompactMode { get; set; } = false;
@@ -398,6 +402,8 @@ namespace DatvTx.Core
 
         public void Save()
         {
+            var active = RadioProfiles.Find(this, ActiveRadioId);   // keep the selected radio's profile up to date
+            if (active != null) RadioProfiles.Capture(this, active);
             Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
             File.WriteAllText(SettingsPath, JsonConvert.SerializeObject(this, Formatting.Indented));
         }
@@ -442,6 +448,7 @@ namespace DatvTx.Core
             if (Memories.Count == 0)
                 for (int i = 0; i < Profiles.Count; i++)
                     if (Profiles[i] != null) Memories.Add(new TxMemory { Name = "Profile " + (i + 1), Params = Profiles[i] });
+            RadioProfiles.Ensure(this);
         }
     }
 
@@ -450,6 +457,8 @@ namespace DatvTx.Core
     {
         public string Name { get; set; } = "";
         public TxParams Params { get; set; } = new TxParams();
+        /// <summary>The radio this memory uses (RADIOS tab); blank = whichever radio is selected.</summary>
+        public string RadioId { get; set; } = "";
         public override string ToString() { return Name; }
     }
 

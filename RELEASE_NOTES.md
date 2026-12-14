@@ -1,6 +1,10 @@
-## DATV-TX v1.4.6
+## DATV-TX v1.5.0
 
 ### Added
+- **RADIOS tab** (before DVB): keep several radios, each with its own hardware settings (type, address / port,
+  power limits, Pluto / Lime / HackRF / Muntjac / ESP32 options), and switch with USE. These settings have moved
+  out of SETTINGS. **Memories remember their radio**, so recalling one switches radio too. Your current hardware
+  settings become the first radio. MQTT: `cmd/radio`, `<base>/radios`, and `Radio` in `state`.
 - **Sub-stream for remote viewing** (Settings → Sub-stream): a small re-encode of what you transmit (default H.264
   640×360, 10 fps, 500 kb/s with sound) served over RTSP by the bundled MediaMTX at `rtsp://<this PC>:8554/datvtx`,
   for Home Assistant, VLC or a phone. Starts with START; can publish to your own RTSP/RTMP/SRT server instead.

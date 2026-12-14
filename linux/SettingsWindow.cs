@@ -25,10 +25,11 @@ namespace DatvTx.LinuxUi
         private readonly List<Action> _commit = new List<Action>();
         private readonly TextBlock _status;
 
-        public SettingsWindow(AppSettings working, Transmitter tx)
+        /// <param name="categories">Which Settings categories to show (null = all); the RADIOS tab shows only the radio ones.</param>
+        public SettingsWindow(AppSettings working, Transmitter tx, Func<string, bool> categories = null, string title = null)
         {
             Result = working;
-            Title = "Settings - DATV-TX";
+            Title = (title ?? "Settings") + " - DATV-TX";
             Width = 760; Height = 700;
             MinWidth = 560; MinHeight = 420;
             Background = LTheme.B(LTheme.Bg);
@@ -41,6 +42,7 @@ namespace DatvTx.LinuxUi
                 .Where(p => { var b = p.GetCustomAttribute<BrowsableAttribute>(); return b == null || b.Browsable; })
                 .Where(p => p.GetCustomAttribute<Newtonsoft.Json.JsonIgnoreAttribute>() == null)
                 .Select(p => new { P = p, Cat = (p.GetCustomAttribute<CategoryAttribute>()?.Category) ?? "Other" })
+                .Where(x => categories == null || categories(x.Cat))
                 .OrderBy(x => x.Cat, StringComparer.Ordinal)
                 .ToList();
 
