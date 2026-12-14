@@ -1337,9 +1337,9 @@ namespace DatvTx.UI
                 case "radio":
                 {
                     if (_running) { say("radio ignored - stop transmitting first."); return; }
-                    var r = _s.Radios.FirstOrDefault(x => x != null && string.Equals((x.Name ?? "").Trim(), (payload ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
-                    if (r == null) { say("no radio called \"" + payload + "\"."); return; }
-                    if (UseRadio(r)) say("radio " + r.Name);
+                    var rp = _s.Radios.FirstOrDefault(x => x != null && string.Equals((x.Name ?? "").Trim(), (payload ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
+                    if (rp == null) { say("no radio called \"" + payload + "\"."); return; }
+                    if (UseRadio(rp)) say("radio " + rp.Name);
                     return;
                 }
                 case "substream":
