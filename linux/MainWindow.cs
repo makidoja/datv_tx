@@ -991,11 +991,11 @@ namespace DatvTx.LinuxUi
                 case "monitor":
                 {
                     bool on = (_player != null && !_player.HasExited);
-                    bool want = p == "toggle" ? !on : (p == "on" || p == "1" || p == "true");
-                    if (want == on) { say("monitor already " + (on ? "on." : "off.")); return; }
-                    if (want && !_running) { say("monitor ignored - not started."); return; }
-                    say("monitor " + (want ? "ON" : "OFF"));
-                    if (want) { OpenMonitor(); } else ClosePlayer();
+                    bool wantMon = p == "toggle" ? !on : (p == "on" || p == "1" || p == "true");
+                    if (wantMon == on) { say("monitor already " + (on ? "on." : "off.")); return; }
+                    if (wantMon && !_running) { say("monitor ignored - not started."); return; }
+                    say("monitor " + (wantMon ? "ON" : "OFF"));
+                    if (wantMon) { OpenMonitor(); } else ClosePlayer();
                     
                     return;
                 }
