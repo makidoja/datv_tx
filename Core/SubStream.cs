@@ -116,7 +116,7 @@ namespace DatvTx.Core
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = dir
             };
             var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
-            DataReceivedEventHandler h = (o, e) => { if (!string.IsNullOrWhiteSpace(e.Data) && (e.Data.Contains("ERR") || e.Data.Contains("WAR"))) _log("MediaMTX: " + e.Data.Trim()); };
+            DataReceivedEventHandler h = (o, e) => { if (!string.IsNullOrWhiteSpace(e.Data) && !e.Data.Contains("[MoQ]") && (e.Data.Contains("ERR") || e.Data.Contains("WAR"))) _log("MediaMTX: " + e.Data.Trim()); };
             p.OutputDataReceived += h; p.ErrorDataReceived += h;
             p.Start();
             p.BeginOutputReadLine(); p.BeginErrorReadLine();
