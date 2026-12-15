@@ -1,3 +1,10 @@
+## DATV-TX v1.5.1
+
+### Fixed
+- **Pluto 0303 power slider** now changes power live over the Pluto's own MQTT (`plutodvb/subvar/power`, MQTT 3.1.1),
+  with no modulator restart. Pluto firmware without it still falls back to saving the setting.
+- When a power change made while running can't be sent to the radio, the log now says why.
+
 ## DATV-TX v1.5.0
 
 ### Added

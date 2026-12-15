@@ -1082,6 +1082,7 @@ namespace DatvTx.UI
             {
                 _lblPower.Text = SliderGainDb().ToString("0.00", Inv) + "\ndB";
                 if (CanLive()) { _gainTimer.Stop(); _gainTimer.Start(); }
+                else if (_running && !_loading) WhyNotLive("Power");
             };
             power.Controls.Add(_trkPower, 0, 1);
             _lblPower = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Text, Font = Theme.Semi(8f), TextAlign = ContentAlignment.MiddleCenter, BackColor = Theme.Surface2 };
@@ -1728,6 +1729,18 @@ namespace DatvTx.UI
             _btnMonitor.Enabled = _s.Hardware == HardwareType.LocalTest || (_running && _relay != null);
             UpdateMonitorButton();
             UpdateInputVisibility();
+        }
+
+        private DateTime _whyNotLiveAt;
+
+        /// <summary>Says once (per few seconds) why a change made while running isn't sent to the radio.</summary>
+        private void WhyNotLive(string what)
+        {
+            if ((DateTime.UtcNow - _whyNotLiveAt).TotalSeconds < 5) return;
+            _whyNotLiveAt = DateTime.UtcNow;
+            string why = _tx == null ? "no radio" : !_tx.SupportsLiveControl ? _tx.DisplayName + " can't change it while running (it applies at the next START)"
+                       : !_tx.IsConnected ? "the radio reports it is not connected" : "not ready";
+            AppendLog(what + " change not sent live: " + why + ".");
         }
 
         private bool CanLive() { return !_loading && _running && _tx != null && _tx.SupportsLiveControl && _tx.IsConnected; }

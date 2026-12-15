@@ -76,6 +76,7 @@ namespace DatvTx.Hardware
         public override Task DisconnectAsync()
         {
             StopPolling();
+            CloseMqtt();
             if (_connected) { _connected = false; RaiseConnectionChanged(); }
             return Task.FromResult(0);
         }
@@ -189,6 +190,54 @@ namespace DatvTx.Hardware
 
         private const string Phy = "/sys/bus/iio/devices/iio:device$(sh /root/device_sel.sh compact)";
 
+        // ---- live power over the Pluto's own MQTT broker: plutodvb/subvar/power <dB> (MQTT 3.1.1; found by a tester)
+        private MQTTnet.Client.IMqttClient _mqtt;
+        private bool _mqttFailed, _mqttTold;
+
+        private async Task<bool> MqttPowerAsync(double g)
+        {
+            if (_mqttFailed) return false;
+            try
+            {
+                if (_mqtt == null || !_mqtt.IsConnected)
+                {
+                    CloseMqtt();
+                    var c = new MQTTnet.MqttFactory().CreateMqttClient();
+                    var o = new MQTTnet.Client.MqttClientOptionsBuilder()
+                        .WithTcpServer(Settings.PlutoIp.Trim(), Settings.PlutoMqttPort > 0 ? Settings.PlutoMqttPort : 1883)
+                        .WithProtocolVersion(MQTTnet.Formatter.MqttProtocolVersion.V311)
+                        .WithClientId("DATV-TX-0303-" + Guid.NewGuid().ToString("N").Substring(0, 6))
+                        .WithCleanSession()
+                        .WithTimeout(TimeSpan.FromSeconds(3))
+                        .Build();
+                    using (var cts = new CancellationTokenSource(3000)) await c.ConnectAsync(o, cts.Token);
+                    _mqtt = c;
+                }
+                var m = new MQTTnet.MqttApplicationMessageBuilder()
+                    .WithTopic("plutodvb/subvar/power")
+                    .WithPayload(g.ToString("0.##", Inv))
+                    .Build();
+                await _mqtt.PublishAsync(m);
+                if (!_mqttTold) { _mqttTold = true; RaiseLog("Pluto 0303: power changes are sent live over MQTT (plutodvb/subvar/power)."); }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _mqttFailed = true;   // don't keep trying: fall back to the web control
+                RaiseLog("Pluto 0303: no MQTT on " + Settings.PlutoIp + " (" + ex.Message + "); using the web control for power.");
+                CloseMqtt();
+                return false;
+            }
+        }
+
+        private void CloseMqtt()
+        {
+            var c = _mqtt; _mqtt = null;
+            if (c == null) return;
+            try { if (c.IsConnected) c.DisconnectAsync().Wait(1000); } catch { }
+            try { c.Dispose(); } catch { }
+        }
+
         // null = not tried yet; false = this Pluto's requests.php won't run commands, so power goes through settings.txt
         private bool? _liveGain;
         private CancellationTokenSource _gainDebounce;
@@ -197,6 +246,7 @@ namespace DatvTx.Hardware
         public override async Task SetGainAsync(double db)
         {
             double g = Math.Max(-89.75, Math.Min(0, Math.Round(db * 4) / 4));
+            if (await MqttPowerAsync(g)) return;
             if (_liveGain != false)
             {
                 bool took = false;
@@ -312,6 +362,7 @@ namespace DatvTx.Hardware
         public override void Dispose()
         {
             StopPolling();
+            CloseMqtt();
             _http.Dispose();
         }
     }
