@@ -234,7 +234,7 @@ namespace DatvTx.Hardware
         {
             var c = _mqtt; _mqtt = null;
             if (c == null) return;
-            try { if (c.IsConnected) c.DisconnectAsync().Wait(1000); } catch { }
+            try { if (c.IsConnected) c.DisconnectAsync(new MQTTnet.Client.MqttClientDisconnectOptions()).Wait(1000); } catch { }
             try { c.Dispose(); } catch { }
         }
 
