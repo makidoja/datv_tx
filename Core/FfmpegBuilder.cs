@@ -267,8 +267,19 @@ namespace DatvTx.Core
             if (string.IsNullOrEmpty(url) || !url.StartsWith("udp://", StringComparison.OrdinalIgnoreCase) || tsBitrateK <= 0) return url;
             if (url.IndexOf("bitrate=", StringComparison.OrdinalIgnoreCase) >= 0) return url;
             long bps = (long)Math.Round(tsBitrateK * 1000 * 1.02);
-            if (url.IndexOf("fifo_size=", StringComparison.OrdinalIgnoreCase) < 0) url += (url.Contains("?") ? "&" : "?") + "fifo_size=10M";
-            return url + (url.Contains("?") ? "&" : "?") + "bitrate=" + bps.ToString(CultureInfo.InvariantCulture) + "&burst_bits=" + (1316 * 8 * 2);
+            // With bitrate= FFmpeg really allocates the fifo, and fifo_size counts 188-byte packets: "50M" would be
+            // ~9 GB and fails (Cannot allocate memory). Use about 4 s of stream instead.
+            long fifo = Math.Max(20000, (long)(tsBitrateK * 1000 * 4 / 8 / 188));
+            int q = url.IndexOf('?');
+            string head = q < 0 ? url : url.Substring(0, q);
+            var parts = new System.Collections.Generic.List<string>();
+            if (q >= 0)
+                foreach (var kv in url.Substring(q + 1).Split('&'))
+                    if (kv.Length > 0 && !kv.StartsWith("fifo_size=", StringComparison.OrdinalIgnoreCase)) parts.Add(kv);
+            parts.Add("fifo_size=" + fifo.ToString(CultureInfo.InvariantCulture));
+            parts.Add("bitrate=" + bps.ToString(CultureInfo.InvariantCulture));
+            parts.Add("burst_bits=" + (1316 * 8 * 2).ToString(CultureInfo.InvariantCulture));
+            return head + "?" + string.Join("&", parts);
         }
 
         public static string StreamUrl(string host, int port, StreamProtocol protocol, int fifoMb)

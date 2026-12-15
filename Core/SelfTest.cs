@@ -367,7 +367,7 @@ namespace DatvTx.Core
             int fail = 0;
             void Check(bool ok, string what) { log.AppendLine((ok ? "PASS " : "FAIL ") + "Paced UDP " + what); if (!ok) fail++; }
             string u = FfmpegBuilder.Paced("udp://192.168.1.50:10000?pkt_size=1316&overrun_nonfatal=1&fifo_size=8M", 437.5);
-            Check(u.EndsWith("&bitrate=446250&burst_bits=21056", StringComparison.Ordinal), "URL " + u);
+            Check(u == "udp://192.168.1.50:10000?pkt_size=1316&overrun_nonfatal=1&fifo_size=20000&bitrate=446250&burst_bits=21056", "URL " + u);
             Check(FfmpegBuilder.Paced("srt://1.2.3.4:9000", 400) == "srt://1.2.3.4:9000", "only UDP is paced");
             try
             {
