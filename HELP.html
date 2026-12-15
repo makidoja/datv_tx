@@ -113,9 +113,21 @@ DATV-TX can be watched and controlled from other programs over MQTT (see <a href
   <tr><td>HackRF One</td><td>—</td><td>Windows: WinUSB driver via Zadig. Linux: <code>sudo apt install hackrf</code>.</td></tr>
   <tr><td>BATC Muntjac</td><td>COM port, or blank to find it.</td><td>DVB-S2 QPSK / 8PSK, 125–1000 kS. "23" means COM23.</td></tr>
   <tr><td>ESP32-C3 (SP8ESA ESP32-DATV firmware)</td><td>COM port, or blank to find it.</td><td>Flash the firmware with C3CAST. DVB-S2 QPSK on 13 cm, roll-off 0.35. Needs filtering and a PA on air. Close C3CAST before START.</td></tr>
-  <tr><td>Local test</td><td>—</td><td>Nothing is transmitted: use it to try the encoder and watch the stream.</td></tr>
+  <tr><td>Local test</td><td>—</td><td>Sends the transport stream to a UDP address (Local test address): to try the encoder and watch the stream, or to feed another transmitter such as a Portsdown (see below).</td></tr>
 </table>
 <p class="muted">Linux: for a Muntjac or ESP32-C3 on USB, add yourself to the dialout group (<code>sudo usermod -aG dialout $USER</code>), then log out and back in.</p>
+
+<h3 id="portsdown">Feeding a Portsdown (IPTS in)</h3>
+<p>A Portsdown 4 can transmit a stream from DATV-TX: on the Portsdown choose Encoder <b>IPTS in</b>; in DATV-TX use a
+<b>Local test</b> radio with the Local test address <code>udp://&lt;Portsdown IP&gt;:10000</code>.</p>
+<ul>
+  <li>Set DATV-TX's DVB tab (mode, constellation, symbol rate, FEC) <b>the same as the Portsdown</b>. The Portsdown's
+  Menu 2 → Info shows the TS bitrate it expects; DATV-TX's log shows the one it sends. If DATV-TX sends more, the
+  Portsdown drops packets and the picture breaks up or never appears while the sound carries on.</li>
+  <li><b>Pace UDP output</b> (in the radio's settings, on by default) sends the stream evenly instead of a burst per
+  frame. Without it the Portsdown can lose the large keyframes: sound, but no picture.</li>
+  <li>With a Pluto on the Portsdown, use H.264.</li>
+</ul>
 
 <h2 id="radios">Radios</h2>
 <p>The <b>RADIOS</b> tab keeps a list of your radios, each with its own hardware settings: type, IP address or USB port,
@@ -301,6 +313,7 @@ The details are those at START.</p>
   <tr><td>Remote control: START or PTT ignored</td><td>Tick Settings → Remote control → <i>Allow transmit commands</i>. The reason is published on <code>&lt;base&gt;/reply</code> and in the log.</td></tr>
   <tr><td>Network SRT: no picture</td><td>Press START in DATV-TX before Start Streaming in OBS, check OBS's server is <code>srt://&lt;DATV-TX PC address&gt;:9000</code>, and allow port 9000 (UDP) through the firewall.</td></tr>
   <tr><td>Sub-stream: Home Assistant shows nothing</td><td>Check the address in the log after START, that port 8554 (TCP) is allowed through the PC's firewall, and try the address in VLC first. If the PC is busy, lower the sub-stream size or frame rate, or use a graphics-card encoder.</td></tr>
+  <tr><td>Portsdown: sound but no picture</td><td>Match the DVB tab to the Portsdown's settings (its Menu 2 → Info shows the TS bitrate it expects), keep <i>Pace UDP output</i> on in the radio's settings, and use H.264 if the Portsdown drives a Pluto. See <a href="#portsdown">Feeding a Portsdown</a>.</td></tr>
   <tr><td>Linux: no menu entry after install</td><td>Log out and back in, or run <code>~/.local/bin/datvtx</code>.</td></tr>
 </table>
 

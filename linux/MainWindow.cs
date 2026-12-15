@@ -1652,6 +1652,11 @@ namespace DatvTx.LinuxUi
                 if (_s.Mode == RunMode.Encode)
                 {
                     string url = StartRelay(_tx.StreamUrl());
+                    if (_s.Hardware == HardwareType.LocalTest && _s.PaceUdp)
+                    {
+                        url = FfmpegBuilder.Paced(url, plan.TsBitrateK);
+                        AppendLog("UDP output paced at " + plan.TsBitrateK.ToString("0", Inv) + " kbit/s. For a Portsdown (IPTS in, port 10000) set the DVB tab's mode, SR and FEC the same as the Portsdown; its Menu 2 → Info shows the TS bitrate it expects.");
+                    }
                     string args = FfmpegBuilder.BuildArgs(p, es, plan, url);
                     AppendLog("ffmpeg " + args);
                     _ffmpeg.Start(_s.FfmpegExeFor(p.Codec), args);

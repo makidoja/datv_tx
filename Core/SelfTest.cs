@@ -216,6 +216,7 @@ namespace DatvTx.Core
             failures += RemoteMqttTest(log);
             failures += SubStreamTest(s, log);
             failures += RadioProfilesTest(log);
+            failures += PacedUdpTest(s, log);
 
             // Pluto MQTT topics use only the callsign; the service name keeps the full text
             foreach (var c in new[] { new[] { "ON6AJ - ALEX", "ON6AJ" }, new[] { "M0CKE", "M0CKE" }, new[] { "G4ABC/P portable", "G4ABC/P" }, new[] { " PA3XYZ (Jan)", "PA3XYZ" } })
@@ -360,6 +361,54 @@ namespace DatvTx.Core
         }
 
         /// <summary>The stream relay passes every packet to the radio, and copies to the monitor only while monitoring.</summary>
+        /// <summary>Paced UDP (Local test → Portsdown): a 1 s-GOP stream should arrive evenly, not in keyframe bursts.</summary>
+        private static int PacedUdpTest(AppSettings app, System.Text.StringBuilder log)
+        {
+            int fail = 0;
+            void Check(bool ok, string what) { log.AppendLine((ok ? "PASS " : "FAIL ") + "Paced UDP " + what); if (!ok) fail++; }
+            string u = FfmpegBuilder.Paced("udp://192.168.1.50:10000?pkt_size=1316&overrun_nonfatal=1&fifo_size=8M", 437.5);
+            Check(u.EndsWith("&bitrate=446250&burst_bits=21056", StringComparison.Ordinal), "URL " + u);
+            Check(FfmpegBuilder.Paced("srt://1.2.3.4:9000", 400) == "srt://1.2.3.4:9000", "only UDP is paced");
+            try
+            {
+                Func<bool, double> run = paced =>
+                {
+                    using (var rx = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0)))
+                    {
+                        rx.Client.ReceiveBufferSize = 8 << 20;
+                        int port = ((System.Net.IPEndPoint)rx.Client.LocalEndPoint).Port;
+                        string url = "udp://127.0.0.1:" + port + "?pkt_size=1316";
+                        if (paced) url = FfmpegBuilder.Paced(url, 1000);
+                        var psi = new ProcessStartInfo(app.FfmpegExe, "-hide_banner -loglevel error -re -f lavfi -i testsrc2=size=1280x720:rate=25 -t 6 "
+                            + "-c:v libx264 -preset ultrafast -g 25 -b:v 800k -maxrate 800k -bufsize 1600k -f mpegts -muxrate 1000k \"" + url + "\"")
+                        { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
+                        var p = Process.Start(psi); p.BeginErrorReadLine(); p.BeginOutputReadLine();
+                        var sw = Stopwatch.StartNew();
+                        var bins = new Dictionary<long, long>();
+                        rx.Client.ReceiveTimeout = 1500;
+                        var ep = new System.Net.IPEndPoint(System.Net.IPAddress.Any, 0);
+                        while (sw.ElapsedMilliseconds < 9000)
+                        {
+                            byte[] b;
+                            try { b = rx.Receive(ref ep); } catch { if (p.HasExited) break; continue; }
+                            long bin = sw.ElapsedMilliseconds / 20;
+                            long v; bins.TryGetValue(bin, out v); bins[bin] = v + b.Length;
+                        }
+                        try { if (!p.HasExited) p.Kill(); } catch { }
+                        var vals = bins.Where(kv => kv.Key > 100).Select(kv => (double)kv.Value).ToList();   // skip the first 2 s
+                        if (vals.Count == 0) return 0;
+                        double avg = vals.Sum() / Math.Max(1, (bins.Keys.Max() - 100));
+                        return vals.Max() / Math.Max(1, avg);
+                    }
+                };
+                double burstRaw = run(false), burstPaced = run(true);
+                log.AppendLine("  peak/average per 20 ms: unpaced " + burstRaw.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + ", paced " + burstPaced.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+                Check(burstPaced > 0 && burstPaced < 3.0, "evenly sent (peak/average " + burstPaced.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + ")");
+            }
+            catch (Exception ex) { Check(false, "test crashed: " + ex.Message); }
+            return fail;
+        }
+
         /// <summary>Radio profiles: first-run migration, switching, memories, and a settings file round trip.</summary>
         private static int RadioProfilesTest(System.Text.StringBuilder log)
         {

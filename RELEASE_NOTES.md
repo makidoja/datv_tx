@@ -1,3 +1,11 @@
+## DATV-TX v1.5.2
+
+### Fixed
+- **Portsdown (IPTS in, port 10000) sometimes got sound but no picture.** The UDP stream went out in a burst per video
+  frame and the Portsdown lost the big keyframes. Local test UDP output is now paced evenly at the TS bitrate
+  (radio setting *Pace UDP output*, on by default), and the log reminds you to match the DVB settings to the
+  Portsdown. New HELP section: Feeding a Portsdown.
+
 ## DATV-TX v1.5.1
 
 ### Fixed

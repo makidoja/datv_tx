@@ -86,6 +86,9 @@ namespace DatvTx.Core
         [JsonConverter(typeof(StringEnumConverter))]
         public StreamProtocol Protocol { get; set; } = StreamProtocol.Udp;
 
+        [Category("2 Hardware"), DisplayName("Pace UDP output (Local test)"), Description("Send the stream at an even rate instead of in bursts. Needed for a Portsdown's IPTS input and other receivers with small buffers.")]
+        public bool PaceUdp { get; set; } = true;
+
         [Category("2 Hardware"), DisplayName("Local test address"), Description("Where the stream goes in Local test mode.")]
         public string LocalTestUrl { get; set; } = "udp://230.0.0.10:10000";
 

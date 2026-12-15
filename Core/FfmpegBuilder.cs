@@ -257,6 +257,20 @@ namespace DatvTx.Core
         }
 
         /// <summary>UDP/SRT URL with the packet options the script uses.</summary>
+        /// <summary>
+        /// Makes FFmpeg send UDP at an even rate (just above the TS bitrate) instead of a burst per video frame.
+        /// Receivers with small buffers, like a Portsdown's IPTS input on port 10000, lose the big keyframe bursts
+        /// otherwise: audio gets through but the picture never starts.
+        /// </summary>
+        public static string Paced(string url, double tsBitrateK)
+        {
+            if (string.IsNullOrEmpty(url) || !url.StartsWith("udp://", StringComparison.OrdinalIgnoreCase) || tsBitrateK <= 0) return url;
+            if (url.IndexOf("bitrate=", StringComparison.OrdinalIgnoreCase) >= 0) return url;
+            long bps = (long)Math.Round(tsBitrateK * 1000 * 1.02);
+            if (url.IndexOf("fifo_size=", StringComparison.OrdinalIgnoreCase) < 0) url += (url.Contains("?") ? "&" : "?") + "fifo_size=10M";
+            return url + (url.Contains("?") ? "&" : "?") + "bitrate=" + bps.ToString(CultureInfo.InvariantCulture) + "&burst_bits=" + (1316 * 8 * 2);
+        }
+
         public static string StreamUrl(string host, int port, StreamProtocol protocol, int fifoMb)
         {
             if (protocol == StreamProtocol.Srt)
