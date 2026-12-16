@@ -1,6 +1,6 @@
-## DATV-TX v1.6.0-beta
+## DATV-TX v1.6.0
 
-### Changed (beta: please test START, PTT, power, STOP, MQTT and radio switching on your radios)
+### Changed
 - **Windows and Linux now share one controller** for everything apart from drawing the window: START / STOP / PTT,
   the encoder, the stream relay, amplifier outputs, the sub-stream, MQTT remote control, radios and memories, live
   power and frequency changes, logging and exit. About 800 lines of duplicated code are gone, and the two versions
