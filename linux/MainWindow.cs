@@ -37,6 +37,7 @@ namespace DatvTx.LinuxUi
         private DatvTx.Core.Av1.Av1MonitorBridge _av1Bridge;   // AV1 monitor: TS -> Matroska for the player
         private StreamRelay _relay;
         private DatvTx.Core.Outputs.OutputController _outputs;   // relays / Arduino pins for amplifier control
+        private static Action<string> _internalError;              // UI() is static: where its errors go
         private LogSink _logSink;                                   // log file, written in the background
         private readonly RepeatFilter _ffRepeat = new RepeatFilter();
         private DatvTx.Core.Remote.MqttRemote _remote;            // MQTT remote control / status
@@ -121,6 +122,7 @@ namespace DatvTx.LinuxUi
             if (_s.CompactMode && !demo) SetCompact(true);
             ApplyTopMost();
 
+            _internalError = WriteLogFile;
             _ffmpeg.Log += l => UI(() =>
             {
                 foreach (var shown in _ffRepeat.Filter(l)) AppendLog(shown);   // x265 VBV warnings etc. come in floods
@@ -2081,7 +2083,7 @@ namespace DatvTx.LinuxUi
 
         private static void UI(Action a)
         {
-            Action safe = () => { try { a(); } catch (Exception ex) { WriteLogFile("Internal error: " + ex); } };
+            Action safe = () => { try { a(); } catch (Exception ex) { var w = _internalError; if (w != null) w("Internal error: " + ex); } };
             if (Dispatcher.UIThread.CheckAccess()) safe();
             else Dispatcher.UIThread.Post(safe);
         }
