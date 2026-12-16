@@ -1,3 +1,15 @@
+## DATV-TX v1.5.3
+
+### Improved
+- **Smoother window when FFmpeg is chatty**: the log file is written in the background, and FFmpeg messages that
+  repeat with only the numbers changing (e.g. x265 "VBV underflow") are shown once with a count. On Linux, log lines
+  that arrive together are added in one go.
+- **Faster, safer exit**: amplifier outputs go off first, then MQTT, the sub-stream, the encoder and the radio are
+  closed side by side with a 3-second limit, so an unanswering radio or broker can't hang the window.
+- **Errors no longer disappear**: failed settings saves, a failed PTT OFF at STOP and internal errors are now logged.
+- Builds use a fixed MediaMTX version (and can pin FFmpeg), so a new outside release can't change a build by surprise.
+- The sub-stream copy no longer creates a new object per packet.
+
 ## DATV-TX v1.5.2
 
 ### Fixed

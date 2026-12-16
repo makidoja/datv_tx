@@ -37,6 +37,8 @@ namespace DatvTx.LinuxUi
         private DatvTx.Core.Av1.Av1MonitorBridge _av1Bridge;   // AV1 monitor: TS -> Matroska for the player
         private StreamRelay _relay;
         private DatvTx.Core.Outputs.OutputController _outputs;   // relays / Arduino pins for amplifier control
+        private LogSink _logSink;                                   // log file, written in the background
+        private readonly RepeatFilter _ffRepeat = new RepeatFilter();
         private DatvTx.Core.Remote.MqttRemote _remote;            // MQTT remote control / status
         private SubStream _sub;                                    // small re-encode for remote viewing (RTSP)   // encoder -> DATV-TX -> radio (and the monitor player)
         private bool _running, _busy, _ptt, _loading, _closing;
@@ -121,7 +123,7 @@ namespace DatvTx.LinuxUi
 
             _ffmpeg.Log += l => UI(() =>
             {
-                AppendLog(l);
+                foreach (var shown in _ffRepeat.Filter(l)) AppendLog(shown);   // x265 VBV warnings etc. come in floods
                 if (l.IndexOf("required nvenc API version", StringComparison.OrdinalIgnoreCase) >= 0)
                     AppendLog(">> Your NVIDIA driver is older than this FFmpeg needs. Update the driver, or set Settings → FFmpeg folder to another FFmpeg build.");
                 else if (l.IndexOf("Cannot load libcuda", StringComparison.OrdinalIgnoreCase) >= 0 || l.IndexOf("No capable devices found", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -304,7 +306,7 @@ namespace DatvTx.LinuxUi
             MinHeight = compact ? 560 : 820;
             Width = compact ? Math.Max(300, _s.CompactWidth) : Math.Max(960, _s.NormalWidth);
             Height = compact ? Math.Max(560, _s.CompactHeight) : Math.Max(820, _s.NormalHeight);
-            try { _s.Save(); } catch { }
+            SaveSettings();
         }
 
         // ------------------------------------------------------------------ tabs
@@ -648,10 +650,10 @@ namespace DatvTx.LinuxUi
             string name = (_txtRadioName.Text ?? "").Trim();
             r.Name = NewRadioName(name.Length > 0 && !_s.Radios.Any(x => x.Name == name) ? name : "New radio");
             _s.Radios.Add(r);
-            try { _s.Save(); } catch { }
+            SaveSettings();
             RefreshRadios();
             _lstRadio.SelectedItem = r;
-            if (!await EditRadio(r, true)) { _s.Radios.Remove(r); try { _s.Save(); } catch { } RefreshRadios(); }
+            if (!await EditRadio(r, true)) { _s.Radios.Remove(r); SaveSettings(); RefreshRadios(); }
         }
 
         private Task<bool> EditRadio() { return EditRadio(_lstRadio.SelectedItem as RadioProfile, false); }
@@ -682,7 +684,7 @@ namespace DatvTx.LinuxUi
             string name = (_txtRadioName.Text ?? "").Trim();
             if (r == null || name.Length == 0) { AppendLog("Select a radio and type its new name."); return; }
             r.Name = name;
-            try { _s.Save(); } catch { }
+            SaveSettings();
             RefreshRadios(); RefreshMemories();
         }
 
@@ -694,7 +696,7 @@ namespace DatvTx.LinuxUi
             if (!await Dialogs.Show(this, "Delete radio \"" + r.Name + "\"? Memories saved with it will use whichever radio is selected.", true)) return;
             _s.Radios.Remove(r);
             foreach (var m in _s.Memories) if (m != null && m.RadioId == r.Id) m.RadioId = "";
-            try { _s.Save(); } catch { }
+            SaveSettings();
             RefreshRadios(); RefreshMemories();
         }
 
@@ -771,7 +773,7 @@ namespace DatvTx.LinuxUi
             var top = new LTheme.FieldGrid(130);
             var delay = new NumericUpDown { Minimum = 0, Maximum = 120, Increment = 0.5m, FormatString = "0.0", Value = (decimal)Math.Max(0, Math.Min(120, _s.OutputDelaySeconds)),
                                             Background = LTheme.B(LTheme.Surface2), Foreground = LTheme.B(LTheme.Text), BorderBrush = LTheme.B(LTheme.SoftBorder), CornerRadius = new CornerRadius(LTheme.Radius), Width = 140, HorizontalAlignment = HorizontalAlignment.Left };
-            delay.ValueChanged += (o, e) => { _s.OutputDelaySeconds = (double)(delay.Value ?? 0); try { _s.Save(); } catch { } };
+            delay.ValueChanged += (o, e) => { _s.OutputDelaySeconds = (double)(delay.Value ?? 0); SaveSettings(); };
             top.Add("Delay (s)", delay);
 
             var port = LTheme.Edit();
@@ -782,7 +784,7 @@ namespace DatvTx.LinuxUi
             {
                 if ((_s.ArduinoPort ?? "") == (port.Text ?? "").Trim()) return;
                 _s.ArduinoPort = (port.Text ?? "").Trim();
-                try { _s.Save(); } catch { }
+                SaveSettings();
                 if (!_running) Outputs.Reset();
             };
             top.Add("Arduino port", port);
@@ -817,7 +819,7 @@ namespace DatvTx.LinuxUi
                         bool v = cb.IsChecked == true;
                         var rr = Rule(ch);   // _s is replaced when Settings is saved
                         if (which == 0) rr.Start = v; else if (which == 1) rr.Delayed = v; else rr.Ptt = v;
-                        try { _s.Save(); } catch { }
+                        SaveSettings();
                         if (!_running) Outputs.Reset();
                     };
                     put(cb, row, c + 1);
@@ -953,7 +955,7 @@ namespace DatvTx.LinuxUi
             var titleRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,6,Auto"), Height = 32, Margin = new Thickness(0, 0, 0, 6) };
             titleRow.Children.Add(LTheme.Label("TRANSMIT", 13.5, true, LTheme.Text));
             _btnTop = LTheme.Button("ON TOP"); _btnTop.FontSize = 11; _btnTop.Width = 66;
-            _btnTop.Click += (s, e) => { _s.AlwaysOnTop = !_s.AlwaysOnTop; ApplyTopMost(); try { _s.Save(); } catch { } };
+            _btnTop.Click += (s, e) => { _s.AlwaysOnTop = !_s.AlwaysOnTop; ApplyTopMost(); SaveSettings(); };
             _btnCompact = LTheme.Button("COMPACT"); _btnCompact.FontSize = 11; _btnCompact.Width = 84;
             _btnCompact.Click += (s, e) => SetCompact(!_compact);
             Grid.SetColumn(_btnTop, 1);
@@ -1281,7 +1283,7 @@ namespace DatvTx.LinuxUi
             if (m == null) return;
             if (!await Dialogs.Show(this, "Delete memory \"" + m.Name + "\"?", true)) return;
             _s.Memories.Remove(m);
-            try { _s.Save(); } catch { }
+            SaveSettings();
             RefreshMemories();
         }
 
@@ -1626,7 +1628,7 @@ namespace DatvTx.LinuxUi
 
             _busy = true; UpdateHeader();
             _s.LastRun = p.Clone();
-            try { _s.Save(); } catch { }
+            SaveSettings();
 
             try
             {
@@ -1680,9 +1682,9 @@ namespace DatvTx.LinuxUi
             catch (Exception ex)
             {
                 AppendLog("Start failed: " + ex.Message);
-                try { await _ffmpeg.StopAsync(); } catch { }
+                try { await _ffmpeg.StopAsync(); } catch (Exception e2) { AppendLog("Stopping the encoder: " + e2.Message); }
                 StopRelay();
-                try { await _tx.ShutdownAsync(); } catch { }
+                try { await _tx.ShutdownAsync(); } catch (Exception e2) { AppendLog("Stopping the radio: " + e2.Message); }
                 _running = false;
             }
             finally
@@ -1697,9 +1699,10 @@ namespace DatvTx.LinuxUi
             _busy = true; UpdateHeader();
             Outputs.OnStop();   // amplifier off first
             StopSubStream();
+            var repeated = _ffRepeat.Flush(); if (repeated != null) AppendLog(repeated);
             try
             {
-                if (_ptt && _tx.SupportsPtt) { try { await _tx.SetPttAsync(false); } catch { } }
+                if (_ptt && _tx.SupportsPtt) { try { await _tx.SetPttAsync(false); } catch (Exception e2) { AppendLog("PTT OFF failed: " + e2.Message + " - check the radio is off air."); } }
                 await _ffmpeg.StopAsync();
                 ClosePlayer();
                 StopRelay();
@@ -2029,41 +2032,58 @@ namespace DatvTx.LinuxUi
         private void AppendLog(string line)
         {
             if (_remote != null) _remote.PublishLog(line);
-            if (_log == null) return;
-            string t = _log.Text ?? "";
-            if (t.Length > 60000) t = t.Substring(t.Length - 30000);
-            _log.Text = t + DateTime.Now.ToString("HH:mm:ss ") + line + "\n";
-            _log.CaretIndex = _log.Text.Length;
             WriteLogFile(line);
+            if (_log == null) return;
+            // Setting a TextBox's whole text re-lays it out, so lines that arrive together go in with one update.
+            _logPending.Append(DateTime.Now.ToString("HH:mm:ss ")).Append(line).Append('\n');
+            if (_logFlushQueued) return;
+            _logFlushQueued = true;
+            Dispatcher.UIThread.Post(FlushLog, DispatcherPriority.Background);
+        }
+
+        private readonly System.Text.StringBuilder _logPending = new System.Text.StringBuilder();
+        private bool _logFlushQueued;
+
+        private void FlushLog()
+        {
+            _logFlushQueued = false;
+            if (_log == null || _logPending.Length == 0) return;
+            string t = (_log.Text ?? "") + _logPending.ToString();
+            _logPending.Clear();
+            if (t.Length > 60000) t = t.Substring(t.Length - 30000);
+            _log.Text = t;
+            _log.CaretIndex = t.Length;
         }
 
         public static string LogFolder { get { return Path.Combine(Path.GetDirectoryName(AppSettings.SettingsPath), "logs"); } }
 
-        private bool _logPruned;
+        private bool _saveFailTold;
+
+        /// <summary>Saves the settings; a failure is logged (once) rather than lost.</summary>
+        private void SaveSettings()
+        {
+            try { _s.Save(); _saveFailTold = false; }
+            catch (Exception ex)
+            {
+                if (_saveFailTold) return;
+                _saveFailTold = true;
+                AppendLog("Could not save settings: " + ex.Message);
+            }
+        }
 
         private void WriteLogFile(string line)
         {
             if (_demo) return;
-            try
-            {
-                Directory.CreateDirectory(LogFolder);
-                string file = Path.Combine(LogFolder, "datvtx-" + DateTime.Now.ToString("yyyy-MM-dd") + ".log");
-                if (!_logPruned)
-                {
-                    _logPruned = true;
-                    foreach (var f in Directory.GetFiles(LogFolder, "datvtx-*.log"))
-                        if (File.GetLastWriteTime(f) < DateTime.Now.AddDays(-14)) File.Delete(f);
-                    File.AppendAllText(file, "\n==== DATV-TX " + Program.Version + " (Linux) started " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " ====\n");
-                }
-                File.AppendAllText(file, DateTime.Now.ToString("HH:mm:ss ") + line + "\n");
-            }
-            catch { }
+            if (_logSink == null)
+                _logSink = new LogSink(LogFolder, "==== DATV-TX " + Program.Version + " (Linux) started " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " ====");
+            _logSink.Write(line);
         }
 
         private static void UI(Action a)
         {
-            if (Dispatcher.UIThread.CheckAccess()) { try { a(); } catch { } }
-            else Dispatcher.UIThread.Post(() => { try { a(); } catch { } });
+            Action safe = () => { try { a(); } catch (Exception ex) { WriteLogFile("Internal error: " + ex); } };
+            if (Dispatcher.UIThread.CheckAccess()) safe();
+            else Dispatcher.UIThread.Post(safe);
         }
 
         private async void OnClosing(object sender, WindowClosingEventArgs e)
@@ -2086,11 +2106,17 @@ namespace DatvTx.LinuxUi
             _uiTimer.Stop();
             _spectrum.Stop();
             ClosePlayer();
+            // amplifier outputs off first and in full, then everything else side by side, 3 s at most
             if (_outputs != null) { try { _outputs.Dispose(); } catch { } }
-            if (_remote != null) { try { _remote.Dispose(); } catch { } }
-            StopSubStream();
-            _ffmpeg.Dispose();
-            if (_tx != null) { try { await _tx.DisconnectAsync(); } catch { } _tx.Dispose(); }
+            var tx = _tx; var remote = _remote; var sub = _sub; _sub = null;
+            if (_relay != null) _relay.CopyPort = 0;
+            Shutdown.RunAll(TimeSpan.FromSeconds(3),
+                () => { if (remote != null) remote.Dispose(); },
+                () => { if (sub != null) sub.Dispose(); },
+                () => _ffmpeg.Dispose(),
+                () => { if (tx != null) { try { tx.DisconnectAsync().Wait(2500); } catch { } tx.Dispose(); } });
+            var flushed = _ffRepeat.Flush(); if (flushed != null) WriteLogFile(flushed);
+            if (_logSink != null) _logSink.Dispose();
         }
     }
 }

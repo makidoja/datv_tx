@@ -87,6 +87,7 @@ namespace DatvTx.Core
         private void Run()
         {
             var buf = new byte[65536];
+            IPEndPoint copyTo = null;
             while (!_stop)
             {
                 int n;
@@ -115,7 +116,8 @@ namespace DatvTx.Core
                 int cp = CopyPort;
                 if (cp > 0)
                 {
-                    try { _mon.SendTo(buf, 0, n, SocketFlags.None, new IPEndPoint(IPAddress.Loopback, cp)); }
+                    if (copyTo == null || copyTo.Port != cp) copyTo = new IPEndPoint(IPAddress.Loopback, cp);   // not one per packet
+                    try { _mon.SendTo(buf, 0, n, SocketFlags.None, copyTo); }
                     catch (ObjectDisposedException) { break; }
                     catch (SocketException) { }
                 }

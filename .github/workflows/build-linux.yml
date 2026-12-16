@@ -71,7 +71,8 @@ jobs:
           cp modhelper/build-linux/datvtx_mod out-linux/
           # MediaMTX: RTSP server for the sub-stream
           mkdir -p out-linux/mediamtx mtx
-          gh release download -R bluenviron/mediamtx --pattern '*_linux_amd64.tar.gz' -D mtx
+          mtag=$(sed -n 's/^mediamtx=//p' .github/tools.txt | tr -d '[:space:]')
+          gh release download "$mtag" -R bluenviron/mediamtx --pattern '*_linux_amd64.tar.gz' -D mtx
           echo "MediaMTX: $(ls mtx)"
           tar -xzf mtx/*.tar.gz -C out-linux/mediamtx
           rm -f out-linux/mediamtx/mediamtx.yml

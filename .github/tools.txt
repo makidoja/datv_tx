@@ -1,0 +1,5 @@
+# Versions of the outside tools bundled into each build. Change on purpose, then check the self-tests pass.
+# ffmpeg: a BtbN/FFmpeg-Builds "autobuild-…" release tag (master build), or "latest"
+ffmpeg=latest
+# mediamtx: a bluenviron/mediamtx release tag
+mediamtx=v1.22.1
