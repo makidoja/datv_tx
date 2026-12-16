@@ -1,0 +1,661 @@
+using System;
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using DatvTx.Core.Outputs;
+using DatvTx.Core.Remote;
+using DatvTx.Hardware;
+
+namespace DatvTx.Core
+{
+    /// <summary>What the controller needs from a window (Windows Forms or Avalonia). All calls are made on the UI thread.</summary>
+    public interface ITxHost
+    {
+        /// <summary>Runs <paramref name="a"/> on the UI thread (straight away if already on it).</summary>
+        void Post(Action a);
+        /// <summary>Adds a line to the log box.</summary>
+        void ShowLog(string line);
+        TxParams ReadParams();
+        void ApplyParams(TxParams p);
+        void ShowPlan(TxParams p, EncodePlan plan);
+        double SliderGainDb();
+        void SetGainSlider(double db);
+        /// <summary>Running / PTT / connection changed: refresh the header and buttons.</summary>
+        void StateChanged();
+        /// <summary>A new transmitter was made: refresh roll-offs, labels and the power range.</summary>
+        void TransmitterChanged();
+        /// <summary>Transmission stopped: clear live figures, recalculate.</summary>
+        void Stopped();
+        Task Warn(string message);
+        bool MonitorPlaying { get; }
+        void OpenMonitor();
+        void CloseMonitor();
+        /// <summary>The relay is stopping: drop anything reading from it (the AV1 monitor bridge).</summary>
+        void RelayStopping();
+        void RadiosChanged();
+        string VersionText { get; }
+        /// <summary>True while the window is filling its controls (changes then are not user changes).</summary>
+        bool Loading { get; }
+    }
+
+    /// <summary>
+    /// Everything DATV-TX does apart from drawing the window: START / STOP / PTT, the encoder, the relay,
+    /// amplifier outputs, the sub-stream, MQTT remote control, radios and memories, live power and frequency,
+    /// logging and shutdown. Shared by the Windows and Linux windows so both behave the same.
+    /// </summary>
+    public sealed class TxController
+    {
+        private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+        private readonly ITxHost _h;
+        private LogSink _logSink;
+        private readonly RepeatFilter _ffRepeat = new RepeatFilter();
+        private OutputController _outputs;
+        private DateTime _whyNotLiveAt;
+        private bool _saveFailTold;
+
+        public TxController(AppSettings s, ITxHost host)
+        {
+            S = s;
+            _h = host;
+            Ffmpeg.Log += l => _h.Post(() =>
+            {
+                foreach (var shown in _ffRepeat.Filter(l)) Log(shown);   // x265 VBV warnings etc. come in floods
+                string hint = FfmpegHint(l);
+                if (hint != null) Log(">> " + hint);
+            });
+            Ffmpeg.Stats += st => { LastStats = st; };
+            Ffmpeg.Exited += code => _h.Post(() => OnEncoderExited(code));
+        }
+
+        public AppSettings S { get; set; }
+        public Transmitter Tx { get; private set; }
+        public FfmpegRunner Ffmpeg { get; } = new FfmpegRunner();
+        public StreamRelay Relay { get; private set; }
+        public MqttRemote Remote { get; private set; }
+        public SubStream Sub { get; private set; }
+        public bool Running { get; private set; }
+        public bool Ptt { get; private set; }
+        public bool Busy { get; private set; }
+        public TxParams Active { get; private set; }
+        public EncoderStats LastStats { get; private set; }
+        public ConcurrentDictionary<string, string> Telemetry { get; } = new ConcurrentDictionary<string, string>();
+        public string RemoteMemory { get; set; }
+        /// <summary>Set false for screenshots / demos: no log file.</summary>
+        public bool WriteLogFiles { get; set; } = true;
+
+        public OutputController Outputs
+        {
+            get { return _outputs ?? (_outputs = new OutputController(S, t => _h.Post(() => Log(t)))); }
+        }
+
+        // ================================================================== log
+
+        public static string LogFolder { get { return Path.Combine(Path.GetDirectoryName(AppSettings.SettingsPath), "logs"); } }
+
+        /// <summary>Logs a line: log box, log file (in the background) and MQTT. Safe from any thread.</summary>
+        public void Log(string line)
+        {
+            var r = Remote;
+            if (r != null) r.PublishLog(line);
+            WriteLogFile(line);
+            _h.Post(() => _h.ShowLog(line));
+        }
+
+        public void WriteLogFile(string line)
+        {
+            if (!WriteLogFiles) return;
+            if (_logSink == null)
+                _logSink = new LogSink(LogFolder, "==== DATV-TX " + _h.VersionText + (Platform.IsWindows ? "" : " (Linux)") + " started " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " ====");
+            _logSink.Write(line);
+        }
+
+        private static string FfmpegHint(string l)
+        {
+            Func<string, bool> has = t => l.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0;
+            if (has("required nvenc API version"))
+                return "Your NVIDIA driver is older than this FFmpeg needs. Update the driver, or set Settings → FFmpeg folder to another FFmpeg build.";
+            if (has("not supported") && (has("YUV") || has("pixel format")))
+                return "The camera's picture format isn't accepted by this encoder - try a CPU codec (libx265/libx264).";
+            if (Platform.IsWindows)
+            {
+                if (has("Cannot load nvcuda") || has("No capable devices found")) return "No usable NVIDIA GPU found - choose a CPU or other GPU codec.";
+                if (has("Could not run graph"))
+                    return "Windows could not open the camera. Usually another program has it (OBS, Teams, Zoom, the Camera app or a browser tab): close it, or in OBS use Start Virtual Camera and choose OBS Virtual Camera here. Unplugging and replugging the camera also helps.";
+                if (has("amf") && has("Failed")) return "AMD encoder failed - check the AMD graphics driver is installed, or choose a CPU codec.";
+            }
+            else
+            {
+                if (has("Cannot load libcuda") || has("No capable devices found")) return "No usable NVIDIA GPU found - choose a CPU codec, or install the NVIDIA driver.";
+                if (has("Device or resource busy")) return "The camera is in use by another program (OBS, a browser, a video call). Close it, or use OBS's Virtual Camera here.";
+                if (has("Unknown input format") && has("pulse"))
+                    return "This FFmpeg has no PulseAudio input. Install the distribution's FFmpeg (sudo apt install ffmpeg) and leave Settings → FFmpeg folder blank.";
+            }
+            return null;
+        }
+
+        /// <summary>Saves the settings; a failure is logged (once) rather than lost.</summary>
+        public void SaveSettings()
+        {
+            try { S.Save(); _saveFailTold = false; }
+            catch (Exception ex)
+            {
+                if (_saveFailTold) return;
+                _saveFailTold = true;
+                Log("Could not save settings: " + ex.Message);
+            }
+        }
+
+        // ================================================================== transmitter
+
+        public void CreateTransmitter()
+        {
+            if (Tx != null) { var old = Tx; Tx = null; Task.Run(async () => { try { await old.DisconnectAsync(); } catch { } old.Dispose(); }); }
+            var tx = Transmitter.Create(S);
+            tx.Log += m => _h.Post(() => Log(m));
+            tx.ConnectionChanged += () => _h.Post(_h.StateChanged);
+            tx.Telemetry += (k, v) => Telemetry[k] = v;
+            tx.Fault += why => _h.Post(async () =>
+            {
+                if (!Running || Busy) return;
+                Log(why);
+                await StopAsync("Stopped: " + why);
+            });
+            Tx = tx;
+            Telemetry.Clear();
+            _h.TransmitterChanged();
+            _h.StateChanged();
+        }
+
+        public async Task ToggleConnectionAsync()
+        {
+            if (Tx == null || !Tx.NeedsConnection || Busy) return;
+            Busy = true; _h.StateChanged();
+            try
+            {
+                if (Tx.IsConnected) await Tx.DisconnectAsync();
+                else await Tx.ConnectAsync();
+            }
+            catch (Exception ex) { Log("Could not connect to " + S.PlutoIp + ": " + ex.Message); }
+            finally { Busy = false; _h.StateChanged(); }
+        }
+
+        public string Validate(TxParams p)
+        {
+            if (string.IsNullOrWhiteSpace(S.Callsign)) return "Enter your callsign in Settings → Station first.";
+            if (p.SymbolRateKs < 25 || p.SymbolRateKs > 4000) return "Symbol rate must be 25 to 4000 KS.";
+            if (S.ExpertMode && p.Expert != null) { string expertError = p.Expert.Validate(); if (expertError != null) return expertError; }
+            if (p.TxFrequencyMHz < 70 || p.TxFrequencyMHz > 6000) return "TX frequency must be 70 to 6000 MHz.";
+            if (p.GainDb > S.PowerLimitDb) return "Gain is above the power limit (" + S.PowerLimitDb + " dB).";
+            if (S.Mode == RunMode.Encode)
+            {
+                if (!File.Exists(S.FfmpegExe))
+                    return Platform.IsWindows ? "ffmpeg.exe not found in " + S.EffectiveFfmpegFolder + ". Set the FFmpeg folder in Settings."
+                                              : "FFmpeg not found. Install it (sudo apt install ffmpeg) or set the FFmpeg folder in Settings.";
+                if (p.Input == InputType.Capture && string.IsNullOrWhiteSpace(p.VideoDevice)) return "Choose a video device.";
+                if (p.Input == InputType.Capture && string.IsNullOrWhiteSpace(p.AudioDevice)) return "Choose an audio device (a virtual audio cable works if you have no microphone).";
+                if (p.Input == InputType.File && !File.Exists(p.InputFile)) return "Video file not found.";
+                if (!System.Text.RegularExpressions.Regex.IsMatch(p.ImageSize, @"^\d+x\d+$")) return "Resolution must look like 1280x720.";
+            }
+            string hwErr = Tx != null ? Tx.Validate(p) : null;
+            if (hwErr != null) return hwErr;
+            if (S.Mode == RunMode.ControlOnly && !(Tx is PlutoMqttTransmitter || Tx is Pluto0303Transmitter || Tx is SdrHelperTransmitter))
+                return "Control-only mode needs a Pluto with F5OEO MQTT or 0303 firmware, a LimeSDR or a HackRF.";
+            return null;
+        }
+
+        // ================================================================== START / STOP / PTT
+
+        public async Task StartStopAsync(bool remote = false)
+        {
+            if (Busy) return;
+            if (Running) { await StopAsync("Stopped."); return; }
+
+            var p = _h.ReadParams();
+            string err = Validate(p);
+            if (err != null)
+            {
+                Log(err);
+                if (remote) { if (Remote != null) Remote.Reply("START refused: " + err); }
+                else await _h.Warn(err);
+                return;
+            }
+
+            Busy = true; _h.StateChanged();
+            S.LastRun = p.Clone();
+            SaveSettings();
+
+            try
+            {
+                if (S.Mode == RunMode.Encode && p.Input == InputType.Capture)
+                    await ObsLauncher.EnsureRunningAsync(S, p.VideoDevice, m => Log(m));
+
+                if (Tx.NeedsConnection && !Tx.IsConnected)
+                {
+                    Log("Connecting to " + Tx.DisplayName + "...");
+                    await Tx.ConnectAsync();
+                }
+
+                double tsK = DvbCalc.TsBitrateK(p);
+                bool fromDevice = false;
+                var fetched = await Tx.FetchTsBitrateKAsync(p);
+                if (fetched.HasValue) { tsK = fetched.Value; fromDevice = true; }
+                AppSettings es = ExpertParams.Effective(p, S);    // Expert Mode values (checked in Validate)
+                var plan = EncodePlan.Build(p, es, tsK, fromDevice);
+                _h.ShowPlan(p, plan);
+
+                await Tx.ConfigureAsync(p, false);
+                Ptt = false;
+
+                if (S.Mode == RunMode.Encode)
+                {
+                    string url = StartRelay(Tx.StreamUrl());
+                    if (S.Hardware == HardwareType.LocalTest && S.PaceUdp)
+                    {
+                        url = FfmpegBuilder.Paced(url, plan.TsBitrateK);
+                        Log("UDP output paced at " + plan.TsBitrateK.ToString("0", Inv) + " kbit/s. For a Portsdown (IPTS in, port 10000) set the DVB tab's mode, SR and FEC the same as the Portsdown; its Menu 2 → Info shows the TS bitrate it expects.");
+                    }
+                    string args = FfmpegBuilder.BuildArgs(p, es, plan, url);
+                    string exe = S.FfmpegExeFor(p.Codec);
+                    Log((exe != S.FfmpegExe ? "ffmpeg (NVENC compatibility build) " : "ffmpeg ") + args);
+                    Ffmpeg.Start(exe, args);
+                    // Most ffmpeg problems (device busy, bad option) make it exit straight away.
+                    await Task.Delay(2000);
+                    if (!Ffmpeg.IsRunning)
+                        throw new InvalidOperationException("the encoder stopped straight away - see the ffmpeg message above.");
+                    Log("Encoder running -> " + url);
+                    if (S.Hardware == HardwareType.PlutoF5oeoMqtt && string.IsNullOrWhiteSpace(S.CmdRoot) && S.StationCallsign != S.Callsign.Trim())
+                        Log("Pluto addressed as " + S.StationCallsign + " (" + S.EffectiveCmdRoot + "); \"" + S.Callsign.Trim() + "\" is the service name receivers show.");
+                }
+                else
+                {
+                    Log("Control mode: start your external encoder (e.g. OBS) sending MPEG-TS to " + Tx.StreamUrl().Split('?')[0] + " at no more than " + plan.TsBitrateK.ToString("0", Inv) + " kbit/s.");
+                }
+
+                Active = p;
+                Running = true;
+                Outputs.OnStart();
+                if (S.SubStreamEnabled) StartSubStream();
+                Log(Tx.SupportsPtt ? "Ready. Press PTT to go on air." : "Streaming. Transmit is controlled in the radio.");
+            }
+            catch (Exception ex)
+            {
+                Log("Start failed: " + ex.Message);
+                try { await Ffmpeg.StopAsync(); } catch (Exception e2) { Log("Stopping the encoder: " + e2.Message); }
+                StopRelay();
+                try { await Tx.ShutdownAsync(); } catch (Exception e2) { Log("Stopping the radio: " + e2.Message); }
+                Running = false;
+            }
+            finally
+            {
+                Busy = false;
+                _h.StateChanged();
+            }
+        }
+
+        public async Task StopAsync(string reason)
+        {
+            Busy = true; _h.StateChanged();
+            Outputs.OnStop();   // amplifier off first
+            StopSubStream();
+            var repeated = _ffRepeat.Flush(); if (repeated != null) Log(repeated);
+            try
+            {
+                if (Ptt && Tx.SupportsPtt) { try { await Tx.SetPttAsync(false); } catch (Exception e2) { Log("PTT OFF failed: " + e2.Message + " - check the radio is off air."); } }
+                await Ffmpeg.StopAsync();
+                _h.CloseMonitor();
+                StopRelay();
+                await Tx.ShutdownAsync();
+            }
+            catch (Exception ex) { Log("Stop: " + ex.Message); }
+            finally
+            {
+                Ptt = false;
+                Running = false;
+                Active = null;
+                Busy = false;
+                LastStats = null;
+                Log(reason);
+                _h.Stopped();
+                _h.StateChanged();
+            }
+        }
+
+        private async void OnEncoderExited(int code)
+        {
+            if (!Running || Busy) return;
+            Log("Encoder exited (code " + code + "). Muting the transmitter for safety.");
+            await StopAsync("Stopped because the encoder exited. Check the log above for the ffmpeg error.");
+        }
+
+        public async Task TogglePttAsync(bool? set = null)
+        {
+            if (!Running || !Tx.SupportsPtt || Busy) return;
+            bool want = set ?? !Ptt;
+            if (want == Ptt) return;
+            try
+            {
+                if (!want) Outputs.OnPtt(false);   // amplifier off before the RF stops
+                await Tx.SetPttAsync(want);
+                Ptt = want;
+                if (want) Outputs.OnPtt(true);
+                Log(want ? "PTT ON - transmitting." : "PTT OFF.");
+            }
+            catch (Exception ex) { Log("PTT failed: " + ex.Message); }
+            _h.StateChanged();
+        }
+
+        // ================================================================== live changes
+
+        public bool CanLive() { return !_h.Loading && Running && Tx != null && Tx.SupportsLiveControl && Tx.IsConnected; }
+
+        /// <summary>Says once (per few seconds) why a change made while running isn't sent to the radio.</summary>
+        public void WhyNotLive(string what)
+        {
+            if ((DateTime.UtcNow - _whyNotLiveAt).TotalSeconds < 5) return;
+            _whyNotLiveAt = DateTime.UtcNow;
+            string why = Tx == null ? "no radio" : !Tx.SupportsLiveControl ? Tx.DisplayName + " can't change it while running (it applies at the next START)"
+                       : !Tx.IsConnected ? "the radio reports it is not connected" : "not ready";
+            Log(what + " change not sent live: " + why + ".");
+        }
+
+        public async Task Live(Func<Task> action, string what)
+        {
+            try { await action(); Log(what); }
+            catch (Exception ex) { Log(what + " failed: " + ex.Message); }
+        }
+
+        /// <summary>The power slider settled: send it to the radio if running.</summary>
+        public async Task GainCommitted()
+        {
+            if (!CanLive()) return;
+            double db = _h.SliderGainDb();
+            if (Active != null) Active.GainDb = db;
+            await Live(() => Tx.SetGainAsync(db), "Power " + db.ToString("0.00", Inv) + " dB");
+        }
+
+        /// <summary>The TX frequency changed: send it to the radio if running.</summary>
+        public async Task FrequencyCommitted(double f)
+        {
+            if (CanLive() && Active != null && Math.Abs(Active.TxFrequencyMHz - f) > 0.0001)
+            {
+                Active.TxFrequencyMHz = f;
+                await Live(() => Tx.SetFrequencyAsync(f), "TX frequency " + f.ToString("0.000", Inv) + " MHz");
+            }
+        }
+
+        // ================================================================== relay (MONITOR / sub-stream copy)
+
+        private string StartRelay(string radioUrl)
+        {
+            StopRelay();
+            string host; int port;
+            if (!S.MonitorRelay || S.Hardware == HardwareType.LocalTest || !StreamRelay.TryParseUdp(radioUrl, out host, out port))
+                return radioUrl;
+            try
+            {
+                var r = new StreamRelay(host, port, S.MonitorPort);
+                r.Start();
+                Relay = r;
+                Log("Stream relayed through DATV-TX to " + r.Target + " (MONITOR STREAM available).");
+                return StreamRelay.Redirect(radioUrl, r.ListenPort);
+            }
+            catch (Exception ex)
+            {
+                Log("Stream relay unavailable (" + ex.Message + "): sending straight to the radio.");
+                return radioUrl;
+            }
+        }
+
+        private void StopRelay()
+        {
+            _h.RelayStopping();
+            var r = Relay;
+            Relay = null;
+            if (r == null) return;
+            r.Stop();
+            Log("Relay passed " + r.Packets.ToString("N0", Inv) + " packets (" + (r.Bytes / 1048576.0).ToString("0.0", Inv) + " MB) to the radio.");
+        }
+
+        // ================================================================== sub-stream
+
+        public void StartSubStream()
+        {
+            StopSubStream();
+            string url;
+            if (Relay != null)
+            {
+                int port = StreamRelay.FreeUdpPort();
+                Relay.CopyPort = port;
+                url = "udp://127.0.0.1:" + port.ToString(Inv);
+            }
+            else if (S.Hardware == HardwareType.LocalTest && !string.IsNullOrWhiteSpace(S.LocalTestUrl))
+            {
+                url = S.LocalTestUrl;
+                int q = url.IndexOf('?'); if (q > 0) url = url.Substring(0, q);
+            }
+            else
+            {
+                Log("Sub-stream needs Settings → Encoder → Relay stream for monitoring (on by default) with a UDP radio.");
+                return;
+            }
+            var p = Active ?? _h.ReadParams();
+            bool av1 = p.Codec != null && p.Codec.IndexOf("av1", StringComparison.OrdinalIgnoreCase) >= 0;
+            var sub = new SubStream(S, t => _h.Post(() => Log(t)));
+            try { sub.Start(url, av1); Sub = sub; }
+            catch (Exception ex) { Log("Sub-stream failed: " + ex.Message); try { sub.Dispose(); } catch { } if (Relay != null) Relay.CopyPort = 0; }
+        }
+
+        public void StopSubStream()
+        {
+            if (Relay != null) Relay.CopyPort = 0;
+            var s = Sub; Sub = null;
+            if (s != null) { try { s.Dispose(); } catch { } }
+        }
+
+        // ================================================================== settings saved
+
+        /// <summary>After the Settings window: follow the new settings object.</summary>
+        public void SettingsChanged()
+        {
+            if (_outputs != null) { try { _outputs.Dispose(); } catch { } _outputs = null; }
+            StartRemote();
+            if (Running) { StopSubStream(); if (S.SubStreamEnabled) StartSubStream(); }
+        }
+
+        // ================================================================== radios and memories
+
+        public string RadioName(string id) { var r = RadioProfiles.Find(S, id); return r == null ? "" : r.Name; }
+
+        public string NewRadioName(string baseName)
+        {
+            string n = baseName; int i = 2;
+            while (S.Radios.Any(x => x != null && string.Equals(x.Name, n, StringComparison.OrdinalIgnoreCase))) n = baseName + " (" + i++ + ")";
+            return n;
+        }
+
+        /// <summary>Switches to another saved radio (not while transmitting).</summary>
+        public bool UseRadio(RadioProfile r, bool quiet = false)
+        {
+            if (r == null) return false;
+            if (r.Id == S.ActiveRadioId) return true;
+            if (Running) { Log("Stop transmitting before changing radio."); return false; }
+            var current = _h.ReadParams();
+            RadioProfiles.Use(S, r);
+            SaveSettings();
+            AfterRadioChange(current);
+            if (!quiet) Log("Radio: " + r.Name + " (" + RadioProfiles.Describe(S) + ").");
+            return true;
+        }
+
+        public void AfterRadioChange(TxParams current)
+        {
+            CreateTransmitter();
+            _h.ApplyParams(current);
+            _h.RadiosChanged();
+        }
+
+        /// <summary>Recalls a memory, switching to its radio first if it has one.</summary>
+        public bool RecallMemoryEntry(TxMemory m)
+        {
+            if (m == null || m.Params == null) return false;
+            var r = RadioProfiles.Find(S, m.RadioId);
+            if (r != null && r.Id != S.ActiveRadioId && !UseRadio(r)) return false;
+            _h.ApplyParams(m.Params);
+            Log("Recalled \"" + m.Name + "\": " + m.Params.Summary() + (r != null ? " on " + r.Name : ""));
+            return true;
+        }
+
+        // ================================================================== MQTT remote control
+
+        public void StartRemote()
+        {
+            if (Remote != null) { try { Remote.Dispose(); } catch { } Remote = null; }
+            if (!S.RemoteMqttEnabled) return;
+            var r = new MqttRemote(S, t => _h.Post(() => Log(t)));
+            r.Command += (c, p) => _h.Post(async () => await RemoteCommandAsync(c, p));
+            r.PublishMemories(S.Memories.Where(m => m != null).Select(m => m.Name));
+            Remote = r;
+            r.Start();
+        }
+
+        /// <summary>Publishes the state if it changed (call from the window's timer).</summary>
+        public void PublishRemoteState()
+        {
+            var r = Remote;
+            if (r == null) return;
+            try
+            {
+                var p = Active ?? _h.ReadParams();
+                r.PublishState(new RemoteState
+                {
+                    Version = _h.VersionText,
+                    Hardware = Tx != null ? Tx.DisplayName : "",
+                    Connected = Tx != null && (!Tx.NeedsConnection || Tx.IsConnected),
+                    Running = Running,
+                    Ptt = Ptt,
+                    SubStream = Sub != null && Sub.Running,
+                    SubStreamUrl = Sub != null && Sub.Running ? Sub.ViewUrl : null,
+                    Monitor = _h.MonitorPlaying,
+                    FrequencyMHz = p.TxFrequencyMHz,
+                    Mode = p.DvbS2 ? "DVB-S2" : "DVB-S",
+                    Constellation = p.Constellation,
+                    SymbolRateKs = p.SymbolRateKs,
+                    Fec = p.Fec,
+                    Codec = p.Codec,
+                    PowerDb = _h.SliderGainDb(),
+                    Memory = RemoteMemory,
+                    Radio = RadioName(S.ActiveRadioId),
+                    RemoteTxAllowed = S.RemoteAllowTx
+                });
+                r.PublishMemories(S.Memories.Where(m => m != null).Select(m => m.Name));
+                r.PublishRadios(S.Radios.Where(x => x != null).Select(x => x.Name));
+            }
+            catch (Exception ex) { WriteLogFile("Remote state: " + ex.Message); }
+        }
+
+        public async Task RemoteCommandAsync(string cmd, string payload)
+        {
+            var r = Remote;
+            if (r == null) return;
+            Action<string> say = t => { Log("Remote: " + t); r.Reply(t); };
+            string p = (payload ?? "").Trim().ToLowerInvariant();
+            Func<bool, bool> wanted = on => p == "toggle" ? !on : (p == "on" || p == "1" || p == "true");
+            switch (cmd)
+            {
+                case "start":
+                    if (!S.RemoteAllowTx) { say("START ignored - transmit commands are off (Settings → Remote control)."); return; }
+                    if (Running) { say("already started."); return; }
+                    say("START");
+                    await StartStopAsync(true);
+                    return;
+                case "stop":
+                    if (!Running) { say("already stopped."); return; }
+                    say("STOP");
+                    await StopAsync("Stopped by remote control.");
+                    return;
+                case "ptt":
+                {
+                    if (!Running) { say("PTT ignored - not started."); return; }
+                    bool want = wanted(Ptt);
+                    if (want && !S.RemoteAllowTx) { say("PTT ON ignored - transmit commands are off (Settings → Remote control)."); return; }
+                    say("PTT " + (want ? "ON" : "OFF"));
+                    await TogglePttAsync(want);
+                    return;
+                }
+                case "memory":
+                {
+                    if (Running) { say("memory ignored - stop transmitting first."); return; }
+                    var m = S.Memories.FirstOrDefault(x => x != null && string.Equals((x.Name ?? "").Trim(), (payload ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
+                    if (m == null || m.Params == null) { say("no memory called \"" + payload + "\"."); return; }
+                    if (!RecallMemoryEntry(m)) { say("couldn't recall \"" + m.Name + "\"."); return; }
+                    RemoteMemory = m.Name;
+                    say("recalled \"" + m.Name + "\": " + m.Params.Summary() + (string.IsNullOrEmpty(RadioName(m.RadioId)) ? "" : " on " + RadioName(m.RadioId)));
+                    return;
+                }
+                case "power":
+                {
+                    if (!S.RemoteAllowTx) { say("power ignored - transmit commands are off (Settings → Remote control)."); return; }
+                    double db;
+                    if (!double.TryParse((payload ?? "").Replace(" dB", "").Replace("dB", "").Trim(), NumberStyles.Float, Inv, out db)) { say("power needs a number in dB, e.g. -20"); return; }
+                    _h.SetGainSlider(db);
+                    await GainCommitted();
+                    say("power " + _h.SliderGainDb().ToString("0.00", Inv) + " dB");
+                    return;
+                }
+                case "monitor":
+                {
+                    bool on = _h.MonitorPlaying;
+                    bool want = wanted(on);
+                    if (want == on) { say("monitor already " + (on ? "on." : "off.")); return; }
+                    if (want && !Running) { say("monitor ignored - not started."); return; }
+                    say("monitor " + (want ? "ON" : "OFF"));
+                    if (want) _h.OpenMonitor(); else _h.CloseMonitor();
+                    return;
+                }
+                case "radio":
+                {
+                    if (Running) { say("radio ignored - stop transmitting first."); return; }
+                    var rp = S.Radios.FirstOrDefault(x => x != null && string.Equals((x.Name ?? "").Trim(), (payload ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
+                    if (rp == null) { say("no radio called \"" + payload + "\"."); return; }
+                    if (UseRadio(rp)) say("radio " + rp.Name);
+                    return;
+                }
+                case "substream":
+                {
+                    bool on = Sub != null && Sub.Running;
+                    bool want = wanted(on);
+                    if (want == on) { say("sub-stream already " + (on ? "on." : "off.")); return; }
+                    if (want && !Running) { say("sub-stream will start with START: set Settings → Sub-stream → Enable to have it start every time."); return; }
+                    if (want) StartSubStream(); else StopSubStream();
+                    say("sub-stream " + (want ? "ON: " + (Sub != null ? Sub.ViewUrl : "failed") : "OFF"));
+                    return;
+                }
+                default:
+                    say("unknown command \"" + cmd + "\" (start, stop, ptt, memory, radio, power, monitor, substream).");
+                    return;
+            }
+        }
+
+        /// <summary>For screenshots only: show the window as if transmitting.</summary>
+        public void DemoState(TxParams active, EncoderStats stats) { Running = true; Ptt = true; Active = active; LastStats = stats; }
+
+        // ================================================================== exit
+
+        /// <summary>Final clean-up when the window closes (not running): outputs off first, the rest side by side, 3 s at most.</summary>
+        public void Shutdown()
+        {
+            if (_outputs != null) { try { _outputs.Dispose(); } catch { } }
+            var tx = Tx; var remote = Remote; var sub = Sub; Sub = null;
+            if (Relay != null) Relay.CopyPort = 0;
+            DatvTx.Core.Shutdown.RunAll(TimeSpan.FromSeconds(3),
+                () => { if (remote != null) remote.Dispose(); },
+                () => { if (sub != null) sub.Dispose(); },
+                () => Ffmpeg.Dispose(),
+                () => { if (tx != null) { try { tx.DisconnectAsync().Wait(2500); } catch { } tx.Dispose(); } });
+            var flushed = _ffRepeat.Flush(); if (flushed != null) WriteLogFile(flushed);
+            if (_logSink != null) _logSink.Dispose();
+        }
+    }
+}
