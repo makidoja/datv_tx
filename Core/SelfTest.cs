@@ -217,6 +217,15 @@ namespace DatvTx.Core
             failures += SubStreamTest(s, log);
             failures += RadioProfilesTest(log);
             failures += PacedUdpTest(s, log);
+            {
+                var st = new AppSettings();
+                bool ok = FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 2 }, st) == "aresample=async=1"
+                       && FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 1 }, st) == "aresample=async=1,volume=-3dB";
+                st.AudioGainDb = -6;
+                ok &= FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 1 }, st) == "aresample=async=1,volume=-9dB";
+                log.AppendLine((ok ? "PASS " : "FAIL ") + "Audio level filter (mono -3 dB, Audio level setting)");
+                if (!ok) failures++;
+            }
 
             // Pluto MQTT topics use only the callsign; the service name keeps the full text
             foreach (var c in new[] { new[] { "ON6AJ - ALEX", "ON6AJ" }, new[] { "M0CKE", "M0CKE" }, new[] { "G4ABC/P portable", "G4ABC/P" }, new[] { " PA3XYZ (Jan)", "PA3XYZ" } })

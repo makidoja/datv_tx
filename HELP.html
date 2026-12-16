@@ -156,6 +156,9 @@ power limits, Pluto / Lime / HackRF / Muntjac / ESP32 options. These settings ar
 <h2 id="power">Power</h2>
 <p>The POWER slider is in dB below the radio's full output (0 dB = full). Changes are sent live while transmitting.
 <b>Power limit</b> in each radio's settings (RADIOS → EDIT) caps the top of the slider for that radio.</p>
+<p><b>Fine control:</b> each mouse-wheel notch over the slider moves the power by 0.25 dB (hold Shift for 1 dB), as do the
+arrow keys after clicking the slider. With a high-gain dish, also set <b>Power slider bottom (dB)</b> in the radio's settings
+(e.g. -40 with a limit of -20): the slider then covers only that range and dragging becomes much finer.</p>
 <p><b>ESP32-C3:</b> the slider covers firmware levels 75 to 125 (−10.5 to −6 dB), where the signal is cleanest; about −8 dB is best.
 Use an attenuator if you need less power. The ends can be changed in the radio's settings (RADIOS → EDIT → ESP32-C3 DATV).</p>
 
@@ -314,6 +317,8 @@ The details are those at START.</p>
   <tr><td>Network SRT: no picture</td><td>Press START in DATV-TX before Start Streaming in OBS, check OBS's server is <code>srt://&lt;DATV-TX PC address&gt;:9000</code>, and allow port 9000 (UDP) through the firewall.</td></tr>
   <tr><td>Sub-stream: Home Assistant shows nothing</td><td>Check the address in the log after START, that port 8554 (TCP) is allowed through the PC's firewall, and try the address in VLC first. If the PC is busy, lower the sub-stream size or frame rate, or use a graphics-card encoder.</td></tr>
   <tr><td>Portsdown: sound but no picture</td><td>Match the DVB tab to the Portsdown's settings (its Menu 2 → Info shows the TS bitrate it expects), keep <i>Pace UDP output</i> on in the radio's settings, and use H.264 if the Portsdown drives a Pluto. See <a href="#portsdown">Feeding a Portsdown</a>.</td></tr>
+  <tr><td>Power changes in big jumps</td><td>Use the mouse wheel (0.25 dB a notch) or the arrow keys, and narrow the slider with <i>Power limit</i> and <i>Power slider bottom</i> in the radio's settings (RADIOS → EDIT).</td></tr>
+  <tr><td>Sound too loud, harsh or "scratchy" bass on receive</td><td>The audio is clipping before it is encoded. Turn the source down (OBS's output, or the microphone), or set Settings → Transport stream → <i>Audio level (dB)</i> to e.g. -6. Very low audio bitrates (16 kb/s) also sound rough: 32-64 kb/s is cleaner if the channel allows.</td></tr>
   <tr><td>Linux: no menu entry after install</td><td>Log out and back in, or run <code>~/.local/bin/datvtx</code>.</td></tr>
 </table>
 

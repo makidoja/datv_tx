@@ -96,6 +96,9 @@ namespace DatvTx.Core
         [Category("2 Hardware"), DisplayName("Power limit (dB)"), Description("Top of the power slider. 0 dB = full output. Set lower to protect a PA from overdrive.")]
         public double PowerLimitDb { get; set; } = 0;
 
+        [Category("2 Hardware"), DisplayName("Power slider bottom (dB)"), Description("Bottom of the power slider. Raise it (e.g. -40) so the slider only covers the range you use: dragging is then much finer. -90 = the radio's lowest.")]
+        public double PowerSliderMinDb { get; set; } = -90;
+
         [Category("3 Pluto modulator"), DisplayName("Fetch TS bitrate from Pluto"), Description("Ask the Pluto for the exact TS bitrate instead of calculating it (most accurate).")]
         public bool FetchTsBitrate { get; set; } = true;
 
@@ -291,6 +294,9 @@ namespace DatvTx.Core
 
         [Category("9 Updates"), DisplayName("Check for updates"), Description("Look for a newer release on GitHub when the app starts.")]
         public bool CheckForUpdates { get; set; } = true;
+
+        [Category("7 Transport stream"), DisplayName("Audio level (dB)"), Description("Turns the sound up or down before it is encoded, e.g. -6 if receivers hear it too loud or distorted. Mono is already brought down 3 dB to match stereo.")]
+        public double AudioGainDb { get; set; } = 0;
 
         [Category("7 Transport stream"), DisplayName("Audio sync offset (s)")]
         public double AudioOffset { get; set; } = -0.20;

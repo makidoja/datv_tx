@@ -1082,6 +1082,16 @@ namespace DatvTx.UI
                 BackColor = Theme.Surface,
                 AutoSize = false   // fill the column so the slider is centred over the dB box
             };
+            // One 0.25 dB step per wheel notch (Shift: 1 dB). Windows' own handling moves 3 steps a notch, too coarse
+            // for a high-gain dish.
+            _trkPower.MouseWheel += (s, e) =>
+            {
+                var hme = e as HandledMouseEventArgs;
+                if (hme != null) hme.Handled = true;
+                int notches = Math.Sign(e.Delta) * Math.Max(1, Math.Abs(e.Delta) / 120);
+                int step = (ModifierKeys & Keys.Shift) != 0 ? 4 : 1;
+                _trkPower.Value = Math.Max(_trkPower.Minimum, Math.Min(_trkPower.Maximum, _trkPower.Value + notches * step));
+            };
             _trkPower.ValueChanged += (s, e) =>
             {
                 _lblPower.Text = SliderGainDb().ToString("0.00", Inv) + "\ndB";
@@ -1128,7 +1138,7 @@ namespace DatvTx.UI
         /// <summary>Slider range for the selected hardware: its lowest power (ESP32-C3: -10.5 to -6 dB) up to the power limit.</summary>
         private void ApplyPowerRange()
         {
-            int min = (int)Math.Round((_tx != null ? _tx.MinGainDb : -50) * 4);
+            int min = (int)Math.Round(Math.Max(_tx != null ? _tx.MinGainDb : -50, Math.Min(_s.PowerSliderMinDb, (_tx != null ? _tx.MaxGainDb : 0) - 1)) * 4);
             int max = Math.Max(min + 4, (int)Math.Round(Math.Min(_tx != null ? _tx.MaxGainDb : 0, _s.PowerLimitDb) * 4));
             int v = Math.Max(min, Math.Min(max, _trkPower.Value));
             _trkPower.Minimum = Math.Min(_trkPower.Minimum, min); // widen first so Value is never out of range

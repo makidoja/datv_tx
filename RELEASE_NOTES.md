@@ -1,3 +1,13 @@
+## DATV-TX v1.6.1
+
+### Fixed
+- **Power slider too coarse with the mouse wheel**: each notch now moves 0.25 dB (Shift: 1 dB) instead of Windows'
+  3 steps (0.75 dB). New radio setting **Power slider bottom (dB)**: with *Power limit*, it narrows the slider to the
+  range you use so dragging is finer (handy with a high-gain dish).
+- **Mono audio 3 dB too loud**: FFmpeg's stereo-to-mono mix made mono 3 dB louder than stereo, which clipped sources
+  peaking near full scale ("scratchy" bass). Mono is now brought down 3 dB, and Settings → Transport stream →
+  **Audio level (dB)** turns the sound up or down before encoding.
+
 ## DATV-TX v1.6.0
 
 ### Changed

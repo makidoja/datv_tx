@@ -929,6 +929,15 @@ namespace DatvTx.LinuxUi
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Stretch
             };
+            // One 0.25 dB step per wheel notch (Shift: 1 dB).
+            _trkPower.AddHandler(PointerWheelChangedEvent, (s, e) =>
+            {
+                e.Handled = true;
+                int notches = Math.Sign(e.Delta.Y);
+                if (notches == 0) return;
+                int step = (e.KeyModifiers & KeyModifiers.Shift) != 0 ? 4 : 1;
+                _trkPower.Value = Math.Max(_trkPower.Minimum, Math.Min(_trkPower.Maximum, Math.Round(_trkPower.Value) + notches * step));
+            }, Avalonia.Interactivity.RoutingStrategies.Tunnel | Avalonia.Interactivity.RoutingStrategies.Bubble);
             _trkPower.PropertyChanged += (s, e) =>
             {
                 if (e.Property != RangeBase.ValueProperty) return;
@@ -981,7 +990,7 @@ namespace DatvTx.LinuxUi
         /// <summary>Slider range for the selected hardware: its lowest power (ESP32-C3: -10.5 to -6 dB) up to the power limit.</summary>
         private void ApplyPowerRange()
         {
-            double min = Math.Round((_tx != null ? _tx.MinGainDb : -50) * 4);
+            double min = Math.Round(Math.Max(_tx != null ? _tx.MinGainDb : -50, Math.Min(_s.PowerSliderMinDb, (_tx != null ? _tx.MaxGainDb : 0) - 1)) * 4);
             double max = Math.Max(min + 4, Math.Round(Math.Min(_tx != null ? _tx.MaxGainDb : 0, _s.PowerLimitDb) * 4));
             double v = Math.Max(min, Math.Min(max, _trkPower.Value));
             _trkPower.Minimum = min;

@@ -246,7 +246,7 @@ namespace DatvTx.Core
             a.Add("-mpegts_pmt_start_pid " + s.PmtPid + " -mpegts_start_pid " + s.StartPid);
             a.Add("-metadata service_provider=" + Q(s.ServiceProvider));
             a.Add("-metadata service_name=" + Q(s.Callsign));
-            a.Add("-af aresample=async=1");
+            a.Add("-af " + AudioFilter(p, s));
             if (expert != null && !string.IsNullOrWhiteSpace(expert.ExtraOutputArgs)) a.Add(expert.ExtraOutputArgs.Trim());
             if (outputPrefix != null) a.Add(outputPrefix);
             a.Add(Q(outputUrl));
@@ -254,6 +254,19 @@ namespace DatvTx.Core
             var sb = new StringBuilder();
             foreach (var part in a) { if (sb.Length > 0) sb.Append(' '); sb.Append(part); }
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// Audio filters: keep sync, and set the level. FFmpeg mixes stereo to mono as 0.71·L + 0.71·R, which is 3 dB louder
+        /// than either channel and clips a source that peaks near full scale (harsh, "scratchy" bass), so mono is brought
+        /// down 3 dB. Settings → Audio level (dB) adds to that.
+        /// </summary>
+        public static string AudioFilter(TxParams p, AppSettings s)
+        {
+            double db = Math.Max(-30, Math.Min(20, s.AudioGainDb)) + (p.AudioChannels == 1 ? -3 : 0);
+            string f = "aresample=async=1";
+            if (Math.Abs(db) >= 0.05) f += ",volume=" + db.ToString("0.#", CultureInfo.InvariantCulture) + "dB";
+            return f;
         }
 
         /// <summary>UDP/SRT URL with the packet options the script uses.</summary>
