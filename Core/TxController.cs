@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
@@ -66,6 +66,17 @@ namespace DatvTx.Core
                 if (hint != null) Log(">> " + hint);
             });
             Ffmpeg.Stats += st => { LastStats = st; };
+            Ffmpeg.AudioPeak += db =>
+            {
+                lock (_peakLock)
+                {
+                    // The meter holds the highest peak for half a second; reaching the limiter is remembered 2 s.
+                    DateTime now = DateTime.UtcNow;
+                    if (now - _peakAt > TimeSpan.FromMilliseconds(500) || db > _peak) { _peak = db; _peakAt = now; }
+                    _heardAt = now;
+                    if (db > -1.0) _limitAt = now;
+                }
+            };
             Ffmpeg.Exited += code => _h.Post(() => OnEncoderExited(code));
         }
 
@@ -80,6 +91,22 @@ namespace DatvTx.Core
         public bool Busy { get; private set; }
         public TxParams Active { get; private set; }
         public EncoderStats LastStats { get; private set; }
+
+        private readonly object _peakLock = new object();
+        private double _peak = -120;
+        private DateTime _peakAt = DateTime.MinValue, _heardAt = DateTime.MinValue, _limitAt = DateTime.MinValue;
+
+        /// <summary>Audio peak (dBFS) for the level meter, or NaN when none is measured; limiting: the audio
+        /// reached the limiter in the last 2 s (the input is too hot: lower it, or Settings → Audio level).</summary>
+        public double AudioPeakDb(out bool limiting)
+        {
+            lock (_peakLock)
+            {
+                DateTime now = DateTime.UtcNow;
+                limiting = now - _limitAt < TimeSpan.FromSeconds(2);
+                return !Running || now - _heardAt > TimeSpan.FromSeconds(3) ? double.NaN : _peak;
+            }
+        }
         public ConcurrentDictionary<string, string> Telemetry { get; } = new ConcurrentDictionary<string, string>();
         public string RemoteMemory { get; set; }
         /// <summary>Set false for screenshots / demos: no log file.</summary>

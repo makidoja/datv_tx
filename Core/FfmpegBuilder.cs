@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -266,8 +266,18 @@ namespace DatvTx.Core
             double db = Math.Max(-30, Math.Min(20, s.AudioGainDb)) + (p.AudioChannels == 1 ? -3 : 0);
             string f = "aresample=async=1";
             if (Math.Abs(db) >= 0.05) f += ",volume=" + db.ToString("0.#", CultureInfo.InvariantCulture) + "dB";
-            return f;
+            return f + AudioMeterAndLimiter;
         }
+
+        /// <summary>
+        /// After the level: the peak level, for the transmit window's audio meter (measured before the limiter,
+        /// so it shows when the input is too hot), then a gentle limiter at -1 dBFS (no make-up gain), so a loud
+        /// moment is held just below full scale instead of clipping.
+        /// </summary>
+        public const string AudioMeterAndLimiter =
+            ",astats=metadata=1:reset=1" +
+            ",ametadata=mode=print:key=lavfi.astats.Overall.Peak_level" +
+            ",alimiter=limit=0.891:attack=5:release=50:level=disabled";
 
         /// <summary>UDP/SRT URL with the packet options the script uses.</summary>
         /// <summary>

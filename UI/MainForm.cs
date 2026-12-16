@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -70,6 +70,9 @@ namespace DatvTx.UI
         private Label _lblCredit;
         private DateTime? _slowSince;
         private readonly Timer _uiTimer = new Timer { Interval = 500 };
+        // The audio meter, 10 times a second (it only redraws when the level changes).
+        private readonly Timer _meterTimer = new Timer { Interval = 100 };
+        private AudioMeter _audioMeter;
         private readonly Timer _gainTimer = new Timer { Interval = 200 };
         private long _lastUnderruns = -1;
 
@@ -147,6 +150,14 @@ namespace DatvTx.UI
 
 
             _uiTimer.Tick += (s, e) => RefreshLive();
+            _meterTimer.Tick += (s, e) =>
+            {
+                if (_audioMeter == null) return;
+                bool limiting;
+                double db = _c.AudioPeakDb(out limiting);
+                _audioMeter.SetLevel(db, limiting);
+            };
+            _meterTimer.Start();
             _uiTimer.Start();
             _gainTimer.Tick += async (s, e) => { _gainTimer.Stop(); await GainCommitted(); };
 
@@ -534,6 +545,9 @@ namespace DatvTx.UI
             _cmbAbr = Theme.Combo();
             _cmbAbr.Items.AddRange(new object[] { "8", "16", "32", "48", "64", "96", "128", "192", "256" });
             Theme.AddRow(g2, "Audio kbit/s", _cmbAbr);
+
+            _audioMeter = new AudioMeter { Font = Theme.Ui(8.5f) };
+            Theme.AddRow(g2, "Audio peak", _audioMeter, 26);
 
             av.Controls.Add(g2);
             av.Controls.Add(GroupTitle("VIDEO / AUDIO"));
@@ -1933,6 +1947,7 @@ namespace DatvTx.UI
             }
             try { _s.LastRun = ReadParams(); _s.Save(); } catch { }
             _uiTimer.Stop();
+            _meterTimer.Stop();
             _spectrum.Stop();
             ClosePlayer();
             _c.Shutdown();   // amplifier outputs off first, then the rest side by side, 3 s at most

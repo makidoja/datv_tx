@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -70,6 +70,9 @@ namespace DatvTx.LinuxUi
         private void WriteLogFile(string line) { _c.WriteLogFile(line); }
         private DateTime? _slowSince;
         private readonly DispatcherTimer _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        // The audio meter, 10 times a second (it only redraws when the level changes).
+        private readonly DispatcherTimer _meterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        private AudioMeterView _audioMeter;
         private readonly DispatcherTimer _gainTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         private long _lastUnderruns = -1;
         private readonly bool _demo;
@@ -148,6 +151,14 @@ namespace DatvTx.LinuxUi
 
             _uiTimer.Tick += (s, e) => RefreshLive();
             _uiTimer.Start();
+            _meterTimer.Tick += (s, e) =>
+            {
+                if (_audioMeter == null) return;
+                bool limiting;
+                double db = _c.AudioPeakDb(out limiting);
+                _audioMeter.SetLevel(db, limiting);
+            };
+            _meterTimer.Start();
             _gainTimer.Tick += async (s, e) => { _gainTimer.Stop(); await GainCommitted(); };
 
             Opened += async (s, e) =>
@@ -513,6 +524,8 @@ namespace DatvTx.LinuxUi
             _cmbAbr = LTheme.Combo();
             foreach (var x in new[] { "8", "16", "32", "48", "64", "96", "128", "192", "256" }) _cmbAbr.Items.Add(x);
             g2.Add("Audio kbit/s", _cmbAbr);
+            _audioMeter = new AudioMeterView();
+            g2.Add("Audio peak", _audioMeter, 28);
 
             var av = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
             av.Children.Add(GroupTitle("VIDEO / AUDIO"));
@@ -1688,6 +1701,7 @@ namespace DatvTx.LinuxUi
             }
             try { _s.LastRun = ReadParams(); _s.Save(); } catch { }
             _uiTimer.Stop();
+            _meterTimer.Stop();
             _spectrum.Stop();
             ClosePlayer();
             _c.Shutdown();   // amplifier outputs off first, then the rest side by side, 3 s at most

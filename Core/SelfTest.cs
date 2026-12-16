@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Diagnostics;
@@ -219,10 +219,11 @@ namespace DatvTx.Core
             failures += PacedUdpTest(s, log);
             {
                 var st = new AppSettings();
-                bool ok = FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 2 }, st) == "aresample=async=1"
-                       && FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 1 }, st) == "aresample=async=1,volume=-3dB";
+                string ml = FfmpegBuilder.AudioMeterAndLimiter;
+                bool ok = FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 2 }, st) == "aresample=async=1" + ml
+                       && FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 1 }, st) == "aresample=async=1,volume=-3dB" + ml;
                 st.AudioGainDb = -6;
-                ok &= FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 1 }, st) == "aresample=async=1,volume=-9dB";
+                ok &= FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 1 }, st) == "aresample=async=1,volume=-9dB" + ml;
                 log.AppendLine((ok ? "PASS " : "FAIL ") + "Audio level filter (mono -3 dB, Audio level setting)");
                 if (!ok) failures++;
             }

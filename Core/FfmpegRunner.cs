@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -39,6 +39,10 @@ namespace DatvTx.Core
         public event Action<string> Log;
         public event Action<EncoderStats> Stats;
         public event Action<int> Exited;
+        /// <summary>The audio peak in dBFS (after the Audio level, before the limiter), several times a second.</summary>
+        public event Action<double> AudioPeak;
+
+        private static readonly Regex PeakRx = new Regex(@"lavfi\.astats\.Overall\.Peak_level=(-?inf|-?[\d.]+)", RegexOptions.Compiled);
 
         public bool IsRunning { get { return _proc != null && !_proc.HasExited; } }
 
@@ -74,6 +78,18 @@ namespace DatvTx.Core
 
         private void HandleLine(string line)
         {
+            // The audio meter's lines (several a second): to the meter, not the log.
+            if (line.IndexOf("Parsed_ametadata", StringComparison.Ordinal) >= 0)
+            {
+                var pk = PeakRx.Match(line);
+                if (pk.Success)
+                {
+                    double db = pk.Groups[1].Value.EndsWith("inf", StringComparison.Ordinal) ? -120 :
+                        double.Parse(pk.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                    var h = AudioPeak; if (h != null) h(db);
+                }
+                return;
+            }
             var m = StatsRx.Match(line);
             if (m.Success)
             {
