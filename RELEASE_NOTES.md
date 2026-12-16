@@ -1,6 +1,8 @@
 ## DATV-TX v1.5.3
 
 ### Improved
+- **Smaller Windows download**: the installer is down from about 200 MB to 126 MB (portable zip 277 → 173 MB) by using
+  FFmpeg's shared build, where ffmpeg, ffplay and ffprobe share one set of libraries.
 - **Smoother window when FFmpeg is chatty**: the log file is written in the background, and FFmpeg messages that
   repeat with only the numbers changing (e.g. x265 "VBV underflow") are shown once with a count. On Linux, log lines
   that arrive together are added in one go.
