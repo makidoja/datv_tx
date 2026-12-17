@@ -88,6 +88,16 @@ jobs:
           cat selftest.log
           exit $code
 
+      - name: Self-test with FFmpeg 4.4 (Ubuntu 22.04 / Linux Mint 21)
+        # Linux uses the system FFmpeg; 22.04-based distributions still ship 4.4, which lacks newer options.
+        run: |
+          docker run --rm -v "$PWD/out-linux:/app" -v "$PWD:/w" ubuntu:22.04 bash -c '
+            export DEBIAN_FRONTEND=noninteractive
+            for i in 1 2 3; do apt-get update -qq && apt-get install -y -qq ffmpeg libicu70 >/dev/null && break; sleep 10; done
+            ffmpeg -version | head -1
+            /app/datvtx --selftest /w/selftest-ffmpeg44.log; code=$?
+            cat /w/selftest-ffmpeg44.log; exit $code'
+
       - name: Screenshots (headless render)
         run: |
           ./out-linux/datvtx --screenshot shots

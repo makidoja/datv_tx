@@ -266,6 +266,9 @@ namespace DatvTx.Core
             double db = Math.Max(-30, Math.Min(20, s.AudioGainDb)) + (p.AudioChannels == 1 ? -3 : 0);
             string f = "aresample=async=1";
             if (Math.Abs(db) >= 0.05) f += ",volume=" + db.ToString("0.#", CultureInfo.InvariantCulture) + "dB";
+            // FFmpeg 4.4 (Ubuntu 22.04 / Mint 21) has no alimiter "level" option (and no auto level to switch off).
+            if (!FfmpegCaps.FilterHasOption(s.FfmpegExeFor(p.Codec), "alimiter", "level"))
+                return f + AudioMeterAndLimiter.Replace(":level=disabled", "");
             return f + AudioMeterAndLimiter;
         }
 
