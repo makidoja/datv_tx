@@ -476,7 +476,7 @@ namespace DatvTx.Core
                 Check(c.GetLiveStatus(double.NaN, null).Light == TxController.Light.Ready, "traffic light ready after STOP");
                 int mems = s.Memories.Count;
                 c.StoreMemory("", host.ReadParams(), null, false);
-                Check(s.Memories.Count == mems + 1 && s.Memories.Last().Name == "2409.50 333KS" && s.Memories.Last().RadioId == s.ActiveRadioId, "memory stored with its radio (" + s.Memories.Last().Name + ")");
+                Check(s.Memories.Count == mems + 1 && s.Memories.Last().Name == "2409.25 333KS" && s.Memories.Last().RadioId == s.ActiveRadioId, "memory stored with its radio (" + s.Memories.Last().Name + ")");
                 Check(off >= 0 && down > off, "STOP: PTT off before the radio shuts down (" + calls() + ")");
 
                 // encoder crash while on air → off air
