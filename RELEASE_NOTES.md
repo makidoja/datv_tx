@@ -1,3 +1,17 @@
+## DATV-TX v1.6.2
+
+### Fixed
+- **Linux with FFmpeg 4.4 (Ubuntu 22.04, Linux Mint 21)**: v1.6.1's audio limiter used an option this FFmpeg doesn't
+  have, so START could fail. DATV-TX now checks what the FFmpeg supports. Every build is now also tested with
+  FFmpeg 4.4.
+
+### Improved
+- **Settings can't be lost to a crash**: settings are written to a new file and swapped in, keeping the previous
+  save as a backup. A damaged settings file is recovered from the backup automatically (and kept aside), instead of
+  starting again with defaults.
+- If the amplifier outputs can't be switched off (e.g. the relay board was unplugged), the log now warns you to check
+  the amplifier.
+
 ## DATV-TX v1.6.1
 
 ### Fixed
