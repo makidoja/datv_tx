@@ -8,6 +8,13 @@
   peaking near full scale ("scratchy" bass). Mono is now brought down 3 dB, and Settings → Transport stream →
   **Audio level (dB)** turns the sound up or down before encoding.
 
+### New
+- **Audio peak meter**: under *Audio kbit/s*, the audio's peak level while transmitting (after Audio level): green
+  to -12 dB, amber to -3 dB, red above. Keep the peaks around -12 to -3 dB.
+- **Limiter**: loud moments are held at -1 dBFS instead of clipping (quieter audio is not raised). When the input is
+  hot enough to reach it, the meter shows **LIMITING: lower the input**: turn down OBS's output or the microphone, or
+  set Audio level to e.g. -6.
+
 ## DATV-TX v1.6.0
 
 ### Changed
