@@ -31,7 +31,6 @@ namespace DatvTx.LinuxUi
         public const string ProductTitle = "DATV-TX";
 
         private Process _player;
-        private DatvTx.Core.Av1.Av1MonitorBridge _av1Bridge;   // AV1 monitor: TS -> Matroska for the player
         private bool _loading;
         private bool _closing;
 
@@ -68,13 +67,13 @@ namespace DatvTx.LinuxUi
         private void SaveSettings() { _c.SaveSettings(); }
         private Task Live(Func<Task> action, string what) { return _c.Live(action, what); }
         private void WriteLogFile(string line) { _c.WriteLogFile(line); }
-        private DateTime? _slowSince;
+        private string Av1MonitorUrl(string udpUrl) { return _c.Av1MonitorUrl(udpUrl); }
+        private void StopAv1Bridge() { _c.StopAv1Bridge(); }
         private readonly DispatcherTimer _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         // The audio meter, 10 times a second (it only redraws when the level changes).
         private readonly DispatcherTimer _meterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         private AudioMeterView _audioMeter;
         private readonly DispatcherTimer _gainTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
-        private long _lastUnderruns = -1;
         private readonly bool _demo;
 
         // header
@@ -1084,24 +1083,8 @@ namespace DatvTx.LinuxUi
 
         private void StoreMemory(bool overwrite)
         {
-            string name = (_txtMemName.Text ?? "").Trim();
-            var p = ReadParams();
-            if (overwrite)
-            {
-                var m = _lstMem.SelectedItem as TxMemory;
-                if (m == null) { AppendLog("Select the memory to overwrite."); return; }
-                if (name.Length > 0) m.Name = name;
-                m.Params = p;
-                m.RadioId = _s.ActiveRadioId;
-            }
-            else
-            {
-                if (name.Length == 0) name = p.TxFrequencyMHz.ToString("0.00", Inv) + " " + p.SymbolRateKs + "KS";
-                _s.Memories.Add(new TxMemory { Name = name, Params = p, RadioId = _s.ActiveRadioId });
-            }
-            try { _s.Save(); } catch (Exception ex) { AppendLog("Could not save: " + ex.Message); }
+            _c.StoreMemory(_txtMemName.Text, ReadParams(), _lstMem.SelectedItem as TxMemory, overwrite);
             RefreshMemories();
-            AppendLog("Stored \"" + name + "\".");
         }
 
         private async Task DeleteMemory()
@@ -1276,10 +1259,7 @@ namespace DatvTx.LinuxUi
             {
                 var p = ReadParams();
                 UpdateDownlink(p.TxFrequencyMHz);
-                double ts = DvbCalc.TsBitrateK(p);
-                AppSettings es;
-                try { es = ExpertParams.Effective(p, _s); } catch (FormatException) { es = _s; }   // shown when STARTed
-                var plan = EncodePlan.Build(p, es, ts, false);
+                var plan = _c.PlanFor(p);
                 ShowPlan(p, plan);
             }
             catch { }
@@ -1422,34 +1402,7 @@ namespace DatvTx.LinuxUi
         }
 
 
-        /// <summary>
-        /// ffplay / MPV can't read AV1 in a transport stream: listen where the monitor copy arrives, convert it to Matroska
-        /// (DH1RK's converter) and give the player a local TCP address instead.
-        /// </summary>
-        private string Av1MonitorUrl(string udpUrl)
-        {
-            string host; int port;
-            if (!StreamRelay.TryParseUdp(udpUrl, out host, out port)) { AppendLog("AV1 monitor: can't use " + udpUrl); return null; }
-            if (_av1Bridge != null && _av1Bridge.UdpPort == port) return _av1Bridge.PlayerUrl;
-            StopAv1Bridge();
-            try
-            {
-                var b = new DatvTx.Core.Av1.Av1MonitorBridge(host, port);
-                b.LogMessage += t => UI(() => AppendLog(t));
-                b.Start();
-                _av1Bridge = b;
-                AppendLog("AV1 monitor: converting to Matroska for the player (" + b.PlayerUrl + ").");
-                return b.PlayerUrl;
-            }
-            catch (Exception ex) { AppendLog("AV1 monitor unavailable: " + ex.Message); return null; }
-        }
 
-        private void StopAv1Bridge()
-        {
-            var b = _av1Bridge;
-            _av1Bridge = null;
-            if (b != null) b.Dispose();
-        }
 
 
         // ================================================================== devices, files, settings
@@ -1554,53 +1507,19 @@ namespace DatvTx.LinuxUi
 
         private void RefreshLive()
         {
-            _c.PublishRemoteState();
-            bool ready = _tx != null && (!_tx.NeedsConnection || _tx.IsConnected);
-            _light.State = _running ? (_ptt ? TxLight.OnAir : TxLight.Standby) : ready ? TxLight.Ready : TxLight.Off;
-
-            string warn = null;
-            var stw = _lastStats;
-            if (_running && stw != null && stw.Elapsed > 6 && !double.IsNaN(stw.SpeedNow))
-            {
-                if (stw.SpeedNow < 0.93) _slowSince = _slowSince ?? DateTime.Now; else _slowSince = null;
-            }
-            else _slowSince = null;
-            if (_slowSince.HasValue && (DateTime.Now - _slowSince.Value).TotalSeconds >= 5)
-                warn = "Encoder too slow (" + stw.Speed + ") - try a GPU codec or faster preset";
-            string ur; long underruns;
-            if (_running && _telemetry.TryGetValue("mod/underruns", out ur) && long.TryParse(ur, out underruns))
-            {
-                if (_lastUnderruns >= 0 && underruns > _lastUnderruns) warn = "Radio buffer underrun - check USB / CPU";
-                _lastUnderruns = underruns;
-            }
-            else _lastUnderruns = -1;
-            if (_running && _ptt && !double.IsNaN(_dbb) && _dbb >= 0)
-                warn = "Above beacon (+" + _dbb.ToString("0.0", Inv) + " dBb) - reduce power";
-            _light.SetWarning(warn != null, warn);
+            var shown = _running ? null : new TxParams { TxFrequencyMHz = FirstNumber(CText(_cmbFreq), 0), SymbolRateKs = (int)FirstNumber(CText(_cmbSr), 0) };
+            var r = _c.GetLiveStatus(_dbb, shown);
+            _light.State = (TxLight)(int)r.Light;
+            _light.SetWarning(r.Warning != null, r.Warning);
             ShowDbb();
             _light.Tick();
-
-            if (_spectrum != null && _s.ShowSpectrum)
+            if (_spectrum != null && _s.ShowSpectrum) _spectrum.SetTransmit(r.MarkerMHz, r.MarkerKs, r.MarkerOnAir);
+            if (r.StatsText != null)
             {
-                double f = _active != null ? _active.TxFrequencyMHz : FirstNumber(CText(_cmbFreq), 0);
-                int sr = _active != null ? _active.SymbolRateKs : (int)FirstNumber(CText(_cmbSr), 0);
-                _spectrum.SetTransmit(f, sr, _running && _ptt);
+                _lblStats.Text = r.StatsText;
+                _lblStats.Foreground = LTheme.B(r.Slow ? LTheme.Amber : LTheme.Muted);
             }
-
-            var st = _lastStats;
-            if (_running && st != null)
-            {
-                _lblStats.Text = string.Format(Inv, "Encoder  {0:0.#} fps   {1}   speed {2}{3}", st.Fps, st.Bitrate, st.Speed, st.Dropped > 0 ? "   dropped " + st.Dropped : "");
-                _lblStats.Foreground = LTheme.B(_slowSince.HasValue ? LTheme.Amber : LTheme.Muted);
-            }
-            else if (_running && _s.Mode != RunMode.Encode) _lblStats.Text = "Control mode running";
-
-            if (_telemetry.Count > 0)
-            {
-                var lines = _telemetry.OrderBy(k => k.Key).Take(30).Select(k => (k.Key.Length > 26 ? k.Key.Substring(k.Key.Length - 26) : k.Key).PadRight(27) + k.Value);
-                _lblStatus.Text = string.Join("\n", lines);
-            }
-            else _lblStatus.Text = "No radio status yet.";
+            _lblStatus.Text = r.StatusText;
         }
 
         /// <summary>Screenshot helper: show the on-air state with sample readings.</summary>
@@ -1636,7 +1555,7 @@ namespace DatvTx.LinuxUi
             ApplyPowerRange();
         }
         void ITxHost.Stopped() { _lblStats.Text = ""; Recalc(); }
-        void ITxHost.RelayStopping() { StopAv1Bridge(); }
+        void ITxHost.RelayStopping() { }
         void ITxHost.RadiosChanged() { RefreshRadios(); RefreshMemories(); }
         bool ITxHost.Loading { get { return _loading; } }
         void ITxHost.ShowPlan(TxParams p, EncodePlan plan) { ShowPlan(p, plan); }

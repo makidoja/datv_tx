@@ -455,8 +455,11 @@ namespace DatvTx.Core
                 long r1 = System.Threading.Interlocked.Read(ref received);
                 Check(r1 > 10000, "the radio receives the stream (" + r1 + " bytes)");
 
+                Check(c.GetLiveStatus(double.NaN, null).Light == TxController.Light.Standby, "traffic light standby after START");
                 c.TogglePttAsync(true).GetAwaiter().GetResult();
                 Check(c.Ptt, "PTT on");
+                var on = c.GetLiveStatus(1.5, null);
+                Check(on.Light == TxController.Light.OnAir && on.Warning != null && on.Warning.StartsWith("Above beacon", StringComparison.Ordinal) && on.MarkerOnAir, "traffic light on air, above-beacon warning");
                 host.Gain = -12.5;
                 c.GainCommitted().GetAwaiter().GetResult();
                 c.FrequencyCommitted(2409.5).GetAwaiter().GetResult();
@@ -470,6 +473,10 @@ namespace DatvTx.Core
                 var list = radio.Calls.ToList();
                 int off = list.LastIndexOf("ptt off"), down = list.LastIndexOf("shutdown");
                 Check(!c.Running && !c.Ptt && !c.Ffmpeg.IsRunning && c.Relay == null, "STOP: encoder and relay stopped");
+                Check(c.GetLiveStatus(double.NaN, null).Light == TxController.Light.Ready, "traffic light ready after STOP");
+                int mems = s.Memories.Count;
+                c.StoreMemory("", host.ReadParams(), null, false);
+                Check(s.Memories.Count == mems + 1 && s.Memories.Last().Name == "2409.50 333KS" && s.Memories.Last().RadioId == s.ActiveRadioId, "memory stored with its radio (" + s.Memories.Last().Name + ")");
                 Check(off >= 0 && down > off, "STOP: PTT off before the radio shuts down (" + calls() + ")");
 
                 // encoder crash while on air → off air

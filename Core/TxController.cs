@@ -440,6 +440,7 @@ namespace DatvTx.Core
         private void StopRelay()
         {
             _h.RelayStopping();
+            StopAv1Bridge();
             var r = Relay;
             Relay = null;
             if (r == null) return;
@@ -669,6 +670,146 @@ namespace DatvTx.Core
 
         /// <summary>For screenshots only: show the window as if transmitting.</summary>
         public void DemoState(TxParams active, EncoderStats stats) { Running = true; Ptt = true; Active = active; LastStats = stats; }
+
+        // ================================================================== status shown in the window
+
+        /// <summary>The transmit window's traffic light.</summary>
+        public enum Light { Off, Ready, Standby, OnAir }
+
+        /// <summary>What the window shows each tick, worked out once for both platforms.</summary>
+        public sealed class LiveStatus
+        {
+            public Light Light;
+            /// <summary>Warning under the traffic light, or null.</summary>
+            public string Warning;
+            /// <summary>Encoder figures line, or null to leave it as it is.</summary>
+            public string StatsText;
+            /// <summary>The encoder is behind real time (show the figures in amber).</summary>
+            public bool Slow;
+            /// <summary>The STATUS tab's radio readings.</summary>
+            public string StatusText;
+            /// <summary>Spectrum marker: frequency, symbol rate, on air.</summary>
+            public double MarkerMHz; public int MarkerKs; public bool MarkerOnAir;
+        }
+
+        private DateTime? _slowSince;
+        private long _lastUnderruns = -1;
+
+        /// <summary>
+        /// Works out the window's live status (call every UI tick). <paramref name="dbb"/> is the QO-100 level against
+        /// the beacon (NaN = unknown); <paramref name="shown"/> is what the form shows when not transmitting.
+        /// </summary>
+        public LiveStatus GetLiveStatus(double dbb, TxParams shown)
+        {
+            PublishRemoteState();
+            var r = new LiveStatus();
+            bool ready = Tx != null && (!Tx.NeedsConnection || Tx.IsConnected);
+            r.Light = Running ? (Ptt ? Light.OnAir : Light.Standby) : ready ? Light.Ready : Light.Off;
+
+            var stw = LastStats;
+            // Only warn when the encoder has been genuinely behind real time for several seconds:
+            // live sources wobble a little, and the first seconds include the device start-up.
+            if (Running && stw != null && stw.Elapsed > 6 && !double.IsNaN(stw.SpeedNow))
+            {
+                if (stw.SpeedNow < 0.93) _slowSince = _slowSince ?? DateTime.Now; else _slowSince = null;
+            }
+            else _slowSince = null;
+            if (_slowSince.HasValue && (DateTime.Now - _slowSince.Value).TotalSeconds >= 5)
+                r.Warning = "Encoder too slow (" + stw.Speed + ") - try a GPU codec or faster preset";
+            string ur; long underruns;
+            if (Running && Telemetry.TryGetValue("mod/underruns", out ur) && long.TryParse(ur, out underruns))
+            {
+                if (_lastUnderruns >= 0 && underruns > _lastUnderruns) r.Warning = "Radio buffer underrun - check USB / CPU";
+                _lastUnderruns = underruns;
+            }
+            else _lastUnderruns = -1;
+            if (Running && Ptt && !double.IsNaN(dbb) && dbb >= 0)
+                r.Warning = "Above beacon (+" + dbb.ToString("0.0", Inv) + " dBb) - reduce power";
+
+            var src = Active ?? shown;
+            r.MarkerMHz = src != null ? src.TxFrequencyMHz : 0;
+            r.MarkerKs = src != null ? src.SymbolRateKs : 0;
+            r.MarkerOnAir = Running && Ptt;
+
+            var st = LastStats;
+            r.Slow = _slowSince.HasValue;
+            if (Running && st != null)
+                r.StatsText = string.Format(Inv, "Encoder  {0:0.#} fps   {1}   speed {2}{3}", st.Fps, st.Bitrate, st.Speed, st.Dropped > 0 ? "   dropped " + st.Dropped : "");
+            else if (Running && S.Mode != RunMode.Encode) r.StatsText = "Control mode running";
+
+            if (Telemetry.Count > 0)
+            {
+                var lines = Telemetry.OrderBy(k => k.Key).Take(30).Select(k => (k.Key.Length > 26 ? k.Key.Substring(k.Key.Length - 26) : k.Key).PadRight(27) + k.Value);
+                r.StatusText = string.Join("\n", lines);
+            }
+            else r.StatusText = "No radio status yet.";
+            return r;
+        }
+
+        /// <summary>The encoding plan for what the form shows now (for the figures under the DVB settings).</summary>
+        public EncodePlan PlanFor(TxParams p)
+        {
+            double ts = DvbCalc.TsBitrateK(p);
+            AppSettings es;
+            try { es = ExpertParams.Effective(p, S); } catch (FormatException) { es = S; }   // checked when STARTed
+            return EncodePlan.Build(p, es, ts, false);
+        }
+
+        // ================================================================== memories
+
+        /// <summary>
+        /// Stores the form's settings as a memory with the radio in use: a new one, or over <paramref name="overwrite"/>.
+        /// A blank name becomes e.g. "2403.25 333KS".
+        /// </summary>
+        public void StoreMemory(string name, TxParams p, TxMemory overwrite, bool replace)
+        {
+            name = (name ?? "").Trim();
+            if (replace)
+            {
+                if (overwrite == null) { Log("Select the memory to overwrite."); return; }
+                if (name.Length > 0) overwrite.Name = name;
+                overwrite.Params = p;
+                overwrite.RadioId = S.ActiveRadioId;
+                name = overwrite.Name;
+            }
+            else
+            {
+                if (name.Length == 0) name = p.TxFrequencyMHz.ToString("0.00", Inv) + " " + p.SymbolRateKs + "KS";
+                S.Memories.Add(new TxMemory { Name = name, Params = p, RadioId = S.ActiveRadioId });
+            }
+            SaveSettings();
+            Log("Stored \"" + name + "\".");
+        }
+
+        // ================================================================== AV1 monitor
+
+        private Av1.Av1MonitorBridge _av1Bridge;
+
+        /// <summary>The player address for an AV1 stream: DH1RK's converter turns the TS into Matroska the players can show.</summary>
+        public string Av1MonitorUrl(string udpUrl)
+        {
+            string host; int port;
+            if (!StreamRelay.TryParseUdp(udpUrl, out host, out port)) { Log("AV1 monitor: can't use " + udpUrl); return null; }
+            if (_av1Bridge != null && _av1Bridge.UdpPort == port) return _av1Bridge.PlayerUrl;
+            StopAv1Bridge();
+            try
+            {
+                var b = new Av1.Av1MonitorBridge(host, port);
+                b.LogMessage += t => _h.Post(() => Log(t));
+                b.Start();
+                _av1Bridge = b;
+                Log("AV1 monitor: converting to Matroska for the player (" + b.PlayerUrl + ").");
+                return b.PlayerUrl;
+            }
+            catch (Exception ex) { Log("AV1 monitor unavailable: " + ex.Message); return null; }
+        }
+
+        public void StopAv1Bridge()
+        {
+            var b = _av1Bridge;
+            _av1Bridge = null;
+            if (b != null) { try { b.Dispose(); } catch { } }
+        }
 
         // ================================================================== exit
 
