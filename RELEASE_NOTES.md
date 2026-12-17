@@ -1,3 +1,13 @@
+## DATV-TX v1.7.0-beta
+
+### Changed (beta: please try START, PTT, power, STOP, memories and the MONITOR with AV1)
+- **More shared code between Windows and Linux**: the traffic light and its warnings, the encoder figures, the
+  radio readings on STATUS, the bitrate figures, storing memories and the AV1 monitor now come from the shared
+  controller, so both versions show exactly the same thing.
+- **Every build now runs DATV-TX end to end against a pretend radio** before release: START (the stream must reach
+  the radio), PTT, live power and frequency, the traffic light, refusing a radio change while on air, STOP (PTT off
+  before the radio shuts down) and an encoder crash taking the radio off air.
+
 ## DATV-TX v1.6.2
 
 ### Fixed
