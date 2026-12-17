@@ -129,7 +129,10 @@ namespace DatvTx.Core
                         a.Add("-i " + Q(s.InputUdp));
                         break;
                     case InputType.NetworkRtmp:
-                        a.Add("-f flv -listen 1 -i " + Q(s.InputRtmp));
+                        a.Add("-f flv " + (s.RtmpListen ? "-listen 1 " : "") + "-i " + Q(s.InputRtmp));
+                        break;
+                    case InputType.NetworkUrl:
+                        a.Add(NetworkSource.InputArgs(s.InputUrl));
                         break;
                     case InputType.NetworkSrt:
                         a.Add("-i " + Q(s.InputSrt));

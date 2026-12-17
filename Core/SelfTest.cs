@@ -221,6 +221,22 @@ namespace DatvTx.Core
             failures += ControllerTest(s, log);
             failures += TezukaTest(log);
             {
+                bool ok = NetworkSource.InputArgs("rtsp://user:pw@192.168.1.100:554/stream1") == "-rtsp_transport tcp -i \"rtsp://user:pw@192.168.1.100:554/stream1\""
+                       && NetworkSource.InputArgs("https://cam.example/live.flv").StartsWith("-reconnect 1 ", StringComparison.Ordinal)
+                       && NetworkSource.InputArgs("rtp://@239.0.0.1:5004") == "-i \"rtp://@239.0.0.1:5004\"";
+                var ns = new AppSettings();
+                NetworkSource.Set(ns, InputType.NetworkUrl, " http://x/y ");
+                ok &= NetworkSource.Get(ns, InputType.NetworkUrl) == "http://x/y" && NetworkSource.IsNetwork(InputType.NetworkUrl) && !NetworkSource.IsNetwork(InputType.TestCard);
+                var tp = new TxParams { Input = InputType.NetworkRtmp, Codec = "libx264" };
+                var plan = EncodePlan.Build(tp, ns, DvbCalc.TsBitrateK(tp), false);
+                ok &= FfmpegBuilder.BuildArgs(tp, ns, plan, "udp://127.0.0.1:1").Contains("-f flv -listen 1 -i ");
+                ns.RtmpListen = false;
+                string rt = FfmpegBuilder.BuildArgs(tp, ns, plan, "udp://127.0.0.1:1");
+                ok &= rt.Contains("-f flv -i ") && !rt.Contains("-listen");
+                log.AppendLine((ok ? "PASS " : "FAIL ") + "Network inputs (RTSP over TCP, HTTP reconnect, RTP, RTMP listen on/off)");
+                if (!ok) failures++;
+            }
+            {
                 var st = new AppSettings();
                 string ml = FfmpegBuilder.AudioMeterAndLimiter;
                 bool ok = FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 2 }, st) == "aresample=async=1" + ml

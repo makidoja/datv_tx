@@ -107,6 +107,9 @@ namespace DatvTx.LinuxUi
 
         // memories
         private ListBox _lstMem;
+        private TextBox _txtNetUrl;
+        private TextBlock _lblNetHint;
+        private string _defaultSourceHint;
         private ListBox _lstRadio;
         private TextBox _txtRadioName;
         private TextBox _txtMemName;
@@ -557,9 +560,18 @@ namespace DatvTx.LinuxUi
         {
             var grid = new LTheme.FieldGrid(130);
             _cmbInput = LTheme.Combo();
-            foreach (var x in new[] { "Capture device (OBS Virtual Camera / camera)", "Network UDP", "Network RTMP", "Video file", "Sync test card (callsign, A/V timing)", "Test card (callsign, clock, tune)", "Network SRT" }) _cmbInput.Items.Add(x);
+            foreach (var x in new[] { "Capture device (OBS Virtual Camera / camera)", "Network UDP", "Network RTMP", "Video file", "Sync test card (callsign, A/V timing)", "Test card (callsign, clock, tune)", "Network SRT", "Network URL (IP camera: RTSP / HTTP / HTTPS / RTP)" }) _cmbInput.Items.Add(x);
             _cmbInput.SelectionChanged += (s, e) => UpdateInputVisibility();
             grid.Add("Input", _cmbInput);
+
+            _txtNetUrl = LTheme.TextBox();
+            _txtNetUrl.TextChanged += (s, e) =>
+            {
+                var t = (InputType)Math.Max(0, _cmbInput.SelectedIndex);
+                if (!_loading && NetworkSource.IsNetwork(t)) NetworkSource.Set(_s, t, _txtNetUrl.Text);
+            };
+            _txtNetUrl.LostFocus += (s, e) => SaveSettings();
+            grid.Add("Network address", _txtNetUrl);
 
             _cmbVideo = LTheme.Edit();
             _btnRefresh = LTheme.Button("↻"); _btnRefresh.Width = 34;
@@ -577,14 +589,17 @@ namespace DatvTx.LinuxUi
             var hint = LTheme.Label(
                 "OBS: install v4l2loopback (sudo apt install v4l2loopback-dkms), then Tools → Start Virtual Camera and choose \"OBS Virtual Camera\" here.\n" +
                 "Audio: pick a microphone, or a \"Monitor of …\" source to send what the PC is playing (OBS monitoring, a browser).\n" +
-                "Network UDP / RTMP / SRT and the file loop are set in Settings → Input. Press ↻ after plugging in a device.", 11.5);
+                "Press ↻ after plugging in a device. The file loop and RTMP listen are in Settings → Input.", 11.5);
             hint.Margin = new Thickness(0, 12, 0, 0);
+            hint.TextWrapping = TextWrapping.Wrap;
+            _lblNetHint = hint;
+            _defaultSourceHint = hint.Text;
 
             var page = new StackPanel();
             page.Children.Add(GroupTitle("INPUT"));
             page.Children.Add(grid.Grid);
             page.Children.Add(hint);
-            _lockWhileRunning.AddRange(new Control[] { _cmbInput, _cmbVideo, _cmbAudio, _btnRefresh, _txtFile, _btnBrowse });
+            _lockWhileRunning.AddRange(new Control[] { _cmbInput, _cmbVideo, _cmbAudio, _btnRefresh, _txtFile, _btnBrowse, _txtNetUrl });
             return page;
         }
 
@@ -706,7 +721,7 @@ namespace DatvTx.LinuxUi
             if (r == null || name.Length == 0) { AppendLog("Select a radio and type its new name."); return; }
             r.Name = name;
             SaveSettings();
-            RefreshRadios(); RefreshMemories();
+            RefreshRadios(); RefreshMemories(); Recalc();
         }
 
         private async Task DeleteRadio()
@@ -1249,6 +1264,13 @@ namespace DatvTx.LinuxUi
             _cmbAudio.IsEnabled = t == InputType.Capture && idle;
             _txtFile.IsEnabled = t == InputType.File && idle;
             _btnBrowse.IsEnabled = t == InputType.File && idle;
+            if (_txtNetUrl == null) return;
+            bool net = NetworkSource.IsNetwork(t);
+            _txtNetUrl.IsEnabled = net && idle;
+            bool was = _loading; _loading = true;
+            _txtNetUrl.Text = net ? NetworkSource.Get(_s, t) : "";
+            _loading = was;
+            _lblNetHint.Text = net ? NetworkSource.Hint(t, _s.RtmpListen) : _defaultSourceHint;
         }
 
         private void Recalc()
@@ -1276,7 +1298,9 @@ namespace DatvTx.LinuxUi
             _lblVideoTitle.Text = "Video bitrate" + calc + (advice == null ? "" : "  •  " + advice);
             _lblVideoTitle.Foreground = LTheme.B(advice != null ? LTheme.Amber : calc.Length > 0 ? LTheme.Accent : LTheme.Muted);
             ToolTip.SetTip(_lblVideoTitle, advice);
-            _lblSummary.Text = string.Format(Inv, "{0} {1}  {2} KS  FEC {3}  {4}{5}\n{6} {10}  {7} @ {8:0.##} fps, audio {9} k",
+            // the radio in use first, so it shows beside the DVB settings (also in Compact mode)
+            string radio = RadioName(_s.ActiveRadioId);
+            _lblSummary.Text = (radio.Length > 0 ? "Radio: " + radio + "\n" : "") + string.Format(Inv, "{0} {1}  {2} KS  FEC {3}  {4}{5}\n{6} {10}  {7} @ {8:0.##} fps, audio {9} k",
                 p.DvbS2 ? "DVB-S2" : "DVB-S", p.Constellation.ToUpperInvariant(), p.SymbolRateKs, p.Fec,
                 p.ShortFrames ? "short" : "long", p.Pilots ? ", pilots" : "",
                 p.Codec, p.ImageSize, p.Fps, p.AudioBitrateK, p.Preset);
@@ -1556,7 +1580,7 @@ namespace DatvTx.LinuxUi
         }
         void ITxHost.Stopped() { _lblStats.Text = ""; Recalc(); }
         void ITxHost.RelayStopping() { }
-        void ITxHost.RadiosChanged() { RefreshRadios(); RefreshMemories(); }
+        void ITxHost.RadiosChanged() { RefreshRadios(); RefreshMemories(); Recalc(); }
         bool ITxHost.Loading { get { return _loading; } }
         void ITxHost.ShowPlan(TxParams p, EncodePlan plan) { ShowPlan(p, plan); }
         Task ITxHost.Warn(string message) { return Dialogs.Show(this, message); }

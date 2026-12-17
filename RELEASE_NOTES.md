@@ -1,3 +1,15 @@
+## DATV-TX v1.7.1
+
+### Added
+- **Pluto / LibreSDR with F5OEO's Tezuka firmware** as a new radio type: DVB-S/S2 transmit with live power, frequency
+  and PTT, using the same commands as the F5OEO MQTT firmware, and Tezuka's own status (firmware version,
+  temperature, TX underflows) on the STATUS tab. Its dashboard is at http://<board IP>:8000/.
+- **Network inputs on the SOURCE tab**: the address is now typed under the input choice, and a new **Network URL**
+  input takes IP cameras and other streams over RTSP (TCP), HTTP / HTTPS (with reconnect) and RTP.
+- **RTMP input can play another server's stream**: Settings → Input → *RTMP: wait for the stream (listen)* (on by
+  default, as before; off plays the address instead of waiting for OBS).
+- **The radio in use is shown** above the DVB summary under MONITOR STREAM, so it's visible in Compact mode too.
+
 ## DATV-TX v1.7.0-beta
 
 ### Changed (beta: please try START, PTT, power, STOP, memories and the MONITOR with AV1)

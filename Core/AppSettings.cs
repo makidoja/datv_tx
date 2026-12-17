@@ -29,7 +29,7 @@ namespace DatvTx.Core
         [Description("Control radio only (external encoder, e.g. OBS)")] ControlOnly
     }
 
-    public enum InputType { Capture, NetworkUdp, NetworkRtmp, File, SyncTest, TestCard, NetworkSrt }   // new types go on the end: memories store the number
+    public enum InputType { Capture, NetworkUdp, NetworkRtmp, File, SyncTest, TestCard, NetworkSrt, NetworkUrl }   // new types go on the end: memories store the number
     public enum EncoderType { Software, Nvidia }
     public enum StreamProtocol { Udp, Srt }
     public enum RxPlayer { Ffplay, Mpv }
@@ -236,6 +236,12 @@ namespace DatvTx.Core
 
         [Category("6 Input"), DisplayName("SRT input"), Description("Used when input is Network SRT. mode=listener: this app waits for OBS (Stream → Custom, server srt://<this PC's address>:9000). latency is in microseconds.")]
         public string InputSrt { get; set; } = "srt://0.0.0.0:9000?mode=listener&latency=200000";
+
+        [Category("6 Input"), DisplayName("Network URL input"), Description("Used when input is Network URL: an IP camera or stream, e.g. rtsp://192.168.1.100:554/stream1, http://…, https://…, rtp://@239.0.0.1:5004.")]
+        public string InputUrl { get; set; } = "rtsp://192.168.1.100:554/stream1";
+
+        [Category("6 Input"), DisplayName("RTMP: wait for the stream (listen)"), Description("On: DATV-TX is the RTMP server and OBS streams to it (rtmp://this PC:port/...). Off: DATV-TX plays an RTMP stream from another server.")]
+        public bool RtmpListen { get; set; } = true;
 
         [Category("6 Input"), DisplayName("File loop"), Description("-1 = loop forever, 0 = play once.")]
         public int FileLoop { get; set; } = -1;

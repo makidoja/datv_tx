@@ -86,7 +86,7 @@
   <li><b>SETTINGS → Station:</b> enter your <b>callsign</b>, optionally followed by a name (e.g. <i>G4ABC - John</i>).
   The whole text is the DVB service name receivers show; only the callsign itself is used to address an F5OEO Pluto. START won't run without it.</li>
   <li><b>RADIOS tab:</b> double-click the radio (or press EDIT), choose its type (see <a href="#hardware">Hardware</a>) and fill in its address or port.</li>
-  <li><b>SOURCE tab:</b> choose the input: a camera and microphone (or OBS's virtual camera, PRISM Live Studio), a network stream (UDP, RTMP or SRT), a video file, or one of the built-in test cards.</li>
+  <li><b>SOURCE tab:</b> choose the input: a camera and microphone (or OBS's virtual camera, PRISM Live Studio), a network stream (UDP, RTMP, SRT, or an IP camera over RTSP / HTTP / HTTPS / RTP), a video file, or one of the built-in test cards.</li>
   <li><b>DVB tab:</b> pick the standard (DVB-S / DVB-S2), constellation, symbol rate and FEC, then the codec, image size, frame rate and audio. It shows the transport-stream bitrate and how much is left for the video.</li>
   <li>In the <b>TRANSMIT</b> panel, set the frequency (or click a channel on the spectrum) and the POWER slider.</li>
   <li>Press <b>START</b> to begin encoding, then <b>PTT</b> to go on air. Press PTT again to go off air and STOP to finish.</li>
@@ -135,6 +135,7 @@ DATV-TX can be watched and controlled from other programs over MQTT (see <a href
 power limits, Pluto / Lime / HackRF / Muntjac / ESP32 options. These settings are no longer in the SETTINGS window.</p>
 <ul>
   <li>The radio marked ● is in use. Select another and press <b>USE</b> to switch (not while transmitting).</li>
+  <li>The radio in use is also shown above the DVB summary under MONITOR STREAM (handy in Compact mode).</li>
   <li><b>NEW</b> copies the radio in use and opens its settings; give it a name in the box first, or it is named after the hardware.</li>
   <li>Double-click or <b>EDIT</b> to change a radio's settings, <b>RENAME</b> to rename it, <b>DELETE</b> to remove it.</li>
   <li><b>Memories remember their radio</b>: a memory stored while a radio is in use switches back to that radio when recalled
@@ -168,8 +169,20 @@ Use an attenuator if you need less power. The ends can be changed in the radio's
 virtual camera on and waits for it (Settings → Input: <i>Start OBS automatically</i>, <i>OBS program</i>, <i>OBS start-up wait</i>).
 PRISM Live Studio's virtual camera works the same way.</p>
 <p><b>Network SRT</b> takes a stream from OBS (or another PC) over SRT, which copes with a lossy network better than UDP.
-DATV-TX listens on port 9000 by default (Settings → Input → <i>SRT input</i>). In OBS choose Settings → Stream → Custom,
+DATV-TX listens on port 9000 by default. In OBS choose Settings → Stream → Custom,
 server <code>srt://&lt;DATV-TX PC address&gt;:9000</code> (127.0.0.1 on the same PC), and press Start Streaming after START in DATV-TX.</p>
+<h3 id="network">Network inputs</h3>
+<p>For any network input, type its address in <b>Network address</b> on the SOURCE tab (the line under it explains the format):</p>
+<ul>
+  <li><b>Network UDP</b>: an MPEG-TS stream, e.g. <code>udp://230.0.0.11:20000</code>.</li>
+  <li><b>Network RTMP</b>: by default DATV-TX is the RTMP server and OBS streams to <code>rtmp://&lt;this PC&gt;:20000/live/aaaa</code>.
+  To play a stream from another RTMP server instead, turn off Settings → Input → <i>RTMP: wait for the stream (listen)</i>.</li>
+  <li><b>Network SRT</b>: as above.</li>
+  <li><b>Network URL</b>: an IP security camera or any stream FFmpeg can open: <code>rtsp://user:password@192.168.1.100:554/stream1</code>
+  (sent over TCP), <code>http://…</code> or <code>https://…</code> (reconnects if it drops), or <code>rtp://@239.0.0.1:5004</code>.
+  Many cameras have a second, smaller stream (often <code>/stream2</code> or <code>subtype=1</code>) that suits DATV bitrates better.
+  A camera without a microphone sends no sound; that is fine.</li>
+</ul>
 
 <h2 id="monitor">MONITOR STREAM</h2>
 <p>After START, open the <b>MONITOR</b> tab or press <b>MONITOR STREAM</b> to see exactly the stream going to your radio,
@@ -321,6 +334,7 @@ The details are those at START.</p>
   <tr><td>Power changes in big jumps</td><td>Use the mouse wheel (0.25 dB a notch) or the arrow keys, and narrow the slider with <i>Power limit</i> and <i>Power slider bottom</i> in the radio's settings (RADIOS → EDIT).</td></tr>
   <tr><td>Sound too loud, harsh or "scratchy" bass on receive</td><td>The audio is clipping before it is encoded. Turn the source down (OBS's output, or the microphone), or set Settings → Transport stream → <i>Audio level (dB)</i> to e.g. -6. Very low audio bitrates (16 kb/s) also sound rough: 32-64 kb/s is cleaner if the channel allows. While transmitting, <i>Audio peak</i> (under Audio kbit/s) shows the level: keep the peaks in the green and amber, about -12 to -3 dB. A limiter holds the audio just below full scale (-1 dB); when the input is hot enough to reach it, the meter says <i>LIMITING: lower the input</i>.</td></tr>
   <tr><td>"The settings file was damaged" in the log</td><td>The PC stopped while saving (e.g. a power cut). DATV-TX has put back the settings from the save before and kept the damaged file next to it (settings.json.damaged-…) in case you need it.</td></tr>
+  <tr><td>RTMP input: nothing plays</td><td>With <i>RTMP: wait for the stream (listen)</i> on, DATV-TX is the server and waits for OBS to stream to it. To play a stream that is already on another server, turn it off (Settings → Input).</td></tr>
   <tr><td>Linux: no menu entry after install</td><td>Log out and back in, or run <code>~/.local/bin/datvtx</code>.</td></tr>
 </table>
 

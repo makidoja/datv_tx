@@ -28,6 +28,8 @@ namespace DatvTx.UI
         private TrackBar _trkMonVol;
         private Label _lblMonVol;
         private Button _btnMute;
+        private TextBox _txtNetUrl;
+        private Label _lblNetHint;
         private ListBox _lstRadio;
         private TextBox _txtRadioName;
         private bool _loading;
@@ -576,9 +578,18 @@ namespace DatvTx.UI
             var grid = Theme.FieldGrid(120);
 
             _cmbInput = Theme.Combo();
-            _cmbInput.Items.AddRange(new object[] { "Capture device (OBS Virtual Camera / camera)", "Network UDP", "Network RTMP", "Video file", "Sync test card (callsign, A/V timing)", "Test card (callsign, clock, tune)", "Network SRT" });
+            _cmbInput.Items.AddRange(new object[] { "Capture device (OBS Virtual Camera / camera)", "Network UDP", "Network RTMP", "Video file", "Sync test card (callsign, A/V timing)", "Test card (callsign, clock, tune)", "Network SRT", "Network URL (IP camera: RTSP / HTTP / HTTPS / RTP)" });
             _cmbInput.SelectedIndexChanged += (s, e) => UpdateInputVisibility();
             Theme.AddRow(grid, "Input", _cmbInput);
+
+            _txtNetUrl = Theme.TextBox();
+            _txtNetUrl.TextChanged += (s, e) =>
+            {
+                var t = (InputType)Math.Max(0, _cmbInput.SelectedIndex);
+                if (!_loading && NetworkSource.IsNetwork(t)) NetworkSource.Set(_s, t, _txtNetUrl.Text);
+            };
+            _txtNetUrl.Leave += (s, e) => SaveSettings();
+            Theme.AddRow(grid, "Network address", _txtNetUrl);
 
             _cmbVideo = Theme.Combo(true);
             _btnRefresh = Theme.Button("↻");
@@ -605,13 +616,14 @@ namespace DatvTx.UI
                 Font = Theme.Ui(8.5f),
                 Padding = new Padding(S(0), S(10), S(0), S(0)),
                 Text = "OBS: Tools → Start Virtual Camera, and send audio to a virtual cable (e.g. VB-Audio) or the OBS audio device.\n" +
-                       "Network UDP / RTMP / SRT and the file loop are set in Settings → Input. Press ↻ after plugging in a device."
+                       "Press ↻ after plugging in a device. The file loop and RTMP listen are in Settings → Input."
             };
+            _lblNetHint = hint;
 
             page.Controls.Add(hint);
             page.Controls.Add(grid);
             page.Controls.Add(GroupTitle("INPUT"));
-            _lockWhileRunning.AddRange(new Control[] { _cmbInput, _cmbVideo, _cmbAudio, _btnRefresh, _txtFile, _btnBrowse });
+            _lockWhileRunning.AddRange(new Control[] { _cmbInput, _cmbVideo, _cmbAudio, _btnRefresh, _txtFile, _btnBrowse, _txtNetUrl });
             return page;
         }
 
@@ -727,7 +739,7 @@ namespace DatvTx.UI
             if (r == null || name.Length == 0) { AppendLog("Select a radio and type its new name."); return; }
             r.Name = name;
             SaveSettings();
-            RefreshRadios(); RefreshMemories();
+            RefreshRadios(); RefreshMemories(); Recalc();
         }
 
         private void DeleteRadio()
@@ -1402,6 +1414,14 @@ namespace DatvTx.UI
             _videoRow.Enabled = t == InputType.Capture;
             _cmbAudio.Enabled = t == InputType.Capture && !_running;
             _fileRow.Enabled = t == InputType.File && !_running;
+            if (_txtNetUrl == null) return;
+            bool net = NetworkSource.IsNetwork(t);
+            _txtNetUrl.Enabled = net && !_running;
+            bool was = _loading; _loading = true;
+            _txtNetUrl.Text = net ? NetworkSource.Get(_s, t) : "";
+            _loading = was;
+            _lblNetHint.Text = net ? NetworkSource.Hint(t, _s.RtmpListen)
+                : "OBS: Tools → Start Virtual Camera, and send audio to a virtual cable (e.g. VB-Audio) or the OBS audio device.\nPress ↻ after plugging in a device. The file loop and RTMP listen are in Settings → Input.";
         }
 
         private void Recalc()
@@ -1434,7 +1454,9 @@ namespace DatvTx.UI
                 SetLabel(videoTitle, "Video bitrate" + calc + (advice == null ? "" : "  •  " + advice),
                     advice != null ? Theme.Amber : calc.Length > 0 ? Theme.Accent : Theme.Muted);
             }
-            _lblSummary.Text = string.Format(Inv, "{0} {1}  {2} KS  FEC {3}  {4}{5}\n{6} {10}  {7} @ {8:0.##} fps, audio {9} k",
+            // the radio in use first, so it shows beside the DVB settings (also in Compact mode)
+            string radio = RadioName(_s.ActiveRadioId);
+            _lblSummary.Text = (radio.Length > 0 ? "Radio: " + radio + "\n" : "") + string.Format(Inv, "{0} {1}  {2} KS  FEC {3}  {4}{5}\n{6} {10}  {7} @ {8:0.##} fps, audio {9} k",
                 p.DvbS2 ? "DVB-S2" : "DVB-S", p.Constellation.ToUpperInvariant(), p.SymbolRateKs, p.Fec,
                 p.ShortFrames ? "short" : "long", p.Pilots ? ", pilots" : "",
                 p.Codec, p.ImageSize, p.Fps, p.AudioBitrateK, p.Preset);
@@ -1811,7 +1833,7 @@ namespace DatvTx.UI
         }
         void ITxHost.Stopped() { _lblStats.Text = ""; Recalc(); }
         void ITxHost.RelayStopping() { }
-        void ITxHost.RadiosChanged() { RefreshRadios(); RefreshMemories(); }
+        void ITxHost.RadiosChanged() { RefreshRadios(); RefreshMemories(); Recalc(); }
         bool ITxHost.Loading { get { return _loading; } }
         void ITxHost.ShowPlan(TxParams p, EncodePlan plan) { ShowPlan(p, plan, true); }
         Task ITxHost.Warn(string message) { MessageBox.Show(this, message, ProductTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning); return Task.FromResult(0); }
