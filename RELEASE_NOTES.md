@@ -10,9 +10,9 @@
   default, as before; off plays the address instead of waiting for OBS).
 - **The radio in use is shown** above the DVB summary under MONITOR STREAM, so it's visible in Compact mode too.
 
-## DATV-TX v1.7.0-beta
+## DATV-TX v1.7.0 (beta, included in v1.7.1)
 
-### Changed (beta: please try START, PTT, power, STOP, memories and the MONITOR with AV1)
+### Changed
 - **More shared code between Windows and Linux**: the traffic light and its warnings, the encoder figures, the
   radio readings on STATUS, the bitrate figures, storing memories and the AV1 monitor now come from the shared
   controller, so both versions show exactly the same thing.
