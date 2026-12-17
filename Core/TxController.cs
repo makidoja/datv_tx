@@ -82,6 +82,8 @@ namespace DatvTx.Core
 
         public AppSettings S { get; set; }
         public Transmitter Tx { get; private set; }
+        /// <summary>Makes the transmitter for the settings (the self-test swaps in a pretend radio).</summary>
+        public Func<AppSettings, Transmitter> TransmitterFactory { get; set; } = Transmitter.Create;
         public FfmpegRunner Ffmpeg { get; } = new FfmpegRunner();
         public StreamRelay Relay { get; private set; }
         public MqttRemote Remote { get; private set; }
@@ -179,7 +181,7 @@ namespace DatvTx.Core
         public void CreateTransmitter()
         {
             if (Tx != null) { var old = Tx; Tx = null; Task.Run(async () => { try { await old.DisconnectAsync(); } catch { } old.Dispose(); }); }
-            var tx = Transmitter.Create(S);
+            var tx = TransmitterFactory(S);
             tx.Log += m => _h.Post(() => Log(m));
             tx.ConnectionChanged += () => _h.Post(_h.StateChanged);
             tx.Telemetry += (k, v) => Telemetry[k] = v;

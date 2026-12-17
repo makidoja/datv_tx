@@ -46,6 +46,9 @@ namespace DatvTx.Core
 
         public bool IsRunning { get { return _proc != null && !_proc.HasExited; } }
 
+        /// <summary>Self-test: end the encoder abruptly, as a crash would.</summary>
+        public void KillForTest() { try { if (_proc != null && !_proc.HasExited) _proc.Kill(); } catch { } }
+
         public void Start(string exe, string args)
         {
             if (IsRunning) throw new InvalidOperationException("Encoder already running.");

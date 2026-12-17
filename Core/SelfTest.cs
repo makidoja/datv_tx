@@ -218,6 +218,7 @@ namespace DatvTx.Core
             failures += RadioProfilesTest(log);
             failures += PacedUdpTest(s, log);
             failures += SettingsFileTest(log);
+            failures += ControllerTest(s, log);
             {
                 var st = new AppSettings();
                 string ml = FfmpegBuilder.AudioMeterAndLimiter;
@@ -372,6 +373,127 @@ namespace DatvTx.Core
         }
 
         /// <summary>The stream relay passes every packet to the radio, and copies to the monitor only while monitoring.</summary>
+        // ------------------------------------------------------------------ shared controller, end to end
+
+        /// <summary>A pretend radio that records what it was asked to do, and receives the stream over UDP.</summary>
+        private sealed class FakeRadio : DatvTx.Hardware.Transmitter
+        {
+            public readonly System.Collections.Concurrent.ConcurrentQueue<string> Calls = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            public readonly int Port;
+            public FakeRadio(AppSettings s, int port) : base(s) { Port = port; }
+            public override string DisplayName { get { return "Test radio"; } }
+            public override bool SupportsPtt { get { return true; } }
+            public override bool SupportsLiveControl { get { return true; } }
+            public override string StreamUrl() { return "udp://127.0.0.1:" + Port + "?pkt_size=1316&overrun_nonfatal=1&fifo_size=1M"; }
+            public override System.Threading.Tasks.Task ConfigureAsync(TxParams p, bool pttOn) { Calls.Enqueue("configure"); return base.ConfigureAsync(p, pttOn); }
+            public override System.Threading.Tasks.Task SetPttAsync(bool on) { Calls.Enqueue(on ? "ptt on" : "ptt off"); return base.SetPttAsync(on); }
+            public override System.Threading.Tasks.Task SetGainAsync(double db) { Calls.Enqueue("gain " + db.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)); return base.SetGainAsync(db); }
+            public override System.Threading.Tasks.Task SetFrequencyAsync(double mhz) { Calls.Enqueue("freq " + mhz.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)); return base.SetFrequencyAsync(mhz); }
+            public override System.Threading.Tasks.Task ShutdownAsync() { Calls.Enqueue("shutdown"); return base.ShutdownAsync(); }
+        }
+
+        /// <summary>A pretend window: test card input, a power slider value, and a log.</summary>
+        private sealed class FakeHost : ITxHost
+        {
+            public readonly System.Collections.Concurrent.ConcurrentQueue<string> Lines = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            public TxParams Params = new TxParams { Input = InputType.TestCard, Codec = "libx264", SymbolRateKs = 333, Fec = "2/3", ImageSize = "640x360", Fps = 15, AudioBitrateK = 32, TxFrequencyMHz = 2409.25, GainDb = -20 };
+            public double Gain = -20;
+            public int StateChanges, Stops;
+            public void Post(Action a) { a(); }
+            public void ShowLog(string line) { Lines.Enqueue(line); }
+            public TxParams ReadParams() { var p = Params.Clone(); p.GainDb = Gain; return p; }
+            public void ApplyParams(TxParams p) { Params = p.Clone(); Gain = p.GainDb; }
+            public void ShowPlan(TxParams p, EncodePlan plan) { }
+            public double SliderGainDb() { return Gain; }
+            public void SetGainSlider(double db) { Gain = db; }
+            public void StateChanged() { System.Threading.Interlocked.Increment(ref StateChanges); }
+            public void TransmitterChanged() { }
+            public void Stopped() { System.Threading.Interlocked.Increment(ref Stops); }
+            public System.Threading.Tasks.Task Warn(string message) { Lines.Enqueue("WARN " + message); return System.Threading.Tasks.Task.FromResult(0); }
+            public bool MonitorPlaying { get { return false; } }
+            public void OpenMonitor() { }
+            public void CloseMonitor() { }
+            public void RelayStopping() { }
+            public void RadiosChanged() { }
+            public string VersionText { get { return "selftest"; } }
+            public bool Loading { get { return false; } }
+        }
+
+        /// <summary>
+        /// The shared controller with a pretend radio and window: START (encoder → relay → radio), PTT, live power
+        /// and frequency, radio switching refused while on air, STOP (PTT off before the radio shuts down), and a
+        /// crashed encoder taking the radio off air.
+        /// </summary>
+        private static int ControllerTest(AppSettings app, System.Text.StringBuilder log)
+        {
+            int fail = 0;
+            void Check(bool ok, string what) { log.AppendLine((ok ? "PASS " : "FAIL ") + "Controller " + what); if (!ok) fail++; }
+            var rx = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+            int port = ((System.Net.IPEndPoint)rx.Client.LocalEndPoint).Port;
+            long received = 0;
+            bool listening = true;
+            var listener = new System.Threading.Thread(() =>
+            {
+                var ep = new System.Net.IPEndPoint(System.Net.IPAddress.Any, 0);
+                rx.Client.ReceiveTimeout = 500;
+                while (listening) { try { var b = rx.Receive(ref ep); System.Threading.Interlocked.Add(ref received, b.Length); } catch { } }
+            }) { IsBackground = true };
+            listener.Start();
+            var host = new FakeHost();
+            var s = new AppSettings { FfmpegFolder = app.FfmpegFolder, Callsign = "M0CKE", Hardware = HardwareType.PlutoF5oeoMqtt, MonitorRelay = true, MonitorPort = StreamRelay.FreeUdpPort() };
+            s.Normalise();
+            FakeRadio radio = null;
+            var c = new TxController(s, host) { WriteLogFiles = false, TransmitterFactory = st => radio = new FakeRadio(st, port) };
+            Func<string> calls = () => string.Join(", ", radio.Calls);
+            try
+            {
+                c.CreateTransmitter();
+                c.StartStopAsync().GetAwaiter().GetResult();
+                Check(c.Running && c.Ffmpeg.IsRunning && !c.Ptt, "START: encoder running, PTT off");
+                Check(c.Relay != null, "START: stream goes through the relay");
+                System.Threading.Thread.Sleep(2000);
+                long r1 = System.Threading.Interlocked.Read(ref received);
+                Check(r1 > 10000, "the radio receives the stream (" + r1 + " bytes)");
+
+                c.TogglePttAsync(true).GetAwaiter().GetResult();
+                Check(c.Ptt, "PTT on");
+                host.Gain = -12.5;
+                c.GainCommitted().GetAwaiter().GetResult();
+                c.FrequencyCommitted(2409.5).GetAwaiter().GetResult();
+                Check(radio.Calls.Contains("gain -12.50") && radio.Calls.Contains("freq 2409.500"), "live power and frequency reach the radio");
+
+                var other = new RadioProfile { Name = "Other" };
+                RadioProfiles.Capture(s, other); s.Radios.Add(other);
+                Check(!c.UseRadio(other), "radio change refused while on air");
+
+                c.StopAsync("Stopped.").GetAwaiter().GetResult();
+                var list = radio.Calls.ToList();
+                int off = list.LastIndexOf("ptt off"), down = list.LastIndexOf("shutdown");
+                Check(!c.Running && !c.Ptt && !c.Ffmpeg.IsRunning && c.Relay == null, "STOP: encoder and relay stopped");
+                Check(off >= 0 && down > off, "STOP: PTT off before the radio shuts down (" + calls() + ")");
+
+                // encoder crash while on air → off air
+                c.StartStopAsync().GetAwaiter().GetResult();
+                c.TogglePttAsync(true).GetAwaiter().GetResult();
+                int before = radio.Calls.Count;
+                c.Ffmpeg.KillForTest();
+                for (int i = 0; i < 50 && c.Running; i++) System.Threading.Thread.Sleep(100);
+                var after = radio.Calls.Skip(before).ToList();
+                Check(!c.Running && after.Contains("ptt off") && after.Contains("shutdown"), "encoder crash takes the radio off air (" + string.Join(", ", after) + ")");
+                Check(host.Lines.Any(l => l.StartsWith("Encoder exited", StringComparison.Ordinal)), "encoder crash is logged");
+            }
+            catch (Exception ex) { Check(false, "test crashed: " + ex.Message + " (calls: " + (radio == null ? "-" : calls()) + ")"); }
+            finally
+            {
+                try { if (c.Running) c.StopAsync("end").GetAwaiter().GetResult(); } catch { }
+                try { c.Shutdown(); } catch { }
+                listening = false;
+                try { rx.Close(); } catch { }
+            }
+            if (fail > 0) foreach (var l in host.Lines) log.AppendLine("    | " + l);
+            return fail;
+        }
+
         /// <summary>Settings file: safe save keeps a backup; a damaged file is recovered from it and kept aside.</summary>
         private static int SettingsFileTest(System.Text.StringBuilder log)
         {
