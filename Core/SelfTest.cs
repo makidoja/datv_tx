@@ -399,7 +399,7 @@ namespace DatvTx.Core
             int fail = 0;
             void Check(bool ok, string what) { log.AppendLine((ok ? "PASS " : "FAIL ") + "Tezuka " + what); if (!ok) fail++; }
             int port;
-            var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); l.Start(); port = ((System.Net.IPEndPoint)l.LocalEndPoint).Port; l.Stop();
+            var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); l.Start(); port = ((System.Net.IPEndPoint)l.LocalEndpoint).Port; l.Stop();
             var factory = new MqttFactory();
             var server = factory.CreateMqttServer(factory.CreateServerOptionsBuilder().WithDefaultEndpoint().WithDefaultEndpointPort(port).Build());
             var got = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
@@ -413,7 +413,7 @@ namespace DatvTx.Core
                 board.ApplicationMessageReceivedAsync += e => { got[e.ApplicationMessage.Topic] = e.ApplicationMessage.ConvertPayloadToString(); return System.Threading.Tasks.Task.FromResult(0); };
                 board.ConnectAsync(new MqttClientOptionsBuilder().WithTcpServer("127.0.0.1", port).Build()).GetAwaiter().GetResult();
                 board.SubscribeAsync("cmd/pluto/#").GetAwaiter().GetResult();
-                Action<string, string> retain = (t, v) => board.PublishAsync(new MqttApplicationMessageBuilder().WithTopic(t).WithPayload(v).WithRetainFlag(true).Build()).GetAwaiter().GetResult();
+                Action<string, string> retain = (topic, val) => board.PublishAsync(new MqttApplicationMessageBuilder().WithTopic(topic).WithPayload(val).WithRetainFlag(true).Build()).GetAwaiter().GetResult();
                 retain("dt/pluto/F5OEO/tx/gain", "-30");
                 retain("state/main/firmware_version", "tezuka-test");
                 retain("state/tx/underflow", "0");
@@ -423,7 +423,7 @@ namespace DatvTx.Core
                 var tel = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
                 var lines = new System.Collections.Concurrent.ConcurrentQueue<string>();
                 tx = (DatvTx.Hardware.PlutoTezukaTransmitter)DatvTx.Hardware.Transmitter.Create(s);
-                tx.Telemetry += (k, v) => tel[k] = v;
+                tx.Telemetry += (k, val) => tel[k] = val;
                 tx.Log += m => lines.Enqueue(m);
                 Check(tx.DisplayName == "Pluto Tezuka 127.0.0.1" && RadioProfiles.Describe(s) == "Pluto Tezuka 127.0.0.1", "radio type and name");
                 tx.ConnectAsync().GetAwaiter().GetResult();
