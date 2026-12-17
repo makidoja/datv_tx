@@ -165,6 +165,7 @@ namespace DatvTx.LinuxUi
             {
                 if (_demo) return;
                 await RefreshDevicesAsync();
+                if (AppSettings.LoadNote != null) AppendLog(AppSettings.LoadNote);
                 _c.StartRemote();
                 await CheckForUpdateAsync();
             };

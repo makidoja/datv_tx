@@ -217,6 +217,7 @@ namespace DatvTx.Core
             failures += SubStreamTest(s, log);
             failures += RadioProfilesTest(log);
             failures += PacedUdpTest(s, log);
+            failures += SettingsFileTest(log);
             {
                 var st = new AppSettings();
                 string ml = FfmpegBuilder.AudioMeterAndLimiter;
@@ -371,6 +372,34 @@ namespace DatvTx.Core
         }
 
         /// <summary>The stream relay passes every packet to the radio, and copies to the monitor only while monitoring.</summary>
+        /// <summary>Settings file: safe save keeps a backup; a damaged file is recovered from it and kept aside.</summary>
+        private static int SettingsFileTest(System.Text.StringBuilder log)
+        {
+            int fail = 0;
+            void Check(bool ok, string what) { log.AppendLine((ok ? "PASS " : "FAIL ") + "Settings file " + what); if (!ok) fail++; }
+            string dir = Path.Combine(Path.GetTempPath(), "datvtx-settings-test-" + Guid.NewGuid().ToString("N").Substring(0, 6));
+            Directory.CreateDirectory(dir);
+            AppSettings.SettingsPathOverride = Path.Combine(dir, "settings.json");
+            try
+            {
+                var a = new AppSettings { Callsign = "M0CKE" }; a.Normalise(); a.Save();
+                a.Callsign = "G0ABC"; a.Save();
+                Check(File.Exists(AppSettings.SettingsPath + ".bak") && !File.Exists(AppSettings.SettingsPath + ".tmp"), "save keeps a backup, no temp left");
+                Check(AppSettings.Load().Callsign == "G0ABC" && AppSettings.LoadNote == null, "loads the latest save");
+                File.WriteAllText(AppSettings.SettingsPath, "{ \"Callsign\": \"G0A");   // half-written
+                var r = AppSettings.Load();
+                Check(r.Callsign == "M0CKE" && AppSettings.LoadNote != null && AppSettings.LoadNote.Contains("restored"), "damaged file recovered from the backup");
+                Check(Directory.GetFiles(dir, "settings.json.damaged-*").Length == 1, "damaged file kept aside");
+            }
+            catch (Exception ex) { Check(false, "test crashed: " + ex.Message); }
+            finally
+            {
+                AppSettings.SettingsPathOverride = null;
+                try { Directory.Delete(dir, true); } catch { }
+            }
+            return fail;
+        }
+
         /// <summary>Paced UDP (Local test → Portsdown): a 1 s-GOP stream should arrive evenly, not in keyframe bursts.</summary>
         private static int PacedUdpTest(AppSettings app, System.Text.StringBuilder log)
         {

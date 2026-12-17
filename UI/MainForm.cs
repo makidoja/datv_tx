@@ -161,7 +161,7 @@ namespace DatvTx.UI
             _uiTimer.Start();
             _gainTimer.Tick += async (s, e) => { _gainTimer.Stop(); await GainCommitted(); };
 
-            Load += async (s, e) => { Theme.DarkTitleBar(this); await RefreshDevicesAsync(); _c.StartRemote(); await CheckForUpdateAsync(); };
+            Load += async (s, e) => { Theme.DarkTitleBar(this); if (AppSettings.LoadNote != null) AppendLog(AppSettings.LoadNote); await RefreshDevicesAsync(); _c.StartRemote(); await CheckForUpdateAsync(); };
             FormClosing += OnClosing;
         }
 

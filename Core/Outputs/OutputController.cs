@@ -124,8 +124,9 @@ namespace DatvTx.Core.Outputs
         public void AllOff()
         {
             lock (_lock) { _started = _delayedOn = _ptt = false; _generation++; }
-            try { if (_relay != null) _relay.AllOff(); } catch { }
-            try { if (_arduino != null) _arduino.AllOff(); } catch { }
+            // If switching off fails the amplifier may still be on: say so loudly.
+            try { if (_relay != null) _relay.AllOff(); } catch (Exception ex) { _log("WARNING: could not switch the relay board off (" + ex.Message + ") - check your amplifier is off."); }
+            try { if (_arduino != null) _arduino.AllOff(); } catch (Exception ex) { _log("WARNING: could not switch the Arduino outputs off (" + ex.Message + ") - they go off by themselves after 5 s without DATV-TX."); }
             lock (_lock) foreach (var k in _state.Keys.ToList()) _state[k] = false;
         }
 

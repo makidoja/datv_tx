@@ -384,37 +384,85 @@ namespace DatvTx.Core
         }
 
         // ---------------- Load / save ----------------
+        /// <summary>Self-test only: use another settings file.</summary>
+        [Browsable(false), JsonIgnore] public static string SettingsPathOverride { get; set; }
+
         public static string SettingsPath
         {
             get
             {
+                if (!string.IsNullOrEmpty(SettingsPathOverride)) return SettingsPathOverride;
                 string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DatvTx");
                 return Path.Combine(dir, "settings.json");
             }
         }
 
-        public static AppSettings Load()
+        /// <summary>Set by <see cref="Load"/> when the settings file had to be recovered; the window logs it.</summary>
+        [Browsable(false), JsonIgnore] public static string LoadNote { get; private set; }
+
+        private static string BackupPath { get { return SettingsPath + ".bak"; } }
+
+        private static AppSettings TryRead(string path)
         {
             try
             {
-                if (File.Exists(SettingsPath))
-                {
-                    var s = JsonConvert.DeserializeObject<AppSettings>(File.ReadAllText(SettingsPath));
-                    if (s != null) { s.Normalise(); return s; }
-                }
+                if (!File.Exists(path)) return null;
+                string json = File.ReadAllText(path);
+                if (string.IsNullOrWhiteSpace(json)) return null;
+                return JsonConvert.DeserializeObject<AppSettings>(json);
             }
-            catch { /* fall back to defaults */ }
-            var d = new AppSettings();
-            d.Normalise();
-            return d;
+            catch { return null; }
         }
 
+        /// <summary>
+        /// Loads the settings. If the file is damaged (e.g. power lost while saving) the backup from the save before is
+        /// used, and the damaged file is kept aside, so radios and memories are never silently replaced by defaults.
+        /// </summary>
+        public static AppSettings Load()
+        {
+            LoadNote = null;
+            var s = TryRead(SettingsPath);
+            if (s == null && File.Exists(SettingsPath))
+            {
+                string aside = SettingsPath + ".damaged-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                try { File.Copy(SettingsPath, aside, true); } catch { }
+                s = TryRead(BackupPath);
+                LoadNote = s != null
+                    ? "The settings file was damaged; restored the copy from the previous save (damaged file kept as " + Path.GetFileName(aside) + ")."
+                    : "The settings file was damaged and there was no good backup; starting with default settings (damaged file kept as " + Path.GetFileName(aside) + ").";
+            }
+            if (s == null) s = new AppSettings();
+            s.Normalise();
+            return s;
+        }
+
+        /// <summary>
+        /// Saves safely: writes a new file, then swaps it in, keeping the previous file as settings .bak. A crash or
+        /// power cut mid-save leaves either the old or the new settings, never a half-written file.
+        /// </summary>
         public void Save()
         {
             var active = RadioProfiles.Find(this, ActiveRadioId);   // keep the selected radio's profile up to date
             if (active != null) RadioProfiles.Capture(this, active);
             Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
-            File.WriteAllText(SettingsPath, JsonConvert.SerializeObject(this, Formatting.Indented));
+            string tmp = SettingsPath + ".tmp";
+            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var w = new StreamWriter(fs, new System.Text.UTF8Encoding(false)))
+            {
+                w.Write(JsonConvert.SerializeObject(this, Formatting.Indented));
+                w.Flush();
+                fs.Flush(true);
+            }
+            if (File.Exists(SettingsPath))
+            {
+                try { File.Replace(tmp, SettingsPath, BackupPath, true); return; }
+                catch (PlatformNotSupportedException) { }
+                catch (IOException) { }
+                // File.Replace unavailable on this file system: copy the old one aside, then move the new one in.
+                File.Copy(SettingsPath, BackupPath, true);
+                File.Delete(SettingsPath);
+            }
+            File.Move(tmp, SettingsPath);
         }
 
         public AppSettings Clone()
