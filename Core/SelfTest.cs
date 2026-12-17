@@ -219,6 +219,7 @@ namespace DatvTx.Core
             failures += PacedUdpTest(s, log);
             failures += SettingsFileTest(log);
             failures += ControllerTest(s, log);
+            failures += TezukaTest(log);
             {
                 var st = new AppSettings();
                 string ml = FfmpegBuilder.AudioMeterAndLimiter;
@@ -373,6 +374,69 @@ namespace DatvTx.Core
         }
 
         /// <summary>The stream relay passes every packet to the radio, and copies to the monitor only while monitoring.</summary>
+        /// <summary>
+        /// Pluto Tezuka against an in-process MQTT broker and a pretend Tezuka board: it learns the board's callsign,
+        /// sets up DVB-S2 TS on cmd/pluto/&lt;call&gt;/tx/..., changes power live, keys PTT, and shows Tezuka's state/... status.
+        /// </summary>
+        private static int TezukaTest(System.Text.StringBuilder log)
+        {
+            int fail = 0;
+            void Check(bool ok, string what) { log.AppendLine((ok ? "PASS " : "FAIL ") + "Tezuka " + what); if (!ok) fail++; }
+            int port;
+            var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); l.Start(); port = ((System.Net.IPEndPoint)l.LocalEndPoint).Port; l.Stop();
+            var factory = new MqttFactory();
+            var server = factory.CreateMqttServer(factory.CreateServerOptionsBuilder().WithDefaultEndpoint().WithDefaultEndpointPort(port).Build());
+            var got = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
+            DatvTx.Hardware.PlutoTezukaTransmitter tx = null;
+            IMqttClient board = null;
+            try
+            {
+                server.StartAsync().GetAwaiter().GetResult();
+                // the pretend board: announces itself (retained, as pluto_stream does) and records commands
+                board = factory.CreateMqttClient();
+                board.ApplicationMessageReceivedAsync += e => { got[e.ApplicationMessage.Topic] = e.ApplicationMessage.ConvertPayloadToString(); return System.Threading.Tasks.Task.FromResult(0); };
+                board.ConnectAsync(new MqttClientOptionsBuilder().WithTcpServer("127.0.0.1", port).Build()).GetAwaiter().GetResult();
+                board.SubscribeAsync("cmd/pluto/#").GetAwaiter().GetResult();
+                Action<string, string> retain = (t, v) => board.PublishAsync(new MqttApplicationMessageBuilder().WithTopic(t).WithPayload(v).WithRetainFlag(true).Build()).GetAwaiter().GetResult();
+                retain("dt/pluto/F5OEO/tx/gain", "-30");
+                retain("state/main/firmware_version", "tezuka-test");
+                retain("state/tx/underflow", "0");
+
+                var s = new AppSettings { Hardware = HardwareType.PlutoTezuka, PlutoIp = "127.0.0.1", PlutoMqttPort = port, Callsign = "M0CKE" };
+                s.Normalise();
+                var tel = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
+                var lines = new System.Collections.Concurrent.ConcurrentQueue<string>();
+                tx = (DatvTx.Hardware.PlutoTezukaTransmitter)DatvTx.Hardware.Transmitter.Create(s);
+                tx.Telemetry += (k, v) => tel[k] = v;
+                tx.Log += m => lines.Enqueue(m);
+                Check(tx.DisplayName == "Pluto Tezuka 127.0.0.1" && RadioProfiles.Describe(s) == "Pluto Tezuka 127.0.0.1", "radio type and name");
+                tx.ConnectAsync().GetAwaiter().GetResult();
+                var p = new TxParams { DvbS2 = true, Constellation = "qpsk", Fec = "2/3", SymbolRateKs = 333, TxFrequencyMHz = 2409.25, GainDb = -20 };
+                tx.ConfigureAsync(p, false).GetAwaiter().GetResult();
+                tx.SetGainAsync(-12.5).GetAwaiter().GetResult();
+                tx.SetPttAsync(true).GetAwaiter().GetResult();
+                for (int i = 0; i < 30 && !got.ContainsKey("cmd/pluto/F5OEO/tx/mute"); i++) System.Threading.Thread.Sleep(100);
+                System.Threading.Thread.Sleep(300);
+                string v;
+                Check(got.Keys.All(k => k.StartsWith("cmd/pluto/F5OEO/", StringComparison.Ordinal)) && got.Count > 5, "commands go to the callsign the board announced (F5OEO, not M0CKE)");
+                Check(got.TryGetValue("cmd/pluto/F5OEO/tx/stream/mode", out v) && v == "dvbs2-ts", "DVB-S2 TS mode");
+                Check(got.TryGetValue("cmd/pluto/F5OEO/tx/frequency", out v) && v == "2409.25e6", "frequency (" + v + ")");
+                Check(got.TryGetValue("cmd/pluto/F5OEO/tx/dvbs2/sr", out v) && v == "333000", "symbol rate");
+                Check(got.TryGetValue("cmd/pluto/F5OEO/tx/stream/run", out v) && v == "1", "modulator set running");
+                Check(got.TryGetValue("cmd/pluto/F5OEO/tx/gain", out v) && v.StartsWith("-12.5", StringComparison.Ordinal), "live power (" + v + ")");
+                Check(got.TryGetValue("cmd/pluto/F5OEO/tx/mute", out v) && v == "0", "PTT on");
+                Check(tel.ContainsKey("tezuka/main/firmware_version") && lines.Any(x => x.Contains("Tezuka firmware tezuka-test")), "Tezuka status shown and firmware logged");
+            }
+            catch (Exception ex) { Check(false, "test crashed: " + ex.Message); }
+            finally
+            {
+                try { if (tx != null) { tx.DisconnectAsync().Wait(1000); tx.Dispose(); } } catch { }
+                try { if (board != null) board.DisconnectAsync(new MqttClientDisconnectOptions()).Wait(1000); } catch { }
+                try { server.StopAsync(new MQTTnet.Server.MqttServerStopOptions()).Wait(2000); server.Dispose(); } catch { }
+            }
+            return fail;
+        }
+
         // ------------------------------------------------------------------ shared controller, end to end
 
         /// <summary>A pretend radio that records what it was asked to do, and receives the stream over UDP.</summary>

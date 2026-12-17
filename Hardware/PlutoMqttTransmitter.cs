@@ -120,9 +120,16 @@ namespace DatvTx.Hardware
             }
             _wasConnected = true;
             await _client.SubscribeAsync("dt/#");
+            foreach (var t in ExtraSubscriptions) await _client.SubscribeAsync(t);
             RaiseLog("Connected to Pluto MQTT at " + Settings.PlutoIp + ".");
             RaiseConnectionChanged();
         }
+
+        /// <summary>More topics to listen to (Tezuka: its own state/... status).</summary>
+        protected virtual string[] ExtraSubscriptions { get { return new string[0]; } }
+
+        /// <summary>A state/... message (Tezuka firmware), without the "state/".</summary>
+        protected virtual void OnStateMessage(string key, string payload) { }
 
         public override async Task DisconnectAsync()
         {
@@ -140,6 +147,7 @@ namespace DatvTx.Hardware
         {
             string topic = e.ApplicationMessage.Topic;
             string payload = e.ApplicationMessage.ConvertPayloadToString() ?? "";
+            if (topic.StartsWith("state/", StringComparison.Ordinal)) { OnStateMessage(topic.Substring(6), payload); return Task.FromResult(0); }
             _latest[topic] = payload;
 
             // dt/pluto/<callsign>/... : the callsign this Pluto answers to
@@ -182,7 +190,7 @@ namespace DatvTx.Hardware
             await _client.PublishAsync(msg);
         }
 
-        private Task Cmd(string sub, string value) { return Pub(Root + "/" + sub, value); }
+        protected Task Cmd(string sub, string value) { return Pub(Root + "/" + sub, value); }
 
         private string StreamMode(TxParams p) { return p.DvbS2 ? Settings.TxStreamMode : "dvbs"; }
 

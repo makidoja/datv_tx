@@ -86,6 +86,7 @@ namespace DatvTx.Hardware
             switch (s.Hardware)
             {
                 case HardwareType.PlutoF5oeoMqtt: return new PlutoMqttTransmitter(s);
+                case HardwareType.PlutoTezuka: return new PlutoTezukaTransmitter(s);
                 case HardwareType.Pluto0303: return new Pluto0303Transmitter(s);
                 case HardwareType.PlutoLegacyUdp: return new PlutoLegacyTransmitter(s);
                 case HardwareType.PlutoStock: return new SdrHelperTransmitter(s, "pluto");

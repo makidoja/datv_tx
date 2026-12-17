@@ -168,14 +168,15 @@ namespace DatvTx.LinuxUi
         {
             try { foreach (var c in _commit) c(); } catch (Exception ex) { _status.Text = ex.Message; return; }
             bool is0303 = Result.Hardware == HardwareType.Pluto0303;
-            if (Result.Hardware != HardwareType.PlutoF5oeoMqtt && !(is0303 && !sendCallsign))
+            bool mqtt = Result.Hardware == HardwareType.PlutoF5oeoMqtt || Result.Hardware == HardwareType.PlutoTezuka;
+            if (!mqtt && !(is0303 && !sendCallsign))
             {
                 _status.Text = is0303 ? "On 0303 firmware the callsign is sent at each START." : "Only needed for a Pluto with F5OEO MQTT or 0303 firmware.";
                 return;
             }
             if (sendCallsign && string.IsNullOrWhiteSpace(Result.Callsign)) { _status.Text = "Enter your callsign first (Station → Callsign)."; return; }
             _status.Text = "Connecting to " + Result.PlutoIp + "...";
-            Transmitter tx = is0303 ? (Transmitter)new Pluto0303Transmitter(Result) : new PlutoMqttTransmitter(Result);
+            Transmitter tx = is0303 ? (Transmitter)new Pluto0303Transmitter(Result) : Result.Hardware == HardwareType.PlutoTezuka ? new PlutoTezukaTransmitter(Result) : new PlutoMqttTransmitter(Result);
             try
             {
                 await tx.ConnectAsync();

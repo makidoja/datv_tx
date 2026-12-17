@@ -71,6 +71,7 @@ namespace DatvTx.Core
             switch (s.Hardware)
             {
                 case HardwareType.PlutoF5oeoMqtt: return "Pluto F5OEO MQTT " + s.PlutoIp;
+                case HardwareType.PlutoTezuka: return "Pluto Tezuka " + s.PlutoIp;
                 case HardwareType.Pluto0303: return "Pluto 0303 " + s.PlutoIp;
                 case HardwareType.PlutoLegacyUdp: return "Pluto F5OEO (UDP) " + s.PlutoIp;
                 case HardwareType.PlutoStock: return "Pluto standard firmware " + s.PlutoIp;
