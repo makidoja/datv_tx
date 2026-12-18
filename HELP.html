@@ -281,8 +281,9 @@ VLC, Ryde and most other receivers don't yet, so say when you're on air in AV1.<
 <p>While transmitting, the audio meter under the traffic light (any warning, such as "Encoder too slow", shows on the line beneath it) (and <i>Audio peak</i> on the DVB tab) shows the sound's peak level.
 Keep the peaks in the green and amber, about -12 to -3 dB.</p>
 <ul>
-  <li>A limiter holds the audio just below full scale (-1 dB) so it can't clip. When the input is loud enough to reach it,
-  the meter shows <i>LIMITING</i>: turn the source down (OBS's output or the microphone).</li>
+  <li>Settings → Transport stream → <b>Audio limiter</b> (off by default) holds loud peaks just below full scale (-1 dB).
+  When it is acting the meter shows <i>LIMITING</i>. On loud, bass-heavy music a limiter that works all the time can make
+  the bass sound rough, so it is better to turn the source down until the peaks stay below about -3 dB.</li>
   <li>Settings → Transport stream → <b>Audio level (dB)</b> turns the sound up or down before it is encoded, e.g. -6 if
   receivers hear it too loud.</li>
   <li>Mono is mixed from stereo at the same loudness as stereo (FFmpeg's own mix would be 3 dB louder).</li>
@@ -350,7 +351,7 @@ The details are those at START.</p>
   <tr><td>Sub-stream: Home Assistant shows nothing</td><td>Check the address in the log after START, that port 8554 (TCP) is allowed through the PC's firewall, and try the address in VLC first. If the PC is busy, lower the sub-stream size or frame rate, or use a graphics-card encoder.</td></tr>
   <tr><td>Portsdown: sound but no picture</td><td>Match the DVB tab to the Portsdown's settings (its Menu 2 → Info shows the TS bitrate it expects), keep <i>Pace UDP output</i> on in the radio's settings, and use H.264 if the Portsdown drives a Pluto. See <a href="#portsdown">Feeding a Portsdown</a>.</td></tr>
   <tr><td>Power changes in big jumps</td><td>Use the mouse wheel (0.25 dB a notch) or the arrow keys, and narrow the slider with <i>Power limit</i> and <i>Power slider bottom</i> in the radio's settings (RADIOS → EDIT).</td></tr>
-  <tr><td>Sound too loud, harsh or "scratchy" bass on receive</td><td>The audio is clipping before it is encoded. Turn the source down (OBS's output, or the microphone), or set Settings → Transport stream → <i>Audio level (dB)</i> to e.g. -6. Very low audio bitrates (16 kb/s) also sound rough: 32-64 kb/s is cleaner if the channel allows. While transmitting, the audio meter under the traffic light (also <i>Audio peak</i> under Audio kbit/s on the DVB tab) shows the level: keep the peaks in the green and amber, about -12 to -3 dB. A limiter holds the audio just below full scale (-1 dB); when the input is hot enough to reach it, the meter says <i>LIMITING: lower the input</i>.</td></tr>
+  <tr><td>Sound too loud, harsh or "scratchy" bass on receive</td><td>The audio is clipping before it is encoded. Turn the source down (OBS's output, or the microphone), or set Settings → Transport stream → <i>Audio level (dB)</i> to e.g. -6. Very low audio bitrates (16 kb/s) also sound rough: 32-64 kb/s is cleaner if the channel allows. While transmitting, the audio meter under the traffic light (also <i>Audio peak</i> under Audio kbit/s on the DVB tab) shows the level: keep the peaks in the green and amber, about -12 to -3 dB. If the bass sounds rough only since v1.6.1, make sure Settings → Transport stream → <i>Audio limiter</i> is off (it is off by default from v1.7.5).</td></tr>
   <tr><td>"The settings file was damaged" in the log</td><td>The PC stopped while saving (e.g. a power cut). DATV-TX has put back the settings from the save before and kept the damaged file next to it (settings.json.damaged-…) in case you need it.</td></tr>
   <tr><td>RTMP input: nothing plays</td><td>With <i>RTMP: wait for the stream (listen)</i> on, DATV-TX is the server and waits for OBS to stream to it. To play a stream that is already on another server, turn it off (Settings → Input).</td></tr>
   <tr><td>Linux: no menu entry after install</td><td>Log out and back in, or run <code>~/.local/bin/datvtx</code>.</td></tr>

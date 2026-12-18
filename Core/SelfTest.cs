@@ -238,12 +238,15 @@ namespace DatvTx.Core
             }
             {
                 var st = new AppSettings();
-                string ml = FfmpegBuilder.AudioMeterAndLimiter;
-                bool ok = FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 2 }, st) == "aresample=async=1" + ml
-                       && FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 1 }, st) == "aresample=async=1,volume=-3dB" + ml;
+                string m = FfmpegBuilder.AudioMeter;
+                bool ok = FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 2 }, st) == "aresample=async=1" + m
+                       && FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 1 }, st) == "aresample=async=1,volume=-3dB" + m;
                 st.AudioGainDb = -6;
-                ok &= FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 1 }, st) == "aresample=async=1,volume=-9dB" + ml;
-                log.AppendLine((ok ? "PASS " : "FAIL ") + "Audio level filter (mono -3 dB, Audio level setting)");
+                ok &= FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 1 }, st) == "aresample=async=1,volume=-9dB" + m;
+                st.AudioLimiter = true;
+                ok &= FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 1 }, st).EndsWith(FfmpegBuilder.AudioLimiterFilter.Replace(":level=disabled", ""), StringComparison.Ordinal)
+                      || FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 1 }, st).EndsWith(FfmpegBuilder.AudioLimiterFilter, StringComparison.Ordinal);
+                log.AppendLine((ok ? "PASS " : "FAIL ") + "Audio filter (mono -3 dB, Audio level, meter; limiter only when switched on)");
                 if (!ok) failures++;
             }
 

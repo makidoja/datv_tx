@@ -1,3 +1,10 @@
+## DATV-TX v1.7.5
+
+### Fixed
+- **Rough, "hum-like" bass on loud music since v1.6.1**: the audio limiter added in v1.6.1 (50 ms release) worked
+  all the time on loud music and roughened sustained bass. It is now **off by default** (Settings → Transport stream →
+  *Audio limiter*), and when switched on it releases more slowly. The audio meter is unchanged.
+
 ## DATV-TX v1.7.4
 
 ### Fixed

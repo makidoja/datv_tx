@@ -318,6 +318,9 @@ namespace DatvTx.Core
         [Category("7 Transport stream"), DisplayName("Audio level (dB)"), Description("Turns the sound up or down before it is encoded, e.g. -6 if receivers hear it too loud or distorted. Mono is already brought down 3 dB to match stereo.")]
         public double AudioGainDb { get; set; } = 0;
 
+        [Category("7 Transport stream"), DisplayName("Audio limiter"), Description("Hold loud peaks just below full scale (-1 dB). Off by default: on loud, bass-heavy music it can make the bass sound rough. Better to keep the source's peaks below about -3 dB on the audio meter.")]
+        public bool AudioLimiter { get; set; } = false;
+
         [Category("7 Transport stream"), DisplayName("Audio sync offset (s)")]
         public double AudioOffset { get; set; } = -0.20;
         [Category("7 Transport stream"), DisplayName("Video PID")] public int VideoPid { get; set; } = 256;

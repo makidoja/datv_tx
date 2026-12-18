@@ -269,10 +269,12 @@ namespace DatvTx.Core
             double db = Math.Max(-30, Math.Min(20, s.AudioGainDb)) + (p.AudioChannels == 1 ? -3 : 0);
             string f = "aresample=async=1";
             if (Math.Abs(db) >= 0.05) f += ",volume=" + db.ToString("0.#", CultureInfo.InvariantCulture) + "dB";
+            f += AudioMeter;
+            if (!s.AudioLimiter) return f;
             // FFmpeg 4.4 (Ubuntu 22.04 / Mint 21) has no alimiter "level" option (and no auto level to switch off).
             if (!FfmpegCaps.FilterHasOption(s.FfmpegExeFor(p.Codec), "alimiter", "level"))
-                return f + AudioMeterAndLimiter.Replace(":level=disabled", "");
-            return f + AudioMeterAndLimiter;
+                return f + AudioLimiterFilter.Replace(":level=disabled", "");
+            return f + AudioLimiterFilter;
         }
 
         /// <summary>
@@ -280,10 +282,19 @@ namespace DatvTx.Core
         /// so it shows when the input is too hot), then a gentle limiter at -1 dBFS (no make-up gain), so a loud
         /// moment is held just below full scale instead of clipping.
         /// </summary>
-        public const string AudioMeterAndLimiter =
+        public const string AudioMeter =
             ",astats=metadata=1:reset=1" +
-            ",ametadata=mode=print:key=lavfi.astats.Overall.Peak_level" +
-            ",alimiter=limit=0.891:attack=5:release=50:level=disabled";
+            ",ametadata=mode=print:key=lavfi.astats.Overall.Peak_level";
+
+        /// <summary>
+        /// Optional limiter (Settings → Transport stream → Audio limiter, off by default). Testers heard v1.6.1's fast
+        /// limiter (50 ms release) roughen sustained bass: on loud music it works all the time and its gain moves within
+        /// each bass cycle. Now a slower release and auto release control, and only when asked for.
+        /// </summary>
+        public const string AudioLimiterFilter = ",alimiter=limit=0.891:attack=5:release=300:asc=1:level=disabled";
+
+        /// <summary>Meter and limiter together (as used when the limiter is on).</summary>
+        public const string AudioMeterAndLimiter = AudioMeter + AudioLimiterFilter;
 
         /// <summary>UDP/SRT URL with the packet options the script uses.</summary>
         /// <summary>
