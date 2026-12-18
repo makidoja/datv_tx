@@ -18,6 +18,9 @@ namespace DatvTx.LinuxUi
 
         public AudioMeterView() { Height = 22; }
 
+        /// <summary>Narrow form for the TRANSMIT column: a short text area, so the bar gets most of the width.</summary>
+        public bool Compact { get; set; }
+
         /// <summary>NaN: no audio measured (not transmitting).</summary>
         public void SetLevel(double db, bool limiting)
         {
@@ -29,7 +32,7 @@ namespace DatvTx.LinuxUi
         public override void Render(DrawingContext g)
         {
             double w = Bounds.Width, h = Bounds.Height;
-            double textW = Math.Min(w / 2, 170);
+            double textW = Compact ? 64 : Math.Min(w / 2, 170);
             var bar = new Rect(1, 2, Math.Max(10, w - textW - 6), h - 4);
             Func<double, double> x = db => bar.X + (Math.Max(MinDb, Math.Min(0, db)) - MinDb) / -MinDb * bar.Width;
             g.FillRectangle(LTheme.B(LTheme.Bg), bar);
@@ -44,7 +47,7 @@ namespace DatvTx.LinuxUi
             foreach (double t in new double[] { -36, -24, -12, -6, -3 }) g.DrawLine(tick, new Point(x(t), bar.Top), new Point(x(t), bar.Bottom));
             g.DrawRectangle(null, tick, bar);
 
-            string text = double.IsNaN(_db) ? "—" : _limiting ? "LIMITING: lower the input" :
+            string text = double.IsNaN(_db) ? "—" : _limiting ? (Compact ? "LIMITING" : "LIMITING: lower the input") :
                 (_db <= -119 ? "silence" : _db.ToString("0") + " dB");
             Color tc = double.IsNaN(_db) ? LTheme.Muted : _limiting ? LTheme.RedBorder : LTheme.Text;
             var ft = TrafficLightView.Text(text, 11.5, false, tc);

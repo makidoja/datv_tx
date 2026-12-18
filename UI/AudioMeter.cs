@@ -24,6 +24,9 @@ namespace DatvTx.UI
         }
 
         /// <summary>NaN: no audio measured (not transmitting).</summary>
+        /// <summary>Narrow form for the TRANSMIT column: a short text area, so the bar gets most of the width.</summary>
+        public bool Compact { get; set; }
+
         public void SetLevel(double db, bool limiting)
         {
             if ((double.IsNaN(db) && double.IsNaN(_db)) || (Math.Abs(db - _db) < 0.2 && limiting == _limiting)) return;
@@ -36,7 +39,8 @@ namespace DatvTx.UI
             var g = e.Graphics;
             var r = ClientRectangle;
             g.Clear(BackColor);
-            int textW = Math.Min(r.Width / 2, TextRenderer.MeasureText("LIMITING: lower the input", Font).Width + 8);
+            int textW = Compact ? TextRenderer.MeasureText("LIMITING", Font).Width + 8
+                                : Math.Min(r.Width / 2, TextRenderer.MeasureText("LIMITING: lower the input", Font).Width + 8);
             var bar = new Rectangle(r.X + 2, r.Y + 3, r.Width - textW - 6, r.Height - 6);
             if (bar.Width < 10) bar.Width = Math.Max(10, r.Width - 4);
 
@@ -54,7 +58,7 @@ namespace DatvTx.UI
                 foreach (double t in new double[] { -36, -24, -12, -6, -3 }) g.DrawLine(tick, x(t), bar.Top, x(t), bar.Bottom);
             using (var border = new Pen(Theme.Border)) g.DrawRectangle(border, bar.X, bar.Y, bar.Width - 1, bar.Height - 1);
 
-            string text = double.IsNaN(_db) ? "—" : _limiting ? "LIMITING: lower the input" :
+            string text = double.IsNaN(_db) ? "—" : _limiting ? (Compact ? "LIMITING" : "LIMITING: lower the input") :
                 (_db <= -119 ? "silence" : _db.ToString("0") + " dB");
             Color tc = double.IsNaN(_db) ? Theme.Muted : _limiting ? Theme.RedBorder : Theme.Text;
             TextRenderer.DrawText(g, text, Font, new Rectangle(bar.Right + 6, r.Y, r.Right - bar.Right - 6, r.Height), tc,

@@ -1061,7 +1061,7 @@ namespace DatvTx.UI
             _light = new TrafficLight { Dock = DockStyle.Fill };
             add(_light, S(68));
             // audio level beside the traffic light, in the space that was empty unless a warning showed
-            _txMeter = new AudioMeter { Dock = DockStyle.Fill, Font = Theme.Ui(8.5f), Margin = new Padding(S(0), S(1), S(0), S(1)) };
+            _txMeter = new AudioMeter { Compact = true, Dock = DockStyle.Fill, Font = Theme.Ui(8.5f), Margin = new Padding(S(0), S(1), S(0), S(1)) };
             add(_txMeter, S(24));
 
             _lblStats = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Ui(8.5f), TextAlign = ContentAlignment.MiddleLeft };

@@ -925,7 +925,7 @@ namespace DatvTx.LinuxUi
             _light = new TrafficLightView { Margin = new Thickness(0, 4, 0, 0), Height = 70 };
             stack.Children.Add(_light);
             // audio level beside the traffic light, in the space that was empty unless a warning showed
-            _txMeter = new AudioMeterView { Margin = new Thickness(0, 2, 0, 2) };
+            _txMeter = new AudioMeterView { Compact = true, Margin = new Thickness(0, 2, 0, 2) };
             stack.Children.Add(_txMeter);
 
             _lblStats = LTheme.Label("", 11.5);
