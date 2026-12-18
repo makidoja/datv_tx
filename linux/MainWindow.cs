@@ -73,6 +73,7 @@ namespace DatvTx.LinuxUi
         // The audio meter, 10 times a second (it only redraws when the level changes).
         private readonly DispatcherTimer _meterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         private AudioMeterView _audioMeter;
+        private AudioMeterView _txMeter;   // the same level, in the TRANSMIT column (visible in Compact mode)
         private readonly DispatcherTimer _gainTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         private readonly bool _demo;
 
@@ -159,6 +160,7 @@ namespace DatvTx.LinuxUi
                 bool limiting;
                 double db = _c.AudioPeakDb(out limiting);
                 _audioMeter.SetLevel(db, limiting);
+                if (_txMeter != null) _txMeter.SetLevel(db, limiting);
             };
             _meterTimer.Start();
             _gainTimer.Tick += async (s, e) => { _gainTimer.Stop(); await GainCommitted(); };
@@ -920,8 +922,11 @@ namespace DatvTx.LinuxUi
             stack.Children.Add(_dbbBox);
 
             stack.Children.Add(LTheme.Label("TRANSMISSION", 11.5, true));
-            _light = new TrafficLightView { Margin = new Thickness(0, 4, 0, 0) };
+            _light = new TrafficLightView { Margin = new Thickness(0, 4, 0, 0), Height = 70 };
             stack.Children.Add(_light);
+            // audio level beside the traffic light, in the space that was empty unless a warning showed
+            _txMeter = new AudioMeterView { Margin = new Thickness(0, 2, 0, 2) };
+            stack.Children.Add(_txMeter);
 
             _lblStats = LTheme.Label("", 11.5);
             _lblStats.MinHeight = 22;

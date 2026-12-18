@@ -75,6 +75,7 @@ namespace DatvTx.UI
         // The audio meter, 10 times a second (it only redraws when the level changes).
         private readonly Timer _meterTimer = new Timer { Interval = 100 };
         private AudioMeter _audioMeter;
+        private AudioMeter _txMeter;   // the same level, in the TRANSMIT column (visible in Compact mode)
         private readonly Timer _gainTimer = new Timer { Interval = 200 };
 
         // header
@@ -157,6 +158,7 @@ namespace DatvTx.UI
                 bool limiting;
                 double db = _c.AudioPeakDb(out limiting);
                 _audioMeter.SetLevel(db, limiting);
+                if (_txMeter != null) _txMeter.SetLevel(db, limiting);
             };
             _meterTimer.Start();
             _uiTimer.Start();
@@ -1057,7 +1059,10 @@ namespace DatvTx.UI
 
             add(new Label { Text = "TRANSMISSION", Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Semi(8.5f), TextAlign = ContentAlignment.BottomLeft }, 22);
             _light = new TrafficLight { Dock = DockStyle.Fill };
-            add(_light, S(92));
+            add(_light, S(68));
+            // audio level beside the traffic light, in the space that was empty unless a warning showed
+            _txMeter = new AudioMeter { Dock = DockStyle.Fill, Font = Theme.Ui(8.5f), Margin = new Padding(S(0), S(1), S(0), S(1)) };
+            add(_txMeter, S(24));
 
             _lblStats = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Ui(8.5f), TextAlign = ContentAlignment.MiddleLeft };
             add(_lblStats, S(24));

@@ -1,3 +1,9 @@
+## DATV-TX v1.7.2
+
+### Added
+- **Audio meter in the TRANSMIT column**, under the traffic light, so the level is visible while transmitting and in
+  Compact mode (the same meter as *Audio peak* on the DVB tab).
+
 ## DATV-TX v1.7.1
 
 ### Added
