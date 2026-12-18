@@ -1,3 +1,11 @@
+## DATV-TX v1.7.4
+
+### Fixed
+- **Pluto 0303 power control coarse since v1.5.1**: power changes again go straight to the Pluto's TX gain (checked by
+  reading it back), as early versions did: smooth 0.25 dB steps with no restart. The Pluto's MQTT is now only used
+  when the firmware doesn't allow that. New radio setting *0303: live power method* (Auto / Direct / MQTT / Save and
+  restart) to force one.
+
 ## DATV-TX v1.7.3
 
 ### Fixed

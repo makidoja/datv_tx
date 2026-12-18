@@ -192,7 +192,7 @@ namespace DatvTx.Hardware
 
         // ---- live power over the Pluto's own MQTT broker: plutodvb/subvar/power <dB> (MQTT 3.1.1; found by a tester)
         private MQTTnet.Client.IMqttClient _mqtt;
-        private bool _mqttFailed, _mqttTold;
+        private bool _mqttFailed, _mqttTold, _toldSave;
 
         private async Task<bool> MqttPowerAsync(double g)
         {
@@ -246,8 +246,10 @@ namespace DatvTx.Hardware
         public override async Task SetGainAsync(double db)
         {
             double g = Math.Max(-89.75, Math.Min(0, Math.Round(db * 4) / 4));
-            if (await MqttPowerAsync(g)) return;
-            if (_liveGain != false)
+            var how = Settings.Pluto0303Power;
+            // 1. Straight to the AD9363's TX gain through the web control, checked by reading it back: smooth,
+            //    0.25 dB steps, no restart. This is what early DATV-TX versions did.
+            if ((how == Pluto0303PowerMethod.Auto || how == Pluto0303PowerMethod.Direct) && _liveGain != false)
             {
                 bool took = false;
                 try
@@ -261,15 +263,20 @@ namespace DatvTx.Hardware
                 catch { }
                 if (took)
                 {
-                    if (_liveGain == null) RaiseLog("Pluto 0303: power changes are applied live.");
+                    if (_liveGain == null) RaiseLog("Pluto 0303: power changes go straight to the TX gain (live, checked).");
                     _liveGain = true;
                     return;
                 }
-                if (_liveGain == null)
-                    RaiseLog("Pluto 0303: this firmware can't set the power live, so power changes are saved to the Pluto "
-                           + "like its own Apply Settings (the modulator restarts for about 2 seconds).");
+                if (_liveGain == null) RaiseLog("Pluto 0303: the web control can't set the TX gain directly on this firmware.");
                 _liveGain = false;
+                if (how == Pluto0303PowerMethod.Direct) { RaiseLog("Pluto 0303: power not changed (method Direct; try Auto)."); return; }
             }
+            // 2. The Pluto's MQTT (handled by its controller page); can't be checked.
+            if ((how == Pluto0303PowerMethod.Auto || how == Pluto0303PowerMethod.Mqtt) && await MqttPowerAsync(g)) return;
+            if (how == Pluto0303PowerMethod.Mqtt) { RaiseLog("Pluto 0303: power not changed (no MQTT; try Auto)."); return; }
+
+            // 3. Save like the Pluto's own Apply Settings (the modulator restarts for about 2 seconds).
+            if (!_toldSave) { _toldSave = true; RaiseLog("Pluto 0303: power changes are saved to the Pluto like its own Apply Settings (the modulator restarts for about 2 seconds)."); }
 
             // Wait until the slider stops moving, then save once: each save restarts the modulator.
             if (_gainDebounce != null) _gainDebounce.Cancel();

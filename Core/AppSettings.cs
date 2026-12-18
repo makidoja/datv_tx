@@ -8,6 +8,15 @@ using Newtonsoft.Json.Converters;
 namespace DatvTx.Core
 {
     [TypeConverter(typeof(EnumDescConverter))]
+    public enum Pluto0303PowerMethod
+    {
+        [Description("Auto (direct, then MQTT, then save)")] Auto,
+        [Description("Direct TX gain (web control)")] Direct,
+        [Description("MQTT plutodvb/subvar/power")] Mqtt,
+        [Description("Save and restart (2 s break)")] SaveRestart
+    }
+
+    [TypeConverter(typeof(EnumDescConverter))]
     public enum HardwareType
     {
         [Description("Pluto - F5OEO MQTT firmware")] PlutoF5oeoMqtt,
@@ -99,6 +108,10 @@ namespace DatvTx.Core
 
         [Category("2 Hardware"), DisplayName("Power slider bottom (dB)"), Description("Bottom of the power slider. Raise it (e.g. -40) so the slider only covers the range you use: dragging is then much finer. -90 = the radio's lowest.")]
         public double PowerSliderMinDb { get; set; } = -90;
+
+        [Category("3 Pluto modulator"), DisplayName("0303: live power method"), Description("How a Pluto with 0303 firmware gets power changes while on air. Auto: straight to the Pluto's TX gain (checked by reading it back), else the Pluto's MQTT (plutodvb/subvar/power), else saved like Apply Settings (2 s restart). Choose one to force it.")]
+        [JsonConverter(typeof(StringEnumConverter))]
+        public Pluto0303PowerMethod Pluto0303Power { get; set; } = Pluto0303PowerMethod.Auto;
 
         [Category("3 Pluto modulator"), DisplayName("Fetch TS bitrate from Pluto"), Description("Ask the Pluto for the exact TS bitrate instead of calculating it (most accurate).")]
         public bool FetchTsBitrate { get; set; } = true;
