@@ -47,13 +47,17 @@
     <a href="#picture">Best picture</a>
     <a href="#power">Power</a>
     <a href="#obs">OBS</a>
+    <a href="#network">Network inputs</a>
+    <a href="#portsdown">Portsdown</a>
     <a href="#monitor">Monitor</a>
     <a href="#outputs">Outputs</a>
     <a href="#remote">Remote</a>
     <a href="#substream">Sub-stream</a>
     <a href="#av1">AV1</a>
+    <a href="#audio">Audio level</a>
     <a href="#lipsync">Lip sync</a>
     <a href="#expert">Expert Mode</a>
+    <a href="#testcard">Test cards</a>
     <a href="#trouble">Troubleshooting</a>
     <a href="#logs">Log files</a>
     <a href="#bugs">Reporting a bug</a>
@@ -270,6 +274,18 @@ VLC, Ryde and most other receivers don't yet, so say when you're on air in AV1.<
   <tr><td>AV1 AMF</td><td>AMD RX 7000-series or newer (Windows)</td><td>Very light on the CPU.</td></tr>
 </table>
 <p>A keyframe is sent every 5 s, so viewers who tune in part-way get a picture within that time.</p>
+
+<h2 id="audio">Audio level</h2>
+<p>While transmitting, the audio meter under the traffic light (and <i>Audio peak</i> on the DVB tab) shows the sound's peak level.
+Keep the peaks in the green and amber, about -12 to -3 dB.</p>
+<ul>
+  <li>A limiter holds the audio just below full scale (-1 dB) so it can't clip. When the input is loud enough to reach it,
+  the meter shows <i>LIMITING</i>: turn the source down (OBS's output or the microphone).</li>
+  <li>Settings → Transport stream → <b>Audio level (dB)</b> turns the sound up or down before it is encoded, e.g. -6 if
+  receivers hear it too loud.</li>
+  <li>Mono is mixed from stereo at the same loudness as stereo (FFmpeg's own mix would be 3 dB louder).</li>
+  <li>Very low audio bitrates (16 kb/s) sound rough, particularly bass; 32-64 kb/s is much cleaner if the channel allows.</li>
+</ul>
 
 <h2 id="lipsync">Lip sync</h2>
 <p>If the sound and the picture don't line up, change Settings → Transport stream → <b>Audio sync offset (s)</b> (default −0.20),

@@ -4,6 +4,10 @@
 - **Audio meter in the TRANSMIT column**, under the traffic light, so the level is visible while transmitting and in
   Compact mode (the same meter as *Audio peak* on the DVB tab).
 
+### Help
+- New **Audio level** section (meter, limiter, Audio level setting, bitrate); contents now link to Network inputs,
+  Portsdown, Audio level and Test cards.
+
 ## DATV-TX v1.7.1
 
 ### Added
