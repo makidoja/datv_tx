@@ -25,6 +25,9 @@ namespace DatvTx.UI
 
         public TxLight State { get { return _state; } set { if (_state != value) { _state = value; Invalidate(); } } }
 
+        /// <summary>Draw the warning under the lamps (off when the window shows it elsewhere).</summary>
+        public bool ShowWarningText { get; set; } = true;
+
         public void SetWarning(bool warn, string text)
         {
             if (_warn == warn && _warnText == text) return;
@@ -84,7 +87,7 @@ namespace DatvTx.UI
             }
             TextRenderer.DrawText(g, caption, capFont, capRect, colour, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
             capFont.Dispose();
-            if (_warn)
+            if (_warn && ShowWarningText)
                 using (var f = Theme.Ui(8.5f))
                 {
                     int top = d + Theme.S(16);

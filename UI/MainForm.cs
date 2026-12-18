@@ -75,7 +75,8 @@ namespace DatvTx.UI
         // The audio meter, 10 times a second (it only redraws when the level changes).
         private readonly Timer _meterTimer = new Timer { Interval = 100 };
         private AudioMeter _audioMeter;
-        private AudioMeter _txMeter;   // the same level, in the TRANSMIT column (visible in Compact mode)
+        private AudioMeter _txMeter;
+        private Label _lblWarn;        // traffic-light warning, under the meter   // the same level, in the TRANSMIT column (visible in Compact mode)
         private readonly Timer _gainTimer = new Timer { Interval = 200 };
 
         // header
@@ -269,6 +270,8 @@ namespace DatvTx.UI
             _txCard.Margin = compact ? new Padding(S(0)) : new Padding(S(6), S(0), S(0), S(0));
             ShowSpectrum(_s.ShowSpectrum); // hides the spectrum card but keeps the feed (dBb) running
             _btnCompact.Text = compact ? "FULL VIEW" : "COMPACT";
+            // the MONITOR tab is hidden in Compact view: carry on in a window
+            if (compact && MonitorPlaying && _playerEmbedded) { ClosePlayer(); OpenMonitor(false); UpdateMonitorButton(); }
             ApplyTopMost();
 
             if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
@@ -1059,10 +1062,13 @@ namespace DatvTx.UI
 
             add(new Label { Text = "TRANSMISSION", Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Semi(8.5f), TextAlign = ContentAlignment.BottomLeft }, 22);
             _light = new TrafficLight { Dock = DockStyle.Fill };
-            add(_light, S(68));
-            // audio level beside the traffic light, in the space that was empty unless a warning showed
-            _txMeter = new AudioMeter { Compact = true, Dock = DockStyle.Fill, Font = Theme.Ui(8.5f), Margin = new Padding(S(0), S(1), S(0), S(1)) };
-            add(_txMeter, S(24));
+            _light.ShowWarningText = false;   // the warning goes on its own line under the meter
+            add(_light, S(50));
+            // audio level between the traffic light and the encoder figures
+            _txMeter = new AudioMeter { Compact = true, Dock = DockStyle.Fill, Font = Theme.Ui(8.5f), Margin = new Padding(S(0), S(5), S(0), S(5)) };
+            add(_txMeter, S(32));
+            _lblWarn = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Amber, Font = Theme.Ui(8.5f), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+            add(_lblWarn, S(18));
 
             _lblStats = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Ui(8.5f), TextAlign = ContentAlignment.MiddleLeft };
             add(_lblStats, S(24));
@@ -1083,6 +1089,7 @@ namespace DatvTx.UI
             _btnMonitor.Click += (s, e) =>
             {
                 if (MonitorPlaying) ClosePlayer();
+                else if (_compact) OpenMonitor(false);   // Compact view has no MONITOR tab: use a window
                 else { OpenMonitor(true); SelectTab(_monitorTab); }
                 UpdateMonitorButton();
             };
@@ -1577,8 +1584,11 @@ namespace DatvTx.UI
             if (_player != null && _relay != null) _relay.Monitoring = true;
         }
 
+        private bool _playerEmbedded;
+
         private void StartPlayer(string url, string title, bool embed)
         {
+            _playerEmbedded = embed;
             try
             {
                 ClosePlayer();
@@ -1805,6 +1815,7 @@ namespace DatvTx.UI
             var r = _c.GetLiveStatus(_dbb, shown);
             _light.State = (TxLight)(int)r.Light;
             _light.SetWarning(r.Warning != null, r.Warning);
+            if (_lblWarn != null && _lblWarn.Text != (r.Warning ?? "")) _lblWarn.Text = r.Warning ?? "";
             ShowDbb();
             _light.Tick();
             if (_spectrum != null && _s.ShowSpectrum) _spectrum.SetTransmit(r.MarkerMHz, r.MarkerKs, r.MarkerOnAir);
@@ -1843,7 +1854,7 @@ namespace DatvTx.UI
         void ITxHost.ShowPlan(TxParams p, EncodePlan plan) { ShowPlan(p, plan, true); }
         Task ITxHost.Warn(string message) { MessageBox.Show(this, message, ProductTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning); return Task.FromResult(0); }
         bool ITxHost.MonitorPlaying { get { return MonitorPlaying; } }
-        void ITxHost.OpenMonitor() { OpenMonitor(true); SelectTab(_monitorTab); UpdateMonitorButton(); }
+        void ITxHost.OpenMonitor() { if (_compact) OpenMonitor(false); else { OpenMonitor(true); SelectTab(_monitorTab); } UpdateMonitorButton(); }
         void ITxHost.CloseMonitor() { ClosePlayer(); UpdateMonitorButton(); }
         string ITxHost.VersionText { get { return UpdateChecker.DisplayVersion(Application.ProductVersion); } }
 

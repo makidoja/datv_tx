@@ -73,7 +73,8 @@ namespace DatvTx.LinuxUi
         // The audio meter, 10 times a second (it only redraws when the level changes).
         private readonly DispatcherTimer _meterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         private AudioMeterView _audioMeter;
-        private AudioMeterView _txMeter;   // the same level, in the TRANSMIT column (visible in Compact mode)
+        private AudioMeterView _txMeter;
+        private TextBlock _lblWarn;    // traffic-light warning, under the meter   // the same level, in the TRANSMIT column (visible in Compact mode)
         private readonly DispatcherTimer _gainTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         private readonly bool _demo;
 
@@ -922,11 +923,15 @@ namespace DatvTx.LinuxUi
             stack.Children.Add(_dbbBox);
 
             stack.Children.Add(LTheme.Label("TRANSMISSION", 11.5, true));
-            _light = new TrafficLightView { Margin = new Thickness(0, 4, 0, 0), Height = 70 };
+            _light = new TrafficLightView { Margin = new Thickness(0, 4, 0, 0), Height = 52, ShowWarningText = false };
             stack.Children.Add(_light);
-            // audio level beside the traffic light, in the space that was empty unless a warning showed
-            _txMeter = new AudioMeterView { Compact = true, Margin = new Thickness(0, 2, 0, 2) };
+            // audio level between the traffic light and the encoder figures; the warning goes under it
+            _txMeter = new AudioMeterView { Compact = true, Margin = new Thickness(0, 6, 0, 4) };
             stack.Children.Add(_txMeter);
+            _lblWarn = LTheme.Label("", 11.5, false, LTheme.Amber);
+            _lblWarn.MinHeight = 18;
+            _lblWarn.TextTrimming = TextTrimming.CharacterEllipsis;
+            stack.Children.Add(_lblWarn);
 
             _lblStats = LTheme.Label("", 11.5);
             _lblStats.MinHeight = 22;
@@ -1540,6 +1545,7 @@ namespace DatvTx.LinuxUi
             var r = _c.GetLiveStatus(_dbb, shown);
             _light.State = (TxLight)(int)r.Light;
             _light.SetWarning(r.Warning != null, r.Warning);
+            if (_lblWarn != null && _lblWarn.Text != (r.Warning ?? "")) _lblWarn.Text = r.Warning ?? "";
             ShowDbb();
             _light.Tick();
             if (_spectrum != null && _s.ShowSpectrum) _spectrum.SetTransmit(r.MarkerMHz, r.MarkerKs, r.MarkerOnAir);

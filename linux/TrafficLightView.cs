@@ -18,6 +18,9 @@ namespace DatvTx.LinuxUi
 
         public TxLight State { get { return _state; } set { if (_state != value) { _state = value; InvalidateVisual(); } } }
 
+        /// <summary>Draw the warning under the lamps (off when the window shows it elsewhere).</summary>
+        public bool ShowWarningText { get; set; } = true;
+
         public void SetWarning(bool warn, string text)
         {
             if (_warn == warn && _warnText == (text ?? "")) return;
@@ -55,7 +58,7 @@ namespace DatvTx.LinuxUi
             var ft = Text(caption, 15, true, colour);
             g.DrawText(ft, new Point(housingW + 10, 2 + (d + 12 - ft.Height) / 2));
 
-            if (_warn && _warnText.Length > 0)
+            if (_warn && _warnText.Length > 0 && ShowWarningText)
             {
                 var w = Text(_warnText, 11.5, false, LTheme.Amber);
                 w.MaxTextWidth = Math.Max(50, Bounds.Width);

@@ -1,3 +1,11 @@
+## DATV-TX v1.7.3
+
+### Fixed
+- **MONITOR STREAM did nothing in Compact view**: it now opens the monitor in its own window (Compact view has no
+  MONITOR tab), and a monitor playing in the tab moves to a window when you switch to Compact.
+- **Audio meter placement**: it now sits centred between the traffic light and the encoder figures; traffic-light
+  warnings show on their own line beneath it.
+
 ## DATV-TX v1.7.2
 
 ### Added

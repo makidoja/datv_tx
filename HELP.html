@@ -194,6 +194,8 @@ picture and sound, with any hardware (the player is ffplay or MPV: Settings → 
 on to the radio unchanged and, while the player is open, a copy to it. Settings → Encoder → <i>Relay stream for monitoring</i>
 (on by default) turns this off; the stream then goes straight to the radio and MONITOR STREAM works in Local test only.
 It isn't used with the SRT protocol. With AV1 the monitor copy is converted for the player, and the picture starts at the next keyframe.</p>
+<p>In <b>Compact</b> view there is no MONITOR tab, so MONITOR STREAM opens the picture in its own window (and a monitor
+already playing in the tab moves to a window when you switch to Compact).</p>
 
 <h2 id="outputs">OUTPUTS (amplifier and relay control)</h2>
 <p>The <b>OUTPUTS</b> tab switches relays or Arduino pins for a PA, sequencer or coax relay, like the PTT outputs in DATV-Easy.
@@ -276,7 +278,7 @@ VLC, Ryde and most other receivers don't yet, so say when you're on air in AV1.<
 <p>A keyframe is sent every 5 s, so viewers who tune in part-way get a picture within that time.</p>
 
 <h2 id="audio">Audio level</h2>
-<p>While transmitting, the audio meter under the traffic light (and <i>Audio peak</i> on the DVB tab) shows the sound's peak level.
+<p>While transmitting, the audio meter under the traffic light (any warning, such as "Encoder too slow", shows on the line beneath it) (and <i>Audio peak</i> on the DVB tab) shows the sound's peak level.
 Keep the peaks in the green and amber, about -12 to -3 dB.</p>
 <ul>
   <li>A limiter holds the audio just below full scale (-1 dB) so it can't clip. When the input is loud enough to reach it,
