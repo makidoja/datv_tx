@@ -159,6 +159,16 @@ namespace DatvTx.Core
             return c;
         }
 
+        /// <summary>
+        /// Banner scroll step in whole pixels per frame: about 60 px/s at 720p (scaled with the picture), so the
+        /// text moves in small steps (1 px a frame at 50 fps, 2 at 25 fps).
+        /// </summary>
+        public static int ScrollStep(double scale, double fps)
+        {
+            if (fps <= 0) fps = 25;
+            return Math.Max(1, (int)Math.Round(60 * scale / fps));
+        }
+
         public static string VideoGraph(TxParams p, string callsign) { return VideoGraph(p, callsign, "", "UTC"); }
 
         public static string VideoGraph(TxParams p, string callsign, string locator, string time)
@@ -210,7 +220,7 @@ namespace DatvTx.Core
             // scrolling banner
             box(X(0), Y(612), L(1280), L(64), "0x1A1A1A", "");
             f.Add("drawtext=" + font + ":text='" + call + (loc.Length > 0 ? "   -   " + loc : "") + "   -   DATV TEST TRANSMISSION   -   " + Details(p) + "   -   " + call + "':fontsize=" + L(36)
-                + ":fontcolor=white:x='w-mod(n*" + Step(120) + "\\,w+tw)':y=(" + Y(644) + "-th/2)");
+                + ":fontcolor=white:x='w-mod(n*" + ScrollStep(S, fps) + "\\,w+tw)':y=(" + Y(644) + "-th/2)");
 
             var g = new StringBuilder();
             g.Append("color=c=black:s=" + W + "x" + H + ":r=" + R + "," + string.Join(",", f) + "[b0];");

@@ -66,7 +66,16 @@ namespace DatvTx.Core
         {
             string list = Prepare(p, s, s.FfmpegExe);
             if (list == null) return TestCard.InputArgs(p, s);
-            return "-re -f concat -safe 0 -stream_loop -1 -i " + FfmpegBuilder.Q(list) + " " + TestCard.AudioInput();
+            return "-re -f concat -safe 0 -stream_loop -1 -i " + FfmpegBuilder.Q(list) + " " + AudioInput(p);
+        }
+
+        /// <summary>The chosen sound file on a loop (any cover picture in it ignored), else the test card tune.</summary>
+        public static string AudioInput(TxParams p)
+        {
+            string f = (p.PictureAudioFile ?? "").Trim().Trim('"');
+            bool use = false;
+            try { use = f.Length > 0 && File.Exists(f); } catch { }
+            return use ? "-re -vn -stream_loop -1 -i " + FfmpegBuilder.Q(f) : TestCard.AudioInput();
         }
 
         /// <summary>The video filter after the slideshow input: steady frame rate, 4:2:0, and the banner.</summary>
@@ -85,10 +94,14 @@ namespace DatvTx.Core
                 string loc = TestCard.CleanLocator(s.Locator);
                 string clock = TestCard.ClockText(s.TestCardTime, "%H\\\\\\:%M") + " " + TestCard.ClockLabel(s.TestCardTime);
                 string txt = call + (loc.Length > 0 ? "   -   " + loc : "") + "   -   " + clock + "   -   " + TestCard.Details(p) + "   -   " + call;
-                int step = Math.Max(2, 2 * (int)Math.Round(120 * S / fps / 2));
+                int step = TestCard.ScrollStep(S, fps);
+                // The clock in the text changes its width (tw) as the digits change; a cycle length that
+                // depended on tw would make the text jump. An estimate that is never too short is used instead.
+                int fs = L(32);
+                int cycle = W + (int)Math.Ceiling(txt.Length * fs * 0.75) + fs * 2;
                 f.Add("drawbox=x=0:y=" + (H - bh) + ":w=" + W + ":h=" + bh + ":color=black@0.6:t=fill");
                 f.Add("drawtext=" + SyncTestCard.FontOption() + ":text='" + txt + "':fontsize=" + L(32)
-                    + ":fontcolor=white:x='w-mod(n*" + step + "\\,w+tw)':y=(" + (H - bh / 2) + "-th/2)");
+                    + ":fontcolor=white:x='w-mod(n*" + step + "\\," + cycle + ")':y=(" + (H - bh / 2) + "-th/2)");
             }
             return string.Join(",", f);
         }

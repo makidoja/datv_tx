@@ -97,7 +97,8 @@ namespace DatvTx.LinuxUi
         // source & encoder
         private ComboBox _cmbInput, _cmbCodec, _cmbPreset, _cmbChannels, _cmbAbr;
         private EditCombo _cmbVideo, _cmbAudio, _cmbSize, _cmbFps;
-        private TextBox _txtFile;
+        private TextBox _txtFile, _txtPicAudio;
+        private Button _btnPicAudio;
         private Button _btnRefresh, _btnBrowse;
 
         // modulator
@@ -589,6 +590,11 @@ namespace DatvTx.LinuxUi
             _btnBrowse.Click += async (s, e) => await BrowseFile();
             grid.Add("File / pictures", Inline(_txtFile, _btnBrowse));
 
+            _txtPicAudio = LTheme.TextBox();
+            _btnPicAudio = LTheme.Button("…"); _btnPicAudio.Width = 34;
+            _btnPicAudio.Click += async (s, e) => await BrowsePictureAudio();
+            grid.Add("Sound file (pictures)", Inline(_txtPicAudio, _btnPicAudio));
+
             var hint = LTheme.Label(
                 "OBS: install v4l2loopback (sudo apt install v4l2loopback-dkms), then Tools → Start Virtual Camera and choose \"OBS Virtual Camera\" here.\n" +
                 "Audio: pick a microphone, or a \"Monitor of …\" source to send what the PC is playing (OBS monitoring, a browser).\n" +
@@ -602,7 +608,7 @@ namespace DatvTx.LinuxUi
             page.Children.Add(GroupTitle("INPUT"));
             page.Children.Add(grid.Grid);
             page.Children.Add(hint);
-            _lockWhileRunning.AddRange(new Control[] { _cmbInput, _cmbVideo, _cmbAudio, _btnRefresh, _txtFile, _btnBrowse, _txtNetUrl });
+            _lockWhileRunning.AddRange(new Control[] { _cmbInput, _cmbVideo, _cmbAudio, _btnRefresh, _txtFile, _btnBrowse, _txtNetUrl, _txtPicAudio, _btnPicAudio });
             return page;
         }
 
@@ -1192,6 +1198,7 @@ namespace DatvTx.LinuxUi
                 VideoDevice = CText(_cmbVideo).Trim(),
                 AudioDevice = CText(_cmbAudio).Trim(),
                 InputFile = (_txtFile.Text ?? "").Trim(),
+                PictureAudioFile = (_txtPicAudio.Text ?? "").Trim(),
                 Codec = _cmbCodec.SelectedItem is Codecs.CodecChoice ? ((Codecs.CodecChoice)_cmbCodec.SelectedItem).Value : "libx265",
                 Preset = (_cmbPreset.SelectedItem as string) ?? "veryfast",
                 ImageSize = CText(_cmbSize).Trim(),
@@ -1221,6 +1228,7 @@ namespace DatvTx.LinuxUi
                 _cmbVideo.Text = p.VideoDevice ?? "";
                 _cmbAudio.Text = p.AudioDevice ?? "";
                 _txtFile.Text = p.InputFile ?? "";
+                _txtPicAudio.Text = p.PictureAudioFile ?? "";
                 RefillCodecs(p.Codec);
                 SelectOrText(_cmbPreset, string.IsNullOrEmpty(p.Preset) ? "veryfast" : p.Preset);
                 SelectOrText(_cmbSize, p.ImageSize);
@@ -1274,6 +1282,8 @@ namespace DatvTx.LinuxUi
             _cmbAudio.IsEnabled = t == InputType.Capture && idle;
             _txtFile.IsEnabled = (t == InputType.File || t == InputType.Pictures) && idle;
             _btnBrowse.IsEnabled = (t == InputType.File || t == InputType.Pictures) && idle;
+            _txtPicAudio.IsEnabled = t == InputType.Pictures && idle;
+            _btnPicAudio.IsEnabled = t == InputType.Pictures && idle;
             if (_txtNetUrl == null) return;
             bool net = NetworkSource.IsNetwork(t);
             _txtNetUrl.IsEnabled = net && idle;
@@ -1470,6 +1480,21 @@ namespace DatvTx.LinuxUi
             if (files == null || files.Count == 0) return;
             string first = files[0].TryGetLocalPath() ?? files[0].Path.LocalPath;
             _txtFile.Text = pics && files.Count > 1 ? System.IO.Path.GetDirectoryName(first) : first;
+        }
+
+        private async Task BrowsePictureAudio()
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                AllowMultiple = false,
+                Title = "Choose a sound file for the pictures (blank = test card tune)",
+                FileTypeFilter = new[]
+                {
+                    new FilePickerFileType("Sound files") { Patterns = new[] { "*.mp3", "*.wav", "*.m4a", "*.aac", "*.ogg", "*.opus", "*.flac", "*.MP3", "*.WAV" } },
+                    FilePickerFileTypes.All
+                }
+            });
+            if (files != null && files.Count > 0) _txtPicAudio.Text = files[0].TryGetLocalPath() ?? files[0].Path.LocalPath;
         }
 
         private async Task OpenSettings()

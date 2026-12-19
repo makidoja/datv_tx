@@ -225,6 +225,7 @@ namespace DatvTx.Core
                 if (p.Input == InputType.Capture && string.IsNullOrWhiteSpace(p.VideoDevice)) return "Choose a video device.";
                 if (p.Input == InputType.Capture && string.IsNullOrWhiteSpace(p.AudioDevice)) return "Choose an audio device (a virtual audio cable works if you have no microphone).";
                 if (p.Input == InputType.File && !File.Exists(p.InputFile)) return "Video file not found.";
+                if (p.Input == InputType.Pictures && !string.IsNullOrWhiteSpace(p.PictureAudioFile) && !File.Exists(p.PictureAudioFile.Trim().Trim('"'))) return "Pictures: sound file not found. Clear the Sound file box to use the test card tune.";
                 if (p.Input == InputType.Pictures && PictureCard.Find(p.InputFile).Count == 0) return "No pictures (JPG, PNG or BMP) found. Choose a picture, or a folder of pictures, in the File box.";
                 if (!System.Text.RegularExpressions.Regex.IsMatch(p.ImageSize, @"^\d+x\d+$")) return "Resolution must look like 1280x720.";
             }

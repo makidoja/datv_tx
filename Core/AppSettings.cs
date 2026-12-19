@@ -565,6 +565,8 @@ namespace DatvTx.Core
         public string VideoDevice { get; set; } = "OBS Virtual Camera";
         public string AudioDevice { get; set; } = "";
         public string InputFile { get; set; } = "";
+        /// <summary>Pictures input: sound file played on a loop (blank = the test card tune).</summary>
+        public string PictureAudioFile { get; set; } = "";
 
         // Encoder
         public string Codec { get; set; } = "libx265";

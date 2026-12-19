@@ -1,3 +1,17 @@
+## DATV-TX v1.7.8
+
+### New
+- **Sound file for Pictures**: a *Sound file (pictures)* box on the SOURCE tab plays any MP3, WAV, M4A, OGG, FLAC…
+  on a loop with the slideshow (blank = the test card tune). A cover picture inside the file is ignored.
+
+### Changed
+- **Smoother scrolling banners** on the test card and Pictures: half the speed, in smaller steps (2 px a frame at
+  25 fps, 1 px at 50 fps). The Pictures banner no longer jumps when the clock's digits change width.
+
+### Help
+- OBS sound: the picture comes from the virtual camera and the sound from the audio device chosen on the SOURCE tab
+  (no virtual cable needed).
+
 ## DATV-TX v1.7.7
 
 ### New

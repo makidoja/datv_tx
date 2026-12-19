@@ -177,7 +177,10 @@ namespace DatvTx.Core
                 RunFfmpeg(s.FfmpegExe, "-v error -y -f lavfi -i testsrc=s=800x600 -frames:v 1 " + FfmpegBuilder.Q(Path.Combine(picDir, "a.jpg")), 30000, out picO1);
                 RunFfmpeg(s.FfmpegExe, "-v error -y -f lavfi -i smptebars=s=1920x1080 -frames:v 1 " + FfmpegBuilder.Q(Path.Combine(picDir, "b.png")), 30000, out picO1);
                 RunFfmpeg(s.FfmpegExe, "-v error -y -f lavfi -i color=c=green:s=640x480 -frames:v 1 " + FfmpegBuilder.Q(Path.Combine(picDir, "c.bmp")), 30000, out picO1);
-                var picP = new TxParams { Codec = "libx264", SymbolRateKs = 333, Fec = "2/3", Fps = 25, ImageSize = "1280x720", AudioBitrateK = 32, Input = InputType.Pictures, InputFile = picDir };
+                // a sound file with a cover picture in it: the cover must not replace the slideshow
+                string picSong = Path.Combine(tmp, "song.mp3");
+                RunFfmpeg(s.FfmpegExe, "-v error -y -f lavfi -i sine=frequency=330:duration=3 -i " + FfmpegBuilder.Q(Path.Combine(picDir, "b.png")) + " -map 0 -map 1 -c:a libmp3lame -c:v png -disposition:v attached_pic " + FfmpegBuilder.Q(picSong), 30000, out picO1);
+                var picP = new TxParams { Codec = "libx264", SymbolRateKs = 333, Fec = "2/3", Fps = 25, ImageSize = "1280x720", AudioBitrateK = 32, Input = InputType.Pictures, InputFile = picDir, PictureAudioFile = File.Exists(picSong) ? picSong : "" };
                 var picPlan = EncodePlan.Build(picP, s, DvbCalc.TsBitrateK(picP), false);
                 var picSt = s.Clone(); picSt.Callsign = "M0CKE"; picSt.Locator = "io92iq"; picSt.TestCardTime = "+10"; picSt.PictureSeconds = 1; picSt.PictureBanner = true;
                 string picOut = Path.Combine(tmp, "pictures.ts");
@@ -186,9 +189,9 @@ namespace DatvTx.Core
                 int picCode = RunFfmpeg(s.FfmpegExe, picArgs, 60000, out picLog);
                 long picSize = File.Exists(picOut) ? new FileInfo(picOut).Length : 0;
                 int picFound = PictureCard.Find(picDir).Count;
-                bool picOk = picCode == 0 && picSize > 1000 && picFound == 3 && picArgs.Contains("concat") && picArgs.Contains("UTC+10") && picArgs.Contains("IO92iq");
+                bool picOk = picCode == 0 && picSize > 1000 && picFound == 3 && picArgs.Contains("concat") && picArgs.Contains("UTC+10") && picArgs.Contains("IO92iq") && (picP.PictureAudioFile.Length == 0 || picArgs.Contains("-vn -stream_loop -1"));
                 if (!picOk) failures++;
-                log.AppendLine((picOk ? "PASS " : "FAIL ") + "pictures slideshow (JPG+PNG+BMP, banner, UTC+10, locator)  pictures=" + picFound + " exit=" + picCode + " bytes=" + picSize);
+                log.AppendLine((picOk ? "PASS " : "FAIL ") + "pictures slideshow (JPG+PNG+BMP, banner, UTC+10, locator, sound file" + (picP.PictureAudioFile.Length > 0 ? "" : " NOT MADE") + ")  pictures=" + picFound + " exit=" + picCode + " bytes=" + picSize);
                 if (!picOk) { log.AppendLine("  ffmpeg " + picArgs); log.AppendLine(Indent(Tail(picLog, 25))); }
 
                 double picOff;

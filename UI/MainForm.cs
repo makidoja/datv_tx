@@ -97,7 +97,9 @@ namespace DatvTx.UI
 
         // source & encoder
         private ComboBox _cmbInput, _cmbVideo, _cmbAudio, _cmbCodec, _cmbPreset, _cmbSize, _cmbFps, _cmbChannels, _cmbAbr;
-        private TextBox _txtFile;
+        private TextBox _txtFile, _txtPicAudio;
+        private Button _btnPicAudio;
+        private Panel _picAudioRow;
         private Button _btnRefresh, _btnBrowse;
         private Panel _fileRow, _videoRow;
 
@@ -613,6 +615,13 @@ namespace DatvTx.UI
             _fileRow = Inline(_txtFile, _btnBrowse);
             Theme.AddRow(grid, "File / pictures", _fileRow);
 
+            _txtPicAudio = Theme.TextBox();
+            _btnPicAudio = Theme.Button("…");
+            _btnPicAudio.Width = S(34); _btnPicAudio.Dock = DockStyle.Right;
+            _btnPicAudio.Click += (s, e) => BrowsePictureAudio();
+            _picAudioRow = Inline(_txtPicAudio, _btnPicAudio);
+            Theme.AddRow(grid, "Sound file (pictures)", _picAudioRow);
+
             var hint = new Label
             {
                 Dock = DockStyle.Top,
@@ -628,7 +637,7 @@ namespace DatvTx.UI
             page.Controls.Add(hint);
             page.Controls.Add(grid);
             page.Controls.Add(GroupTitle("INPUT"));
-            _lockWhileRunning.AddRange(new Control[] { _cmbInput, _cmbVideo, _cmbAudio, _btnRefresh, _txtFile, _btnBrowse, _txtNetUrl });
+            _lockWhileRunning.AddRange(new Control[] { _cmbInput, _cmbVideo, _cmbAudio, _btnRefresh, _txtFile, _btnBrowse, _txtNetUrl, _txtPicAudio, _btnPicAudio });
             return page;
         }
 
@@ -1343,6 +1352,7 @@ namespace DatvTx.UI
                 VideoDevice = _cmbVideo.Text.Trim(),
                 AudioDevice = _cmbAudio.Text.Trim(),
                 InputFile = _txtFile.Text.Trim(),
+                PictureAudioFile = _txtPicAudio.Text.Trim(),
                 Codec = _cmbCodec.SelectedItem is Codecs.CodecChoice ? ((Codecs.CodecChoice)_cmbCodec.SelectedItem).Value : "libx265",
                 Preset = (_cmbPreset.SelectedItem as string) ?? "veryfast",
                 ImageSize = _cmbSize.Text.Trim(),
@@ -1373,6 +1383,7 @@ namespace DatvTx.UI
                 _cmbVideo.Text = p.VideoDevice ?? "";
                 _cmbAudio.Text = p.AudioDevice ?? "";
                 _txtFile.Text = p.InputFile ?? "";
+                _txtPicAudio.Text = p.PictureAudioFile ?? "";
                 RefillCodecs(p.Codec);
                 SelectOrText(_cmbPreset, string.IsNullOrEmpty(p.Preset) ? "veryfast" : p.Preset);
                 SelectOrText(_cmbSize, p.ImageSize);
@@ -1426,6 +1437,7 @@ namespace DatvTx.UI
             _videoRow.Enabled = t == InputType.Capture;
             _cmbAudio.Enabled = t == InputType.Capture && !_running;
             _fileRow.Enabled = (t == InputType.File || t == InputType.Pictures) && !_running;
+            _picAudioRow.Enabled = t == InputType.Pictures && !_running;
             if (_txtNetUrl == null) return;
             bool net = NetworkSource.IsNetwork(t);
             _txtNetUrl.Enabled = net && !_running;
@@ -1747,6 +1759,12 @@ namespace DatvTx.UI
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 _txtFile.Text = pics && d.FileNames.Length > 1 ? Path.GetDirectoryName(d.FileNames[0]) : d.FileName;
             }
+        }
+
+        private void BrowsePictureAudio()
+        {
+            using (var d = new OpenFileDialog { Filter = "Sound files|*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.opus;*.flac;*.wma|All files|*.*", Title = "Choose a sound file for the pictures (blank = test card tune)" })
+                if (d.ShowDialog(this) == DialogResult.OK) _txtPicAudio.Text = d.FileName;
         }
 
         private void OpenSettings()
