@@ -246,7 +246,12 @@ namespace DatvTx.Core
                 st.AudioLimiter = true;
                 ok &= FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 1 }, st).EndsWith(FfmpegBuilder.AudioLimiterFilter.Replace(":level=disabled", ""), StringComparison.Ordinal)
                       || FfmpegBuilder.AudioFilter(new TxParams { AudioChannels = 1 }, st).EndsWith(FfmpegBuilder.AudioLimiterFilter, StringComparison.Ordinal);
-                log.AppendLine((ok ? "PASS " : "FAIL ") + "Audio filter (mono -3 dB, Audio level, meter; limiter only when switched on)");
+                {
+                    var tpa = new TxParams { Codec = "libx264", AudioChannels = 2 };
+                    var pa = EncodePlan.Build(tpa, st, DvbCalc.TsBitrateK(tpa), false);
+                    ok &= FfmpegBuilder.BuildArgs(tpa, st, pa, "udp://127.0.0.1:1").Contains(" -aac_is 0 ");
+                }
+                log.AppendLine((ok ? "PASS " : "FAIL ") + "Audio filter (mono -3 dB, Audio level, meter; limiter only when switched on; AAC intensity stereo off)");
                 if (!ok) failures++;
             }
 

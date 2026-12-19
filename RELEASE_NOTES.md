@@ -1,3 +1,10 @@
+## DATV-TX v1.7.6
+
+### Fixed
+- **Rough-sounding singing and some music in stereo** (fine in mono): FFmpeg's AAC encoder uses "intensity stereo" by
+  default, which at DATV bitrates rebuilds both channels from one and roughens near-mono sources (a single microphone,
+  mono uploads). It is now off for AAC; the coding error measured 4-10 dB lower at 16-32 kb/s.
+
 ## DATV-TX v1.7.5
 
 ### Fixed

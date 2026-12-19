@@ -288,6 +288,9 @@ Keep the peaks in the green and amber, about -12 to -3 dB.</p>
   receivers hear it too loud.</li>
   <li>Mono is mixed from stereo at the same loudness as stereo (FFmpeg's own mix would be 3 dB louder).</li>
   <li>Very low audio bitrates (16 kb/s) sound rough, particularly bass; 32-64 kb/s is much cleaner if the channel allows.</li>
+  <li>Stereo is encoded without AAC "intensity stereo" (from v1.7.6), which made near-mono sources such as a single
+  microphone or a mono upload sound rough at DATV bitrates. If a source is mono anyway, choosing mono on the DVB tab
+  gives all the audio bitrate to the one channel.</li>
 </ul>
 
 <h2 id="lipsync">Lip sync</h2>
