@@ -22,7 +22,7 @@ namespace DatvTx.Core
         public static string SmoothMotionFilter(TxParams p)
         {
             if (!p.SmoothMotion || p.Fps <= 0 || p.Fps > 10) return null;
-            if (p.Input == InputType.SyncTest) return null;   // blending would smear the one-frame sync marks
+            if (p.Input == InputType.SyncTest || p.Input == InputType.Pictures) return null;   // blending would smear the one-frame sync marks
             int k = Math.Max(3, (int)Math.Round(30.0 / p.Fps));
             double norm = p.Fps * k;
             string size = (p.ImageSize ?? "").Replace('x', ':');
@@ -144,15 +144,18 @@ namespace DatvTx.Core
                         a.Add(SyncTestCard.InputArgs(p, s.Callsign));
                         break;
                     case InputType.TestCard:
-                        a.Add(TestCard.InputArgs(p, s.Callsign));
+                        a.Add(TestCard.InputArgs(p, s));
+                        break;
+                    case InputType.Pictures:
+                        a.Add(PictureCard.InputArgs(p, s));
                         break;
                 }
             }
 
             a.Add("-ar " + AudioRate(p, s));
             a.Add("-vcodec " + p.Codec);
-            string smooth = SmoothMotionFilter(p);
-            if (smooth != null) a.Add("-vf " + smooth);
+            string smooth = p.Input == InputType.Pictures && inputOverride == null ? PictureCard.VideoFilter(p, s) : SmoothMotionFilter(p);
+            if (smooth != null) a.Add("-vf " + Q(smooth));
             a.Add("-s " + p.ImageSize);
             // Webcams often deliver MJPEG/YUY2 (4:2:2). GPU encoders reject 4:2:2 and DATV receivers
             // expect 4:2:0, so always convert. VVC picks its own 10-bit format.

@@ -563,7 +563,7 @@ namespace DatvTx.LinuxUi
         {
             var grid = new LTheme.FieldGrid(130);
             _cmbInput = LTheme.Combo();
-            foreach (var x in new[] { "Capture device (OBS Virtual Camera / camera)", "Network UDP", "Network RTMP", "Video file", "Sync test card (callsign, A/V timing)", "Test card (callsign, clock, tune)", "Network SRT", "Network URL (IP camera: RTSP / HTTP / HTTPS / RTP)" }) _cmbInput.Items.Add(x);
+            foreach (var x in new[] { "Capture device (OBS Virtual Camera / camera)", "Network UDP", "Network RTMP", "Video file", "Sync test card (callsign, A/V timing)", "Test card (callsign, clock, tune)", "Network SRT", "Network URL (IP camera: RTSP / HTTP / HTTPS / RTP)", "Pictures (JPG / PNG / BMP slideshow with banner)" }) _cmbInput.Items.Add(x);
             _cmbInput.SelectionChanged += (s, e) => UpdateInputVisibility();
             grid.Add("Input", _cmbInput);
 
@@ -587,7 +587,7 @@ namespace DatvTx.LinuxUi
             _txtFile = LTheme.TextBox();
             _btnBrowse = LTheme.Button("…"); _btnBrowse.Width = 34;
             _btnBrowse.Click += async (s, e) => await BrowseFile();
-            grid.Add("Video file", Inline(_txtFile, _btnBrowse));
+            grid.Add("File / pictures", Inline(_txtFile, _btnBrowse));
 
             var hint = LTheme.Label(
                 "OBS: install v4l2loopback (sudo apt install v4l2loopback-dkms), then Tools → Start Virtual Camera and choose \"OBS Virtual Camera\" here.\n" +
@@ -1272,8 +1272,8 @@ namespace DatvTx.LinuxUi
             _cmbVideo.IsEnabled = t == InputType.Capture && idle;
             _btnRefresh.IsEnabled = t == InputType.Capture && idle;
             _cmbAudio.IsEnabled = t == InputType.Capture && idle;
-            _txtFile.IsEnabled = t == InputType.File && idle;
-            _btnBrowse.IsEnabled = t == InputType.File && idle;
+            _txtFile.IsEnabled = (t == InputType.File || t == InputType.Pictures) && idle;
+            _btnBrowse.IsEnabled = (t == InputType.File || t == InputType.Pictures) && idle;
             if (_txtNetUrl == null) return;
             bool net = NetworkSource.IsNetwork(t);
             _txtNetUrl.IsEnabled = net && idle;
@@ -1458,17 +1458,18 @@ namespace DatvTx.LinuxUi
 
         private async Task BrowseFile()
         {
+            bool pics = _cmbInput.SelectedIndex == (int)InputType.Pictures;
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                AllowMultiple = false,
-                Title = "Choose a video file",
-                FileTypeFilter = new[]
-                {
-                    new FilePickerFileType("Video files") { Patterns = new[] { "*.ts", "*.mp4", "*.mkv", "*.mov", "*.avi", "*.mpg" } },
-                    FilePickerFileTypes.All
-                }
+                AllowMultiple = pics,
+                Title = pics ? "Choose a picture (choose several to show every picture in that folder)" : "Choose a video file",
+                FileTypeFilter = pics
+                    ? new[] { new FilePickerFileType("Pictures") { Patterns = new[] { "*.jpg", "*.jpeg", "*.png", "*.bmp", "*.JPG", "*.JPEG", "*.PNG", "*.BMP" } }, FilePickerFileTypes.All }
+                    : new[] { new FilePickerFileType("Video files") { Patterns = new[] { "*.ts", "*.mp4", "*.mkv", "*.mov", "*.avi", "*.mpg" } }, FilePickerFileTypes.All }
             });
-            if (files != null && files.Count > 0) _txtFile.Text = files[0].TryGetLocalPath() ?? files[0].Path.LocalPath;
+            if (files == null || files.Count == 0) return;
+            string first = files[0].TryGetLocalPath() ?? files[0].Path.LocalPath;
+            _txtFile.Text = pics && files.Count > 1 ? System.IO.Path.GetDirectoryName(first) : first;
         }
 
         private async Task OpenSettings()

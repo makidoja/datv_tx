@@ -38,7 +38,7 @@ namespace DatvTx.Core
         [Description("Control radio only (external encoder, e.g. OBS)")] ControlOnly
     }
 
-    public enum InputType { Capture, NetworkUdp, NetworkRtmp, File, SyncTest, TestCard, NetworkSrt, NetworkUrl }   // new types go on the end: memories store the number
+    public enum InputType { Capture, NetworkUdp, NetworkRtmp, File, SyncTest, TestCard, NetworkSrt, NetworkUrl, Pictures }   // new types go on the end: memories store the number
     public enum EncoderType { Software, Nvidia }
     public enum StreamProtocol { Udp, Srt }
     public enum RxPlayer { Ffplay, Mpv }
@@ -67,6 +67,12 @@ namespace DatvTx.Core
             var m = System.Text.RegularExpressions.Regex.Match(text.Trim(), "^[A-Za-z0-9/]+");
             return m.Success ? m.Value.TrimEnd('/') : text.Trim();
         }
+
+        [Category("1 Station"), DisplayName("Locator"), Description("Your Maidenhead locator, e.g. IO92IQ or QF22LB. Shown on the test card and the picture slideshow.")]
+        public string Locator { get; set; } = "";
+
+        [Category("1 Station"), DisplayName("Test card time"), Description("Clock on the test card and slideshow: UTC, Local (this PC's time zone, daylight saving included), or a fixed offset from UTC such as +10, +11 or -5.5.")]
+        public string TestCardTime { get; set; } = "UTC";
 
         [Category("1 Station"), DisplayName("Service provider"), Description("DVB service provider name shown on receivers.")]
         public string ServiceProvider { get; set; } = "DATV-TX";
@@ -252,6 +258,12 @@ namespace DatvTx.Core
 
         [Category("6 Input"), DisplayName("Network URL input"), Description("Used when input is Network URL: an IP camera or stream, e.g. rtsp://192.168.1.100:554/stream1, http://…, https://…, rtp://@239.0.0.1:5004.")]
         public string InputUrl { get; set; } = "rtsp://192.168.1.100:554/stream1";
+
+        [Category("6 Input"), DisplayName("Pictures: seconds each"), Description("Input Pictures: how long each picture shows before the next (a folder of pictures plays in name order, then repeats).")]
+        public double PictureSeconds { get; set; } = 10;
+
+        [Category("6 Input"), DisplayName("Pictures: scrolling banner"), Description("Input Pictures: show the scrolling banner (callsign, locator, time, transmission details) along the bottom.")]
+        public bool PictureBanner { get; set; } = true;
 
         [Category("6 Input"), DisplayName("RTMP: wait for the stream (listen)"), Description("On: DATV-TX is the RTMP server and OBS streams to it (rtmp://this PC:port/...). Off: DATV-TX plays an RTMP stream from another server.")]
         public bool RtmpListen { get; set; } = true;

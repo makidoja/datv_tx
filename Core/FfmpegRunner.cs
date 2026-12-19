@@ -197,7 +197,8 @@ namespace DatvTx.Core
                 // Newer ffmpeg: [dshow @ ...] "Name" (video)
                 // Older ffmpeg: section headers "DirectShow video devices" / "DirectShow audio devices"
                 List<string> section = null;
-                var nameRx = new Regex("\"([^\"]+)\"(\\s*\\((video|audio|none)\\))?");
+                // A device that is both (a capture card, some virtual devices) shows as "(audio, video)".
+                var nameRx = new Regex("\"([^\"]+)\"(\\s*\\(((?:video|audio|none)(?:\\s*,\\s*(?:video|audio))?)\\))?");
                 foreach (var raw in text.Split('\n'))
                 {
                     string line = raw.Trim();
@@ -208,9 +209,11 @@ namespace DatvTx.Core
                     if (!m.Success) continue;
                     string name = m.Groups[1].Value;
                     string kind = m.Groups[3].Value;
-                    List<string> target = kind == "video" ? video : kind == "audio" ? audio : section;
                     if (kind == "none") continue;
-                    if (target != null && !target.Contains(name)) target.Add(name);
+                    bool isVideo = kind.Contains("video"), isAudio = kind.Contains("audio");
+                    if (isVideo && !video.Contains(name)) video.Add(name);
+                    if (isAudio && !audio.Contains(name)) audio.Add(name);
+                    if (!isVideo && !isAudio && section != null && !section.Contains(name)) section.Add(name);
                 }
                 return Tuple.Create(video, audio);
             });

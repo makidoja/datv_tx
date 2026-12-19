@@ -1,3 +1,22 @@
+## DATV-TX v1.7.7
+
+### New
+- **Pictures input**: your own test card or slideshow. Choose *Pictures* on the SOURCE tab and pick one JPG, PNG or BMP,
+  or a folder of them (played in name order, then repeated). Any size or mix of formats; each is fitted with black bars.
+  Settings → Input → *Pictures: seconds each* and *Pictures: scrolling banner* (callsign, locator, time and transmission
+  details along the bottom). Sound is the test card tune.
+- **Locator** (Settings → Station): shown on the test card and in the banners.
+- **Test card time** (Settings → Station): UTC (default), Local (the PC's time zone, daylight saving included) or a fixed
+  offset such as +10, +11 or -5.
+
+### Fixed
+- Windows: a capture device that has both sound and picture (listed by FFmpeg as "audio, video") was left out of the
+  device lists.
+
+### Help
+- How DATV-TX works with OBS (it starts OBS but doesn't change its settings) and how to get a video file's sound from OBS.
+- Audio device list showing only virtual devices: Windows microphone privacy setting.
+
 ## DATV-TX v1.7.6
 
 ### Fixed

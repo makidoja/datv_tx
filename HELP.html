@@ -58,6 +58,7 @@
     <a href="#lipsync">Lip sync</a>
     <a href="#expert">Expert Mode</a>
     <a href="#testcard">Test cards</a>
+    <a href="#pictures">Pictures</a>
     <a href="#trouble">Troubleshooting</a>
     <a href="#logs">Log files</a>
     <a href="#bugs">Reporting a bug</a>
@@ -90,7 +91,7 @@
   <li><b>SETTINGS → Station:</b> enter your <b>callsign</b>, optionally followed by a name (e.g. <i>G4ABC - John</i>).
   The whole text is the DVB service name receivers show; only the callsign itself is used to address an F5OEO Pluto. START won't run without it.</li>
   <li><b>RADIOS tab:</b> double-click the radio (or press EDIT), choose its type (see <a href="#hardware">Hardware</a>) and fill in its address or port.</li>
-  <li><b>SOURCE tab:</b> choose the input: a camera and microphone (or OBS's virtual camera, PRISM Live Studio), a network stream (UDP, RTMP, SRT, or an IP camera over RTSP / HTTP / HTTPS / RTP), a video file, or one of the built-in test cards.</li>
+  <li><b>SOURCE tab:</b> choose the input: a camera and microphone (or OBS's virtual camera, PRISM Live Studio), a network stream (UDP, RTMP, SRT, or an IP camera over RTSP / HTTP / HTTPS / RTP), a video file, your own pictures as a slideshow, or one of the built-in test cards.</li>
   <li><b>DVB tab:</b> pick the standard (DVB-S / DVB-S2), constellation, symbol rate and FEC, then the codec, image size, frame rate and audio. It shows the transport-stream bitrate and how much is left for the video.</li>
   <li>In the <b>TRANSMIT</b> panel, set the frequency (or click a channel on the spectrum) and the POWER slider.</li>
   <li>Press <b>START</b> to begin encoding, then <b>PTT</b> to go on air. Press PTT again to go off air and STOP to finish.</li>
@@ -175,6 +176,15 @@ PRISM Live Studio's virtual camera works the same way.</p>
 <p><b>Network SRT</b> takes a stream from OBS (or another PC) over SRT, which copes with a lossy network better than UDP.
 DATV-TX listens on port 9000 by default. In OBS choose Settings → Stream → Custom,
 server <code>srt://&lt;DATV-TX PC address&gt;:9000</code> (127.0.0.1 on the same PC), and press Start Streaming after START in DATV-TX.</p>
+<p>DATV-TX only starts OBS: it does not change OBS's settings. OBS sends its picture and sound through the virtual camera
+(or a stream), and DATV-TX encodes that for the transmitter using the DVB tab's settings (codec, size, frame rate, bitrates)
+and sets the radio. OBS's own Output settings (bitrate, encoder) are not used for the virtual camera, but its Video settings
+(Base and Output resolution, frame rate) are what the virtual camera delivers, so set them to match the DVB tab or larger.</p>
+<p><b>Sound from OBS:</b> the virtual camera carries no sound. To send what OBS plays (for example a video file in a Media Source),
+in OBS open Settings → Audio → Advanced → <i>Monitoring Device</i>, and in Edit → Advanced Audio Properties set the source's
+<i>Audio Monitoring</i> to <i>Monitor and Output</i>. Then pick the matching audio device in DATV-TX: on Linux the
+"Monitor of …" source; on Windows a virtual audio cable (e.g. VB-CABLE: set it as OBS's Monitoring Device and choose
+"CABLE Output" in DATV-TX). Or stream from OBS to DATV-TX over SRT or RTMP, which carries the sound with the picture.</p>
 <h3 id="network">Network inputs</h3>
 <p>For any network input, type its address in <b>Network address</b> on the SOURCE tab (the line under it explains the format):</p>
 <ul>
@@ -286,6 +296,7 @@ Keep the peaks in the green and amber, about -12 to -3 dB.</p>
   the bass sound rough, so it is better to turn the source down until the peaks stay below about -3 dB.</li>
   <li>Settings → Transport stream → <b>Audio level (dB)</b> turns the sound up or down before it is encoded, e.g. -6 if
   receivers hear it too loud.</li>
+  <li>The audio level works on every input, including a video file, pictures and network streams.</li>
   <li>Mono is mixed from stereo at the same loudness as stereo (FFmpeg's own mix would be 3 dB louder).</li>
   <li>Very low audio bitrates (16 kb/s) sound rough, particularly bass; 32-64 kb/s is much cleaner if the channel allows.</li>
   <li>Stereo is encoded without AAC "intensity stereo" (from v1.7.6), which made near-mono sources such as a single
@@ -329,9 +340,29 @@ set it to 0 to measure the path alone; a negative value makes the sound later on
 
 <h2 id="testcard">Test card</h2>
 <p>Choose <b>Test card</b> as the input for a general test transmission with no camera or OBS: colour bars, greyscale and your callsign,
-a UTC clock and date, a sliding block and a scrolling banner with your callsign and the transmission details (frequency and
+a clock and date, a sliding block and a scrolling banner with your callsign, locator and the transmission details (frequency and
 QO-100 downlink, DVB-S/S2, constellation, symbol rate, FEC, codec, image size and frame rate), with an 8-bit style tune as test audio.
 The details are those at START.</p>
+<ul>
+  <li>Settings → Station → <b>Locator</b>: your Maidenhead locator (e.g. IO92IQ). It shows under the clock and in the banner.</li>
+  <li>Settings → Station → <b>Test card time</b>: <code>UTC</code> (the default), <code>Local</code> (the PC's own time zone,
+  so daylight saving changes over by itself), or a fixed offset from UTC such as <code>+10</code>, <code>+11</code>, <code>-5</code> or
+  <code>+9.5</code>. The clock is labelled with what it shows (UTC, LOCAL or UTC+10).</li>
+</ul>
+
+<h2 id="pictures">Pictures (your own test card or slideshow)</h2>
+<p>Choose <b>Pictures</b> as the input on the SOURCE tab, then in <b>File / pictures</b> choose one picture, or a folder:
+every JPG, PNG and BMP in the folder plays in name order, then repeats (in BROWSE, pick several pictures to use their folder).
+Name the files 01, 02, 03… to set the order.</p>
+<ul>
+  <li>Each picture is fitted to the picture size with black bars if its shape differs, so any size or mix of formats works.
+  Pictures are prepared once at START and kept, so a big folder starts quicker the second time.</li>
+  <li>Settings → Input → <b>Pictures: seconds each</b> (10 by default) sets how long each picture shows.</li>
+  <li>Settings → Input → <b>Pictures: scrolling banner</b> (on by default) runs your callsign, locator, the time and the transmission
+  details along the bottom, like the test card's banner. The time follows <i>Test card time</i> above.</li>
+  <li>The sound is the test card tune; set its level with Settings → Transport stream → <a href="#audio">Audio level</a>.</li>
+  <li>A still picture needs very little bitrate, so the picture stays sharp even at low symbol rates.</li>
+</ul>
 
 <h2 id="trouble">Troubleshooting</h2>
 <table>
@@ -357,6 +388,8 @@ The details are those at START.</p>
   <tr><td>Sound too loud, harsh or "scratchy" bass on receive</td><td>The audio is clipping before it is encoded. Turn the source down (OBS's output, or the microphone), or set Settings → Transport stream → <i>Audio level (dB)</i> to e.g. -6. Very low audio bitrates (16 kb/s) also sound rough: 32-64 kb/s is cleaner if the channel allows. While transmitting, the audio meter under the traffic light (also <i>Audio peak</i> under Audio kbit/s on the DVB tab) shows the level: keep the peaks in the green and amber, about -12 to -3 dB. If the bass sounds rough only since v1.6.1, make sure Settings → Transport stream → <i>Audio limiter</i> is off (it is off by default from v1.7.5).</td></tr>
   <tr><td>"The settings file was damaged" in the log</td><td>The PC stopped while saving (e.g. a power cut). DATV-TX has put back the settings from the save before and kept the damaged file next to it (settings.json.damaged-…) in case you need it.</td></tr>
   <tr><td>RTMP input: nothing plays</td><td>With <i>RTMP: wait for the stream (listen)</i> on, DATV-TX is the server and waits for OBS to stream to it. To play a stream that is already on another server, turn it off (Settings → Input).</td></tr>
+  <tr><td>Windows: the audio device list shows only virtual devices (e.g. vMix Audio), no microphones</td><td>Windows is hiding the microphones from desktop programs: Settings → Privacy &amp; security → Microphone, turn on <i>Microphone access</i> and <i>Let desktop apps access your microphone</i>, then press ↻. Also check the device is enabled in Sound settings → Recording.</td></tr>
+  <tr><td>Pictures: "No pictures found"</td><td>Choose a JPG, PNG or BMP file, or a folder with some in it, in <i>File / pictures</i> on the SOURCE tab.</td></tr>
   <tr><td>Linux: no menu entry after install</td><td>Log out and back in, or run <code>~/.local/bin/datvtx</code>.</td></tr>
 </table>
 

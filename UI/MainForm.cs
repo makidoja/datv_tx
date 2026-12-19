@@ -583,7 +583,7 @@ namespace DatvTx.UI
             var grid = Theme.FieldGrid(120);
 
             _cmbInput = Theme.Combo();
-            _cmbInput.Items.AddRange(new object[] { "Capture device (OBS Virtual Camera / camera)", "Network UDP", "Network RTMP", "Video file", "Sync test card (callsign, A/V timing)", "Test card (callsign, clock, tune)", "Network SRT", "Network URL (IP camera: RTSP / HTTP / HTTPS / RTP)" });
+            _cmbInput.Items.AddRange(new object[] { "Capture device (OBS Virtual Camera / camera)", "Network UDP", "Network RTMP", "Video file", "Sync test card (callsign, A/V timing)", "Test card (callsign, clock, tune)", "Network SRT", "Network URL (IP camera: RTSP / HTTP / HTTPS / RTP)", "Pictures (JPG / PNG / BMP slideshow with banner)" });
             _cmbInput.SelectedIndexChanged += (s, e) => UpdateInputVisibility();
             Theme.AddRow(grid, "Input", _cmbInput);
 
@@ -611,7 +611,7 @@ namespace DatvTx.UI
             _btnBrowse.Width = S(34); _btnBrowse.Dock = DockStyle.Right;
             _btnBrowse.Click += (s, e) => BrowseFile();
             _fileRow = Inline(_txtFile, _btnBrowse);
-            Theme.AddRow(grid, "Video file", _fileRow);
+            Theme.AddRow(grid, "File / pictures", _fileRow);
 
             var hint = new Label
             {
@@ -1425,7 +1425,7 @@ namespace DatvTx.UI
             var t = (InputType)Math.Max(0, _cmbInput.SelectedIndex);
             _videoRow.Enabled = t == InputType.Capture;
             _cmbAudio.Enabled = t == InputType.Capture && !_running;
-            _fileRow.Enabled = t == InputType.File && !_running;
+            _fileRow.Enabled = (t == InputType.File || t == InputType.Pictures) && !_running;
             if (_txtNetUrl == null) return;
             bool net = NetworkSource.IsNetwork(t);
             _txtNetUrl.Enabled = net && !_running;
@@ -1736,8 +1736,17 @@ namespace DatvTx.UI
 
         private void BrowseFile()
         {
-            using (var d = new OpenFileDialog { Filter = "Video files|*.ts;*.mp4;*.mkv;*.mov;*.avi;*.mpg|All files|*.*" })
-                if (d.ShowDialog(this) == DialogResult.OK) _txtFile.Text = d.FileName;
+            bool pics = (InputType)Math.Max(0, _cmbInput.SelectedIndex) == InputType.Pictures;
+            using (var d = new OpenFileDialog
+            {
+                Filter = pics ? "Pictures|*.jpg;*.jpeg;*.png;*.bmp|All files|*.*" : "Video files|*.ts;*.mp4;*.mkv;*.mov;*.avi;*.mpg|All files|*.*",
+                Multiselect = pics,
+                Title = pics ? "Choose a picture (choose several to show every picture in that folder)" : "Choose a video file"
+            })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                _txtFile.Text = pics && d.FileNames.Length > 1 ? Path.GetDirectoryName(d.FileNames[0]) : d.FileName;
+            }
         }
 
         private void OpenSettings()

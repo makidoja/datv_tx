@@ -22,17 +22,85 @@ namespace DatvTx.Core
 
         /// <summary>ffmpeg input arguments (video then audio) for the test card. The audio is the bundled
         /// tune on a loop; if that file is missing, a generated 8-bit style loop instead.</summary>
-        public static string InputArgs(TxParams p, string callsign)
+        /// <summary>The test card with the station's locator and clock setting.</summary>
+        public static string InputArgs(TxParams p, AppSettings s)
         {
-            string audio;
+            return InputArgs(p, s.Callsign, s.Locator, s.TestCardTime);
+        }
+
+        public static string InputArgs(TxParams p, string callsign) { return InputArgs(p, callsign, "", "UTC"); }
+
+        public static string InputArgs(TxParams p, string callsign, string locator, string time)
+        {
+            return VideoInput(p, callsign, locator, time) + " " + AudioInput();
+        }
+
+        private static string VideoInput(TxParams p, string callsign, string locator, string time)
+        {
+            return "-re -f lavfi -i " + FfmpegBuilder.Q(VideoGraph(p, callsign, locator, time));
+        }
+
+        /// <summary>The tune on a loop (or a generated tune if the file is missing).</summary>
+        public static string AudioInput()
+        {
             try
             {
-                audio = File.Exists(TuneFile)
+                return File.Exists(TuneFile)
                     ? "-re -stream_loop -1 -i " + FfmpegBuilder.Q(TuneFile)
                     : "-re -f lavfi -i " + FfmpegBuilder.Q(AudioGraph());
             }
-            catch { audio = "-re -f lavfi -i " + FfmpegBuilder.Q(AudioGraph()); }
-            return "-re -f lavfi -i " + FfmpegBuilder.Q(VideoGraph(p, callsign)) + " " + audio;
+            catch { return "-re -f lavfi -i " + FfmpegBuilder.Q(AudioGraph()); }
+        }
+
+        /// <summary>
+        /// drawtext text for the clock in the chosen time: "UTC" (default), "Local" (the PC's zone, daylight saving
+        /// included) or a fixed offset such as "+10" or "-5.5". <paramref name="fmt"/> is an already-escaped strftime format.
+        /// </summary>
+        public static string ClockText(string time, string fmt)
+        {
+            double off;
+            switch (TimeMode(time, out off))
+            {
+                case 1: return "%{localtime\\:" + fmt + "}";
+                case 2:
+                    long epoch = (long)Math.Round((DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds + off * 3600);
+                    return "%{pts\\:gmtime\\:" + epoch.ToString(Inv) + "\\:" + fmt + "}";
+                default: return "%{gmtime\\:" + fmt + "}";
+            }
+        }
+
+        /// <summary>"UTC", "LOCAL" or "UTC+10" for the clock label.</summary>
+        public static string ClockLabel(string time)
+        {
+            double off;
+            switch (TimeMode(time, out off))
+            {
+                case 1: return "LOCAL";
+                case 2: return "UTC" + (off >= 0 ? "+" : "-") + SyncTestCard.N(Math.Abs(off));
+                default: return "UTC";
+            }
+        }
+
+        /// <summary>0 = UTC, 1 = local, 2 = fixed offset (hours in <paramref name="offset"/>).</summary>
+        public static int TimeMode(string time, out double offset)
+        {
+            offset = 0;
+            string t = (time ?? "").Trim();
+            if (t.Length == 0 || t.Equals("UTC", StringComparison.OrdinalIgnoreCase) || t.Equals("GMT", StringComparison.OrdinalIgnoreCase)) return 0;
+            if (t.StartsWith("local", StringComparison.OrdinalIgnoreCase)) return 1;
+            t = t.Replace("UTC", "").Replace("utc", "").Replace("GMT", "").Replace(" ", "").Replace(",", ".");
+            if (double.TryParse(t, NumberStyles.Float, Inv, out offset) && Math.Abs(offset) <= 14) return Math.Abs(offset) < 0.01 ? 0 : 2;
+            offset = 0;
+            return 0;
+        }
+
+        /// <summary>A locator as drawtext can show it (letters and digits only, upper case for the first pair).</summary>
+        public static string CleanLocator(string loc)
+        {
+            var sb = new StringBuilder();
+            foreach (char c in (loc ?? "").Trim()) if (char.IsLetterOrDigit(c) && sb.Length < 10) sb.Append(c);
+            string r = sb.ToString();
+            return r.Length >= 4 ? r.Substring(0, 2).ToUpperInvariant() + r.Substring(2, 2) + (r.Length > 4 ? r.Substring(4).ToLowerInvariant() : "") : r.ToUpperInvariant();
         }
 
         public static string AudioGraph()
@@ -91,7 +159,9 @@ namespace DatvTx.Core
             return c;
         }
 
-        public static string VideoGraph(TxParams p, string callsign)
+        public static string VideoGraph(TxParams p, string callsign) { return VideoGraph(p, callsign, "", "UTC"); }
+
+        public static string VideoGraph(TxParams p, string callsign, string locator, string time)
         {
             int W = 1280, H = 720;
             var m = System.Text.RegularExpressions.Regex.Match(p.ImageSize ?? "", @"^(\d+)\s*[xX:]\s*(\d+)$");
@@ -121,8 +191,9 @@ namespace DatvTx.Core
             // clock: UTC time in a bordered box, date underneath
             box(X(420), Y(352), L(440), L(116), "white", "");
             box(X(425), Y(357), L(430), L(106), "black", "");
-            text("%{gmtime\\:%H\\\\\\:%M\\\\\\:%S}", "(" + X(640) + "-tw/2)", "(" + Y(410) + "-th/2)", 76, "white");
-            text("%{gmtime\\:%d %b %Y}  UTC", "(" + X(640) + "-tw/2)", "(" + Y(492) + "-th/2)", 24, "0x8C8C8C");
+            string loc = CleanLocator(locator);
+            text(ClockText(time, "%H\\\\\\:%M\\\\\\:%S"), "(" + X(640) + "-tw/2)", "(" + Y(410) + "-th/2)", 76, "white");
+            text(ClockText(time, "%d %b %Y") + "  " + ClockLabel(time) + (loc.Length > 0 ? "   " + loc : ""), "(" + X(640) + "-tw/2)", "(" + Y(492) + "-th/2)", 24, "0x8C8C8C");
 
             // Moving parts step by a fixed, even number of pixels per frame (frame number n, not time):
             // 4:2:0 video can only place them on even pixels, so any other step comes out uneven and jerky.
@@ -138,7 +209,7 @@ namespace DatvTx.Core
 
             // scrolling banner
             box(X(0), Y(612), L(1280), L(64), "0x1A1A1A", "");
-            f.Add("drawtext=" + font + ":text='" + call + "   -   DATV TEST TRANSMISSION   -   " + Details(p) + "   -   " + call + "':fontsize=" + L(36)
+            f.Add("drawtext=" + font + ":text='" + call + (loc.Length > 0 ? "   -   " + loc : "") + "   -   DATV TEST TRANSMISSION   -   " + Details(p) + "   -   " + call + "':fontsize=" + L(36)
                 + ":fontcolor=white:x='w-mod(n*" + Step(120) + "\\,w+tw)':y=(" + Y(644) + "-th/2)");
 
             var g = new StringBuilder();

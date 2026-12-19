@@ -167,6 +167,50 @@ namespace DatvTx.Core
                 if (!ok) { log.AppendLine("  ffmpeg " + args); log.AppendLine(Indent(Tail(output, 25))); }
             }
 
+            // Pictures input: mixed JPG / PNG / BMP of different sizes in a folder, fitted, cached and
+            // shown as a slideshow with the banner (clock at a fixed offset and the locator)
+            try
+            {
+                string picDir = Path.Combine(tmp, "pictures");
+                Directory.CreateDirectory(picDir);
+                string picO1;
+                RunFfmpeg(s.FfmpegExe, "-v error -y -f lavfi -i testsrc=s=800x600 -frames:v 1 " + FfmpegBuilder.Q(Path.Combine(picDir, "a.jpg")), 30000, out picO1);
+                RunFfmpeg(s.FfmpegExe, "-v error -y -f lavfi -i smptebars=s=1920x1080 -frames:v 1 " + FfmpegBuilder.Q(Path.Combine(picDir, "b.png")), 30000, out picO1);
+                RunFfmpeg(s.FfmpegExe, "-v error -y -f lavfi -i color=c=green:s=640x480 -frames:v 1 " + FfmpegBuilder.Q(Path.Combine(picDir, "c.bmp")), 30000, out picO1);
+                var picP = new TxParams { Codec = "libx264", SymbolRateKs = 333, Fec = "2/3", Fps = 25, ImageSize = "1280x720", AudioBitrateK = 32, Input = InputType.Pictures, InputFile = picDir };
+                var picPlan = EncodePlan.Build(picP, s, DvbCalc.TsBitrateK(picP), false);
+                var picSt = s.Clone(); picSt.Callsign = "M0CKE"; picSt.Locator = "io92iq"; picSt.TestCardTime = "+10"; picSt.PictureSeconds = 1; picSt.PictureBanner = true;
+                string picOut = Path.Combine(tmp, "pictures.ts");
+                string picArgs = FfmpegBuilder.BuildArgs(picP, picSt, picPlan, picOut, null, "-t 4 -y");
+                string picLog;
+                int picCode = RunFfmpeg(s.FfmpegExe, picArgs, 60000, out picLog);
+                long picSize = File.Exists(picOut) ? new FileInfo(picOut).Length : 0;
+                int picFound = PictureCard.Find(picDir).Count;
+                bool picOk = picCode == 0 && picSize > 1000 && picFound == 3 && picArgs.Contains("concat") && picArgs.Contains("UTC+10") && picArgs.Contains("IO92iq");
+                if (!picOk) failures++;
+                log.AppendLine((picOk ? "PASS " : "FAIL ") + "pictures slideshow (JPG+PNG+BMP, banner, UTC+10, locator)  pictures=" + picFound + " exit=" + picCode + " bytes=" + picSize);
+                if (!picOk) { log.AppendLine("  ffmpeg " + picArgs); log.AppendLine(Indent(Tail(picLog, 25))); }
+
+                double picOff;
+                bool picClk = TestCard.TimeMode("UTC", out picOff) == 0 && TestCard.TimeMode("Local", out picOff) == 1
+                        && TestCard.TimeMode("+10", out picOff) == 2 && picOff == 10 && TestCard.TimeMode("-5.5", out picOff) == 2 && picOff == -5.5
+                        && TestCard.TimeMode("UTC+11", out picOff) == 2 && picOff == 11 && TestCard.TimeMode("rubbish", out picOff) == 0
+                        && TestCard.ClockLabel("-5.5") == "UTC-5.5" && TestCard.CleanLocator("io92iq") == "IO92iq";
+                if (!picClk) failures++;
+                log.AppendLine((picClk ? "PASS " : "FAIL ") + "test card time settings (UTC / Local / offsets) and locator");
+                // and the test card itself with local time and a locator
+                var picTp = new TxParams { Codec = "libx264", SymbolRateKs = 333, Fec = "2/3", Fps = 25, ImageSize = "1280x720", AudioBitrateK = 32, Input = InputType.TestCard };
+                var picTst = s.Clone(); picTst.Callsign = "M0CKE"; picTst.Locator = "QF22LB"; picTst.TestCardTime = "Local";
+                string picTout = Path.Combine(tmp, "testcard-local.ts");
+                string picTargs = FfmpegBuilder.BuildArgs(picTp, picTst, EncodePlan.Build(picTp, s, DvbCalc.TsBitrateK(picTp), false), picTout, null, "-t 2 -y");
+                int picTcode = RunFfmpeg(s.FfmpegExe, picTargs, 60000, out picLog);
+                bool picTok = picTcode == 0 && File.Exists(picTout) && new FileInfo(picTout).Length > 1000 && picTargs.Contains("localtime");
+                if (!picTok) failures++;
+                log.AppendLine((picTok ? "PASS " : "FAIL ") + "test card with local time and locator  exit=" + picTcode);
+                if (!picTok) { log.AppendLine("  ffmpeg " + picTargs); log.AppendLine(Indent(Tail(picLog, 25))); }
+            }
+            catch (Exception picEx) { failures++; log.AppendLine("FAIL pictures / test card time: " + picEx.Message); }
+
             // GPU encoders: present in the ffmpeg build each codec will use?
             string enc, encCompat;
             RunFfmpeg(s.FfmpegExe, "-hide_banner -encoders", 30000, out enc);
