@@ -180,11 +180,10 @@ server <code>srt://&lt;DATV-TX PC address&gt;:9000</code> (127.0.0.1 on the same
 (or a stream), and DATV-TX encodes that for the transmitter using the DVB tab's settings (codec, size, frame rate, bitrates)
 and sets the radio. OBS's own Output settings (bitrate, encoder) are not used for the virtual camera, but its Video settings
 (Base and Output resolution, frame rate) are what the virtual camera delivers, so set them to match the DVB tab or larger.</p>
-<p><b>Sound from OBS:</b> the virtual camera carries no sound. To send what OBS plays (for example a video file in a Media Source),
-in OBS open Settings → Audio → Advanced → <i>Monitoring Device</i>, and in Edit → Advanced Audio Properties set the source's
-<i>Audio Monitoring</i> to <i>Monitor and Output</i>. Then pick the matching audio device in DATV-TX: on Linux the
-"Monitor of …" source; on Windows a virtual audio cable (e.g. VB-CABLE: set it as OBS's Monitoring Device and choose
-"CABLE Output" in DATV-TX). Or stream from OBS to DATV-TX over SRT or RTMP, which carries the sound with the picture.</p>
+<p><b>Sound from OBS:</b> the picture comes from the virtual camera and the sound from the <i>Audio device</i> you choose on the
+SOURCE tab, so choose a device that carries what OBS plays (for a video in a Media Source, set the source's
+<i>Audio Monitoring</i> to <i>Monitor and Output</i> in Edit → Advanced Audio Properties). Or stream from OBS to DATV-TX over
+SRT or RTMP, which carries the sound with the picture.</p>
 <h3 id="network">Network inputs</h3>
 <p>For any network input, type its address in <b>Network address</b> on the SOURCE tab (the line under it explains the format):</p>
 <ul>
