@@ -1,0 +1,23 @@
+name: AAC compare
+on:
+  push:
+    branches: [aac-compare]
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get FFmpeg builds
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg python3-numpy >/dev/null
+          tag=$(sed -n 's/^ffmpeg=//p' .github/tools.txt | tr -d '[:space:]')
+          get() { mkdir -p /tmp/$1 && curl -sL "$2" | tar -xJ -C /tmp/$1 --strip-components=1; echo "$1: $2"; }
+          get master "$(gh api repos/BtbN/FFmpeg-Builds/releases/tags/$tag --jq '.assets[] | select(.name | test("^ffmpeg-N-.*-linux64-gpl\\.tar\\.xz$")) | .browser_download_url')"
+          for v in 8.0 7.1 7.0 6.1; do
+            u=$(gh api "repos/BtbN/FFmpeg-Builds/releases?per_page=30" --jq ".[] | .assets[] | select(.name | test(\"^ffmpeg-n${v//./\\\\.}.*-linux64-gpl-${v//./\\\\.}\\\\.tar\\\\.xz\$\")) | .browser_download_url" | head -1)
+            [ -n "$u" ] && get "n$v" "$u" || echo "no n$v build"
+          done
+          ls /tmp/*/bin/ffmpeg
+      - name: Compare
+        run: python3 tools/aac_compare.py /usr/bin/ffmpeg /tmp/n6.1/bin/ffmpeg /tmp/n7.0/bin/ffmpeg /tmp/n7.1/bin/ffmpeg /tmp/n8.0/bin/ffmpeg /tmp/master/bin/ffmpeg 2>&1 | grep -v "No such file" || true
