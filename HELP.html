@@ -170,18 +170,30 @@ arrow keys after clicking the slider. With a high-gain dish, also set <b>Power s
 Use an attenuator if you need less power. The ends can be changed in the radio's settings (RADIOS → EDIT → ESP32-C3 DATV).</p>
 
 <h2 id="obs">OBS and other video sources</h2>
-<p>Choose <b>OBS Virtual Camera</b> as the video device. If OBS isn't running when you press START, DATV-TX opens it with the
+<h3 id="obs-setup">What you need for OBS (new users start here)</h3>
+<ul>
+  <li><b>OBS Studio</b> (free): <a href="https://obsproject.com/download">obsproject.com/download</a>.</li>
+  <li><b>Windows: OBS-VirtualCam plugin</b> (free, for OBS 30 or later):
+  <a href="https://github.com/miaulightouch/obs-virtual-cam/releases">github.com/miaulightouch/obs-virtual-cam</a>.
+  OBS's own virtual camera carries the picture only; this plugin gives DATV-TX OBS's picture <i>and</i> its sound, so a video
+  played in OBS is heard on air with no extra audio cable or mixer. Run its installer (close OBS first), then in OBS use
+  Tools → VirtualCam, tick AutoStart and press Start. In DATV-TX choose its camera (OBS-Camera) as the video device and its
+  audio device (OBS-Audio) as the audio device. Testers found it fixed picture and sound problems they had with the built-in camera.</li>
+  <li><b>Linux:</b> install the virtual camera driver with <code>sudo apt install v4l2loopback-dkms</code>, then in OBS use
+  Tools → Start Virtual Camera.</li>
+</ul>
+<p>Choose <b>OBS Virtual Camera</b> (or the plugin's <b>OBS-Camera</b>) as the video device. If OBS isn't running when you press START, DATV-TX opens it with the
 virtual camera on and waits for it (Settings → Input: <i>Start OBS automatically</i>, <i>OBS program</i>, <i>OBS start-up wait</i>).
 PRISM Live Studio's virtual camera works the same way.</p>
 <p><b>Network SRT</b> takes a stream from OBS (or another PC) over SRT, which copes with a lossy network better than UDP.
 DATV-TX listens on port 9000 by default. In OBS choose Settings → Stream → Custom,
 server <code>srt://&lt;DATV-TX PC address&gt;:9000</code> (127.0.0.1 on the same PC), and press Start Streaming after START in DATV-TX.</p>
-<p>DATV-TX only starts OBS: it does not change OBS's settings. OBS sends its picture and sound through the virtual camera
-(or a stream), and DATV-TX encodes that for the transmitter using the DVB tab's settings (codec, size, frame rate, bitrates)
+<p>DATV-TX only starts OBS: it does not change OBS's settings. OBS sends its picture (and, with the plugin above, its sound)
+through the virtual camera (or a stream), and DATV-TX encodes that for the transmitter using the DVB tab's settings (codec, size, frame rate, bitrates)
 and sets the radio. OBS's own Output settings (bitrate, encoder) are not used for the virtual camera, but its Video settings
 (Base and Output resolution, frame rate) are what the virtual camera delivers, so set them to match the DVB tab or larger.</p>
-<p><b>Sound from OBS:</b> the picture comes from the virtual camera and the sound from the <i>Audio device</i> you choose on the
-SOURCE tab, so choose a device that carries what OBS plays (for a video in a Media Source, set the source's
+<p><b>Sound from OBS:</b> the sound comes from the <i>Audio device</i> you choose on the SOURCE tab: on Windows the simplest is the
+OBS-VirtualCam plugin's OBS-Audio device (above); otherwise choose a device that carries what OBS plays (for a video in a Media Source, set the source's
 <i>Audio Monitoring</i> to <i>Monitor and Output</i> in Edit → Advanced Audio Properties). Or stream from OBS to DATV-TX over
 SRT or RTMP, which carries the sound with the picture.</p>
 <h3 id="network">Network inputs</h3>

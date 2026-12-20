@@ -1,3 +1,9 @@
+## DATV-TX v1.7.9
+
+### Help
+- New "What you need for OBS" section with download links: OBS Studio, the OBS-VirtualCam plugin for Windows (gives
+  DATV-TX OBS's picture and sound, so a video played in OBS is heard on air) and v4l2loopback for Linux.
+
 ## DATV-TX v1.7.8
 
 ### New
