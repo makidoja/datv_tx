@@ -1824,7 +1824,7 @@ namespace DatvTx.UI
                 return;
             }
             string v = (_dbb >= 0 ? "+" : "") + _dbb.ToString("0.0", Inv) + " dBb";
-            SetLabel(_lblDbb, (onAir ? "Your signal  " : "Channel  ") + v + (_dbb >= 0 ? "   ABOVE BEACON" : ""),
+            SetLabel(_lblDbb, (onAir ? "Your signal  " : "Channel  ") + v + (BeaconLevel.IsOver(_dbb) ? "   OVER POWER" : ""),
                 onAir ? QoSpectrum.DbbColour(_dbb) : Theme.Muted);
         }
 

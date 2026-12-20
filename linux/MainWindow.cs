@@ -1551,7 +1551,7 @@ namespace DatvTx.LinuxUi
             else
             {
                 string v = (_dbb >= 0 ? "+" : "") + _dbb.ToString("0.0", Inv) + " dBb";
-                text = (onAir ? "Your signal  " : "Channel  ") + v + (_dbb >= 0 ? "   ABOVE BEACON" : "");
+                text = (onAir ? "Your signal  " : "Channel  ") + v + (BeaconLevel.IsOver(_dbb) ? "   OVER POWER" : "");
                 colour = onAir ? SpectrumView.DbbColour(_dbb) : LTheme.Muted;
             }
             if (_lblDbb.Text != text) _lblDbb.Text = text;

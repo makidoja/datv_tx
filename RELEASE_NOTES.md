@@ -1,5 +1,9 @@
 ## DATV-TX v1.7.9
 
+### Changed
+- QO-100 level against the beacon: -0.5 dBb or more now shows as **OVER POWER** (red, with a warning), -0.9 to -0.6 dBb
+  amber, -1.0 dBb or less green. Before, red only started at 0 dBb (level with the beacon).
+
 ### Help
 - New "What you need for OBS" section with download links: OBS Studio, the OBS-VirtualCam plugin for Windows (gives
   DATV-TX OBS's picture and sound, so a video played in OBS is heard on air) and v4l2loopback for Linux.

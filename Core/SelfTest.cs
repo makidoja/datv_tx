@@ -167,6 +167,16 @@ namespace DatvTx.Core
                 if (!ok) { log.AppendLine("  ffmpeg " + args); log.AppendLine(Indent(Tail(output, 25))); }
             }
 
+            {
+                bool bl = BeaconLevel.Of(-0.5) == BeaconLevel.State.Over && BeaconLevel.Of(0.3) == BeaconLevel.State.Over
+                       && BeaconLevel.Of(-0.54) == BeaconLevel.State.Over && BeaconLevel.Of(-0.6) == BeaconLevel.State.Warn
+                       && BeaconLevel.Of(-0.9) == BeaconLevel.State.Warn && BeaconLevel.Of(-0.94) == BeaconLevel.State.Warn
+                       && BeaconLevel.Of(-0.96) == BeaconLevel.State.Ok && BeaconLevel.Of(-1.0) == BeaconLevel.State.Ok
+                       && BeaconLevel.Of(-5) == BeaconLevel.State.Ok && !BeaconLevel.IsOver(double.NaN);
+                if (!bl) failures++;
+                log.AppendLine((bl ? "PASS " : "FAIL ") + "beacon level colours (-0.5 over, -0.9..-0.6 amber, -1.0 green)");
+            }
+
             // Pictures input: mixed JPG / PNG / BMP of different sizes in a folder, fitted, cached and
             // shown as a slideshow with the banner (clock at a fixed offset and the locator)
             try

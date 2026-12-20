@@ -1,4 +1,5 @@
 using System;
+using DatvTx.Core;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Net.WebSockets;
@@ -358,8 +359,9 @@ namespace DatvTx.LinuxUi
 
         public static Color DbbColour(double dbb)
         {
-            if (dbb >= 0) return Color.FromRgb(255, 80, 80);
-            if (dbb > -1) return LTheme.Amber;
+            var st = BeaconLevel.Of(dbb);
+            if (st == BeaconLevel.State.Over) return Color.FromRgb(255, 80, 80);
+            if (st == BeaconLevel.State.Warn) return LTheme.Amber;
             return LTheme.Green;
         }
 

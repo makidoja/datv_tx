@@ -1,4 +1,5 @@
 using System;
+using DatvTx.Core;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -407,8 +408,9 @@ namespace DatvTx.UI
 
         public static Color DbbColour(double dbb)
         {
-            if (dbb >= 0) return Color.FromArgb(255, 80, 80);
-            if (dbb > -1) return Theme.Amber;
+            var st = BeaconLevel.Of(dbb);
+            if (st == BeaconLevel.State.Over) return Color.FromArgb(255, 80, 80);
+            if (st == BeaconLevel.State.Warn) return Theme.Amber;
             return Theme.Green;
         }
 

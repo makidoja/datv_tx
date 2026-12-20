@@ -725,8 +725,8 @@ namespace DatvTx.Core
                 _lastUnderruns = underruns;
             }
             else _lastUnderruns = -1;
-            if (Running && Ptt && !double.IsNaN(dbb) && dbb >= 0)
-                r.Warning = "Above beacon (+" + dbb.ToString("0.0", Inv) + " dBb) - reduce power";
+            if (Running && Ptt && BeaconLevel.IsOver(dbb))
+                r.Warning = "Over power (" + (dbb >= 0 ? "+" : "") + dbb.ToString("0.0", Inv) + " dBb) - reduce power";
 
             var src = Active ?? shown;
             r.MarkerMHz = src != null ? src.TxFrequencyMHz : 0;
