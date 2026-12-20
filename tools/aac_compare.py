@@ -53,7 +53,7 @@ def snr(ref, out, sr, lo=0, hi=1e9):
     rb, eb = band(r, sr, lo, hi), band(o - r, sr, lo, hi)
     return 10 * np.log10(np.sum(rb ** 2) / max(np.sum(eb ** 2), 1e-12))
 
-builds = sys.argv[1:]
+builds = [b for b in sys.argv[1:] if os.path.exists(b)]
 ref48 = '/tmp/ref.raw'
 make_track(ref48)
 print(f"{'build':<34}{'bitrate':>8}{'rate':>7}{'SNR all':>9}{'SNR 20-250Hz':>14}")
