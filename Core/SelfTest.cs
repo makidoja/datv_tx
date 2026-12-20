@@ -604,7 +604,7 @@ namespace DatvTx.Core
                 c.TogglePttAsync(true).GetAwaiter().GetResult();
                 Check(c.Ptt, "PTT on");
                 var on = c.GetLiveStatus(1.5, null);
-                Check(on.Light == TxController.Light.OnAir && on.Warning != null && on.Warning.StartsWith("Above beacon", StringComparison.Ordinal) && on.MarkerOnAir, "traffic light on air, above-beacon warning");
+                Check(on.Light == TxController.Light.OnAir && on.Warning != null && on.Warning.StartsWith("Over power", StringComparison.Ordinal) && on.MarkerOnAir && c.GetLiveStatus(-0.5, null).Warning != null && c.GetLiveStatus(-0.6, null).Warning == null, "traffic light on air, over-power warning at -0.5 dBb");
                 host.Gain = -12.5;
                 c.GainCommitted().GetAwaiter().GetResult();
                 c.FrequencyCommitted(2409.5).GetAwaiter().GetResult();
