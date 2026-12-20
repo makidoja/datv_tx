@@ -1,5 +1,7 @@
 # Versions of the outside tools bundled into each build. Change on purpose, then check the self-tests pass.
-# ffmpeg: a BtbN/FFmpeg-Builds "autobuild-…" release tag (master build), or "latest"
-ffmpeg=autobuild-2026-12-15-12-47
+# ffmpeg: a BtbN/FFmpeg-Builds "autobuild-…" release tag, then ":8.0" for that release's FFmpeg 8.0 build
+# (no suffix = its master build), or "latest". Not master: master's native AAC encoder (Dec 2026) buzzes
+# on bass at DATV bitrates. Check with the "AAC compare" workflow before moving it.
+ffmpeg=autobuild-2026-02-28-12-59:8.0
 # mediamtx: a bluenviron/mediamtx release tag
 mediamtx=v1.22.1

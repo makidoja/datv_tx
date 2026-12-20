@@ -150,11 +150,18 @@ jobs:
             Expand-Archive -Path $zip -DestinationPath $dest -Force
             return (Get-ChildItem -Path $dest -Directory -Recurse | Where-Object { $_.Name -eq 'bin' } | Select-Object -First 1).FullName
           }
-          # Main build: FFmpeg master (all codecs incl. H.266 VVC), at the version pinned in .github/tools.txt
+          # Main build: FFmpeg (all codecs incl. H.266 VVC), at the version pinned in .github/tools.txt
           $tag = ((Get-Content .github/tools.txt | Where-Object { $_ -like 'ffmpeg=*' }) -split '=', 2)[1].Trim()
           $newest = gh api "repos/BtbN/FFmpeg-Builds/releases?per_page=10" --jq '[.[] | select(.tag_name | startswith("autobuild-"))][0].tag_name'
           Write-Host "FFmpeg pinned: $tag   (newest BtbN autobuild: $newest)"
+          $branch = ''
+          if ($tag -like '*:*') { $branch = ($tag -split ':', 2)[1]; $tag = ($tag -split ':', 2)[0] }
           if ($tag -eq 'latest') { $ffurl = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip' }
+          elseif ($branch) {
+            $re = '^ffmpeg-n' + [regex]::Escape($branch) + '.*-win64-gpl-shared-' + [regex]::Escape($branch) + '\.zip$'
+            $ffurl = gh api "repos/BtbN/FFmpeg-Builds/releases/tags/$tag" --jq ".assets[] | select(.name | test(\"$re\")) | .browser_download_url"
+            if (-not $ffurl) { throw "No FFmpeg $branch win64-gpl-shared build in BtbN release $tag" }
+          }
           else {
             $ffurl = gh api "repos/BtbN/FFmpeg-Builds/releases/tags/$tag" --jq '.assets[] | select(.name | test("^ffmpeg-N-.*-win64-gpl-shared\\.zip$")) | .browser_download_url'
             if (-not $ffurl) { throw "No FFmpeg master win64-gpl build in BtbN release $tag" }

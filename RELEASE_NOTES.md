@@ -1,3 +1,12 @@
+## DATV-TX v1.8.0
+
+### Fixed
+- **Buzzy, rough bass on music in stereo** (Windows). The bundled FFmpeg is now FFmpeg 8.0 instead of a recent
+  development (master) build. Measured on a bass-heavy test track, the development build's AAC audio encoder had
+  three to four times more error in the bass at 16–24 kbit/s than FFmpeg 6.1, 7.1 and 8.0 (which all match).
+  Thanks to Chris 2E0ILY for tracking it down with NotSoEasy's FFmpeg 6.1.
+  If you pointed Settings → Encoder → FFmpeg folder at another FFmpeg to work round this, you can clear it.
+
 ## DATV-TX v1.7.9
 
 ### Changed
