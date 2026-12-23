@@ -50,6 +50,12 @@ namespace DatvTx.Core
     public class AppSettings
     {
         // ---------------- Station ----------------
+        [Category("1 Station"), DisplayName("Time-out timer (minutes)"), Description("PTT goes off by itself after this many minutes on air, with a countdown under the traffic light in the last minute (press PTT again to carry on). A safety net if the station is left on air. 0 = off.")]
+        public double TimeOutMinutes { get; set; } = 0;
+
+        [Category("1 Station"), DisplayName("Automatic power back-off"), Description("While on air on QO-100: if your signal stays at OVER POWER against the beacon (-0.5 dBb or more) for 5 s, the power is turned down 0.5 dB at a time (every 5 s) until it is back in the amber. Off by default.")]
+        public bool AutoPowerBackOff { get; set; } = false;
+
         [Category("1 Station"), DisplayName("Callsign"), Description("Your callsign, optionally followed by a name, e.g. \"ON6AJ - Alex\". The whole text is the DVB service name receivers show; only the callsign itself (up to the first space) is used to address the Pluto.")]
         public string Callsign { get; set; } = "";
 

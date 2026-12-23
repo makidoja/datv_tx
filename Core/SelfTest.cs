@@ -195,6 +195,20 @@ namespace DatvTx.Core
                 if (!gq) failures++;
                 log.AppendLine((gq ? "PASS " : "FAIL ") + "PTT frame-queue gate (filling waits, purge/empty opens, no reports, not filling, timeout)");
 
+                // Radio health: rising underflows / CC errors turn it red for a while
+                var rh = new RadioHealth();
+                var tm = new Dictionary<string, string> { { "tx/dvbs2/queue", "12" }, { "tezuka/tx/underflow", "3" }, { "tx/dvbs2/ts/ccerror", "5" }, { "tezuka/main/temp", "52.4" } };
+                rh.Update(tm, t0);
+                bool rok = rh.Text == "Radio  queue 12   underflows 3   CC errors 0/min   52°C" && !rh.Bad;
+                tm["tezuka/tx/underflow"] = "4"; rh.Update(tm, t0.AddSeconds(1));
+                rok &= rh.Bad && rh.Problem.StartsWith("Radio underflows", StringComparison.Ordinal);
+                rh.Update(tm, t0.AddSeconds(12));
+                rok &= !rh.Bad;
+                tm["tx/dvbs2/ts/ccerror"] = "9"; rh.Update(tm, t0.AddSeconds(13));
+                rok &= rh.Bad && rh.Text.Contains("CC errors 1/min");
+                if (!rok) failures++;
+                log.AppendLine((rok ? "PASS " : "FAIL ") + "radio health line (queue, underflows, CC errors, temperature; red while rising)  " + rh.Text);
+
                 bool orate = TxController.IsOverRate(440, 416) && !TxController.IsOverRate(436, 416) && !TxController.IsOverRate(double.NaN, 416) && !TxController.IsOverRate(500, 0);
                 if (!orate) failures++;
                 log.AppendLine((orate ? "PASS " : "FAIL ") + "encoder over channel rate (> 5 %)");
@@ -652,6 +666,19 @@ namespace DatvTx.Core
                 c.FineTuneCommitted(2.0).GetAwaiter().GetResult();
                 Check(radio.Calls.Contains("freq 2409.503") && Math.Abs(c.GetLiveStatus(double.NaN, null).MarkerMHz - 2409.502) < 1e-6, "fine tune +2 kHz and correction +1 kHz reach the radio; spectrum marker shows +2 only (" + calls() + ")");
                 s.FreqCorrectionKHz = 0; c.FineTuneCommitted(0).GetAwaiter().GetResult();
+
+                // automatic power back-off: over the beacon for 5 s -> 0.5 dB down, every 5 s
+                s.AutoPowerBackOff = true;
+                host.Gain = -10;
+                c.GetLiveStatus(0.3, null);
+                System.Threading.Thread.Sleep(5300);
+                c.GetLiveStatus(0.3, null);
+                for (int i = 0; i < 20 && !radio.Calls.Contains("gain -10.50"); i++) System.Threading.Thread.Sleep(100);
+                bool backed = host.Gain == -10.5 && radio.Calls.Contains("gain -10.50");
+                c.GetLiveStatus(0.3, null);   // straight after: no second step yet
+                Check(backed && host.Gain == -10.5, "automatic power back-off over the beacon (" + host.Gain + " dB)");
+                c.GetLiveStatus(-0.8, null);  // amber: stops
+                s.AutoPowerBackOff = false;
                 Check(s.FineTuneKHz == 0 && radio.Calls.Last() == "freq 2409.500", "fine tune back to 0");
 
                 var other = new RadioProfile { Name = "Other" };
@@ -675,6 +702,18 @@ namespace DatvTx.Core
                 c.StoreMemory("", host.ReadParams(), null, false);
                 Check(s.Memories.Count == mems + 1 && s.Memories.Last().Name == "2409.25 333KS" && s.Memories.Last().RadioId == s.ActiveRadioId, "memory stored with its radio (" + s.Memories.Last().Name + ")");
                 Check(off >= 0 && down > off, "STOP: PTT off before the radio shuts down (" + calls() + ")");
+
+                // time-out timer: PTT off after the time, countdown before
+                c.StartStopAsync().GetAwaiter().GetResult();
+                c.TogglePttAsync(true).GetAwaiter().GetResult();
+                s.TimeOutMinutes = 0.03;   // 1.8 s
+                string totWarn = c.GetLiveStatus(double.NaN, null).Warning;
+                System.Threading.Thread.Sleep(2000);
+                c.GetLiveStatus(double.NaN, null);
+                for (int i = 0; i < 30 && c.Ptt; i++) System.Threading.Thread.Sleep(100);
+                Check(totWarn != null && totWarn.StartsWith("Time-out: PTT off in", StringComparison.Ordinal) && !c.Ptt && c.Running && host.Lines.Any(l => l.StartsWith("Time-out timer", StringComparison.Ordinal)), "time-out timer: countdown, then PTT off (still running)");
+                s.TimeOutMinutes = 0;
+                c.StopAsync("Stopped.").GetAwaiter().GetResult();
 
                 // encoder crash while on air → off air
                 c.StartStopAsync().GetAwaiter().GetResult();

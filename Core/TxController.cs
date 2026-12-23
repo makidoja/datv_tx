@@ -276,6 +276,7 @@ namespace DatvTx.Core
                 AppSettings es = ExpertParams.Effective(p, S);    // Expert Mode values (checked in Validate)
                 var plan = EncodePlan.Build(p, es, tsK, fromDevice);
                 RunTsK = plan.TsBitrateK; _overSince = null; _tsOverfillAt = DateTime.MinValue;
+                Health.Reset(); _beaconOverSince = null;
                 _h.ShowPlan(p, plan);
 
                 await Tx.ConfigureAsync(ForRadio(p), false);
@@ -400,6 +401,7 @@ namespace DatvTx.Core
                 if (!want) Outputs.OnPtt(false);   // amplifier off before the RF stops
                 await Tx.SetPttAsync(want);
                 Ptt = want;
+                if (want) { _pttOnAt = DateTime.UtcNow; _totFiring = false; }
                 if (want) Outputs.OnPtt(true);
                 Log(want ? "PTT ON - transmitting." : "PTT OFF.");
             }
@@ -777,6 +779,8 @@ namespace DatvTx.Core
             public bool Slow;
             /// <summary>The encoder sends more than the channel carries (show the figures in red).</summary>
             public bool OverRate;
+            /// <summary>The radio's health line, or null; red while underflows / CC errors are rising.</summary>
+            public string HealthText; public bool HealthBad;
             /// <summary>The STATUS tab's radio readings.</summary>
             public string StatusText;
             /// <summary>Spectrum marker: frequency, symbol rate, on air.</summary>
@@ -785,6 +789,26 @@ namespace DatvTx.Core
 
         private DateTime? _slowSince;
         private DateTime? _overSince;
+        private DateTime _pttOnAt;
+        private bool _totFiring;
+        private DateTime? _beaconOverSince;
+        private DateTime _lastBackOff = DateTime.MinValue;
+
+        /// <summary>The radio's health line (Pluto frame queue, underflows, CC errors, temperature).</summary>
+        public RadioHealth Health { get; } = new RadioHealth();
+
+        /// <summary>Seconds left before the time-out timer takes PTT off, or null when it isn't running.</summary>
+        public double? TimeOutLeftSeconds
+        {
+            get
+            {
+                if (!Running || !Ptt || S.TimeOutMinutes <= 0) return null;
+                return S.TimeOutMinutes * 60 - (DateTime.UtcNow - _pttOnAt).TotalSeconds;
+            }
+        }
+
+        /// <summary>Back-off step and timing for the automatic power back-off.</summary>
+        public const double BackOffStepDb = 0.5, BackOffAfterSeconds = 5;
         private DateTime _tsOverfillAt = DateTime.MinValue;
 
         /// <summary>The channel's TS bitrate (kbit/s) of the current run, 0 when not running.</summary>
@@ -842,8 +866,45 @@ namespace DatvTx.Core
             if (r.OverRate)
                 r.Warning = "Encoder over the channel rate" + (stw != null && !double.IsNaN(stw.BitrateK) ? " (" + stw.BitrateK.ToString("0", Inv) + " of " + RunTsK.ToString("0", Inv) + " kbit/s)" : "") + " - lower video bitrate";
 
+            // Radio health (Pluto frame queue, underflows, CC errors, temperature)
+            if (Running) { Health.Update(Telemetry, DateTime.UtcNow); r.HealthText = Health.Text; r.HealthBad = Health.Bad; if (Health.Bad && r.Warning == null) r.Warning = Health.Problem; }
+
             string pw = _pttWaitText;
             if (Running && _pttWait != null) r.Warning = pw ?? "PTT waiting for the radio...";
+            // Time-out timer
+            double? left = TimeOutLeftSeconds;
+            if (left.HasValue)
+            {
+                if (left.Value <= 0 && !_totFiring)
+                {
+                    _totFiring = true;
+                    Log("Time-out timer: " + S.TimeOutMinutes.ToString("0.#", Inv) + " min on air - PTT OFF.");
+                    var ignore = TogglePttAsync(false);
+                }
+                else if (left.Value <= 60)
+                    r.Warning = "Time-out: PTT off in " + Math.Max(0, Math.Ceiling(left.Value)).ToString("0", Inv) + " s (PTT off and on to carry on)";
+            }
+
+            // Automatic power back-off while over the beacon
+            if (Running && Ptt && S.AutoPowerBackOff && BeaconLevel.IsOver(dbb))
+            {
+                var now = DateTime.UtcNow;
+                _beaconOverSince = _beaconOverSince ?? now;
+                if ((now - _beaconOverSince.Value).TotalSeconds >= BackOffAfterSeconds && (now - _lastBackOff).TotalSeconds >= BackOffAfterSeconds && CanLive())
+                {
+                    _lastBackOff = now;
+                    double before = _h.SliderGainDb();
+                    _h.SetGainSlider(before - BackOffStepDb);
+                    double after = _h.SliderGainDb();
+                    if (after < before - 0.01)
+                    {
+                        Log("Automatic power back-off: " + after.ToString("0.00", Inv) + " dB (signal " + (dbb >= 0 ? "+" : "") + dbb.ToString("0.0", Inv) + " dBb).");
+                        var ignore = GainCommitted();
+                    }
+                }
+            }
+            else _beaconOverSince = null;
+
             if (Running && Ptt && BeaconLevel.IsOver(dbb))
                 r.Warning = "Over power (" + (dbb >= 0 ? "+" : "") + dbb.ToString("0.0", Inv) + " dBb) - reduce power";
 

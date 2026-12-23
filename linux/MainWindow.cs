@@ -123,7 +123,7 @@ namespace DatvTx.LinuxUi
 
         // transmit column
         private double _dbb = double.NaN;
-        private TextBlock _lblDbb, _lblDownlink, _lblSummary, _lblStats, _lblStatus, _lblPower;
+        private TextBlock _lblDbb, _lblDownlink, _lblSummary, _lblStats, _lblStatus, _lblPower, _lblHealth;
         private Border _dbbBox;
         private TrafficLightView _light;
         private Slider _trkPower;
@@ -965,6 +965,9 @@ namespace DatvTx.LinuxUi
             _lblStats = LTheme.Label("", 11.5);
             _lblStats.MinHeight = 22;
             stack.Children.Add(_lblStats);
+            _lblHealth = LTheme.Label("", 11.5);
+            _lblHealth.TextTrimming = TextTrimming.CharacterEllipsis;
+            stack.Children.Add(_lblHealth);
 
             _btnStart = LTheme.Button("START", true);
             _btnStart.FontSize = 17; _btnStart.Height = 46; _btnStart.Margin = new Thickness(0, 4);
@@ -1603,6 +1606,8 @@ namespace DatvTx.LinuxUi
                 _lblStats.Text = r.StatsText;
                 _lblStats.Foreground = r.OverRate ? LTheme.B(Color.FromRgb(255, 80, 80)) : LTheme.B(r.Slow ? LTheme.Amber : LTheme.Muted);
             }
+            _lblHealth.Text = r.HealthText ?? "";
+            _lblHealth.Foreground = LTheme.B(r.HealthBad ? Color.FromRgb(255, 80, 80) : LTheme.Muted);
             _lblStatus.Text = r.StatusText;
         }
 
@@ -1613,6 +1618,8 @@ namespace DatvTx.LinuxUi
             _telemetry["tx/mute"] = "0";
             _telemetry["tx/gain"] = "-10";
             _telemetry["system/temperature"] = "41.2";
+            _telemetry["tx/dvbs2/queue"] = "2";
+            _telemetry["tx/dvbs2/ts/ccerror"] = "0";
             AppendLog("PTT ON - transmitting.");
             UpdateButtons();
             RefreshLive();
@@ -1638,7 +1645,7 @@ namespace DatvTx.LinuxUi
             _lblHelp.Text = _tx.HelpText;
             ApplyPowerRange();
         }
-        void ITxHost.Stopped() { _lblStats.Text = ""; Recalc(); }
+        void ITxHost.Stopped() { _lblStats.Text = ""; _lblHealth.Text = ""; Recalc(); }
         void ITxHost.RelayStopping() { }
         void ITxHost.RadiosChanged() { RefreshRadios(); RefreshMemories(); Recalc(); }
         bool ITxHost.Loading { get { return _loading; } }

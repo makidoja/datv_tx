@@ -1,3 +1,13 @@
+## DATV-TX v1.8.2
+
+### New
+- **Time-out timer** (Settings → Station, minutes; 0 = off): PTT goes off by itself after that long on air, with a
+  countdown under the traffic light in the last minute.
+- **Radio health line** on the TRANSMIT panel for Pluto Tezuka / F5OEO MQTT: frame queue, underflows, CC errors per
+  minute and temperature; red with a warning while underflows or CC errors are rising (network or PC not keeping up).
+- **Automatic power back-off** (Settings → Station, off by default): at OVER POWER against the QO-100 beacon for 5 s,
+  the power goes down 0.5 dB every 5 s until it is back in the amber.
+
 ## DATV-TX v1.8.1
 
 ### New

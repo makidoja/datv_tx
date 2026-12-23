@@ -47,6 +47,7 @@
     <a href="#picture">Best picture</a>
     <a href="#power">Power</a>
     <a href="#frequency">Fine tune</a>
+    <a href="#safety">Time-out &amp; back-off</a>
     <a href="#obs">OBS</a>
     <a href="#network">Network inputs</a>
     <a href="#portsdown">Portsdown</a>
@@ -170,6 +171,10 @@ power limits, Pluto / Lime / HackRF / Muntjac / ESP32 options. These settings ar
   <li>While transmitting, the <b>Encoder</b> line under the traffic light turns <span style="color:#e05050">red</span>, with a warning,
   when the encoder sends more than 5 % above what the channel carries (or FFmpeg reports the TS overfilled). Receivers then
   lose picture: lower the video bitrate (Expert Mode), the frame rate or the resolution, or pick a faster codec.</li>
+  <li>Under the Encoder line, a Pluto (Tezuka or F5OEO MQTT firmware) shows its health: <b>queue</b> (frames waiting in the
+  modulator), <b>underflows</b> (times it ran out of stream), <b>CC errors</b> per minute (stream packets lost on the way) and its
+  temperature. It turns <span style="color:#e05050">red</span>, with a warning, while underflows or CC errors are rising: usually the
+  network (Wi-Fi, a busy switch) or the PC can't keep up. Use a cable, or lower the symbol rate or picture.</li>
   <li><b>TEST</b> beside the codec (DVB tab) tries every codec for a few seconds and lists which work on this PC and how fast
   (graphics card encoders need the card and a recent driver). Below about 1.1x real time a codec is too slow for 1280x720 at 25 fps.</li>
 </ul>
@@ -186,6 +191,16 @@ arrow keys after clicking the slider. With a high-gain dish, also set <b>Power s
 (e.g. -40 with a limit of -20): the slider then covers only that range and dragging becomes much finer.</p>
 <p><b>ESP32-C3:</b> the slider covers firmware levels 75 to 125 (−10.5 to −6 dB), where the signal is cleanest; about −8 dB is best.
 Use an attenuator if you need less power. The ends can be changed in the radio's settings (RADIOS → EDIT → ESP32-C3 DATV).</p>
+
+<h2 id="safety">Time-out timer and automatic power back-off</h2>
+<ul>
+  <li><b>Time-out timer (minutes)</b> (Settings → Station): PTT goes off by itself after that long on air. In the last minute the
+  warning line under the traffic light counts down; press PTT off and on to carry on. 0 = off (the default). A safety net if the
+  station is left on air or the PC stops responding to you.</li>
+  <li><b>Automatic power back-off</b> (Settings → Station, off by default): on QO-100, if your signal stays at OVER POWER
+  (-0.5 dBb or more against the beacon) for 5 s, the power is turned down 0.5 dB, and again every 5 s, until it is back in the amber.
+  Each step is in the log. It only ever turns the power down.</li>
+</ul>
 
 <h2 id="frequency">Frequency, fine tune and correction</h2>
 <ul>

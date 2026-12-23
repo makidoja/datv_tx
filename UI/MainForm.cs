@@ -121,7 +121,7 @@ namespace DatvTx.UI
         // transmit column
         private double _dbb = double.NaN;
         private Label _lblDbb;
-        private Label _lblDownlink, _lblSummary, _lblStats, _lblStatus, _lblPower;
+        private Label _lblDownlink, _lblSummary, _lblStats, _lblStatus, _lblPower, _lblHealth;
         private TrafficLight _light;
         private TrackBar _trkPower;
         private Button _btnStart, _btnPtt, _btnMonitor;
@@ -1102,6 +1102,8 @@ namespace DatvTx.UI
 
             _lblStats = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Ui(8.5f), TextAlign = ContentAlignment.MiddleLeft };
             add(_lblStats, S(24));
+            _lblHealth = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Ui(8.5f), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+            add(_lblHealth, S(20));
 
             _btnStart = Theme.Button("START", true);
             _btnStart.Dock = DockStyle.Fill; _btnStart.Font = Theme.Semi(13f); _btnStart.Margin = new Padding(S(0), S(4), S(0), S(4));
@@ -1872,6 +1874,9 @@ namespace DatvTx.UI
                 _lblStats.Text = r.StatsText;
                 _lblStats.ForeColor = r.OverRate ? Color.FromArgb(255, 80, 80) : r.Slow ? Theme.Amber : Theme.Muted;
             }
+            string ht = r.HealthText ?? "";
+            if (_lblHealth.Text != ht) _lblHealth.Text = ht;
+            _lblHealth.ForeColor = r.HealthBad ? Color.FromArgb(255, 80, 80) : Theme.Muted;
             _lblStatus.Text = r.StatusText;
         }
 
@@ -1895,7 +1900,7 @@ namespace DatvTx.UI
             _lblHelp.Text = _tx.HelpText;
             ApplyPowerRange();
         }
-        void ITxHost.Stopped() { _lblStats.Text = ""; Recalc(); }
+        void ITxHost.Stopped() { _lblStats.Text = ""; _lblHealth.Text = ""; Recalc(); }
         void ITxHost.RelayStopping() { }
         void ITxHost.RadiosChanged() { RefreshRadios(); RefreshMemories(); Recalc(); }
         bool ITxHost.Loading { get { return _loading; } }
