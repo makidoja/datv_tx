@@ -1,3 +1,18 @@
+## DATV-TX v1.8.1
+
+### New
+- **Tezuka: no more late picture after PTT.** In standby the board keeps filling its frame queue and unmuting doesn't
+  empty it, so the picture could start up to ~10 s late and stay late for minutes. PTT now goes on just after the board
+  has emptied the queue ("PTT waiting…" for up to one queue cycle; PTT again cancels). Also for the F5OEO MQTT firmware.
+  Settings → Pluto modulator → *PTT: wait for empty frame queue* (on). Found by DH1RK (OpenTransmitter).
+- **Encoder over the channel rate**: the Encoder line turns red, with a warning, when the encoder sends more than 5 %
+  above what the channel carries, or FFmpeg reports the TS overfilled.
+- **Power offset per radio** (RADIOS → EDIT): added to every memory recalled on that radio, so one set of memories
+  suits radios of different strength. (The existing *Power limit* caps the slider per radio.)
+- **Fine tune** (TRANSMIT panel, "fine kHz", ±50 kHz in 0.1 kHz steps, live) and **Frequency correction (kHz)** per
+  radio for its frequency error.
+- **TEST** beside the codec (DVB tab): tries every codec for a few seconds and lists which work on this PC and how fast.
+
 ## DATV-TX v1.8.0
 
 ### Fixed

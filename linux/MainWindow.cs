@@ -105,7 +105,11 @@ namespace DatvTx.LinuxUi
         private ComboBox _cmbStandard, _cmbConst, _cmbFec, _cmbFrame, _cmbRollOff;
         private EditCombo _cmbSr, _cmbFreq;
         private CheckBox _chkPilots, _chkSmooth;
-        private NumericUpDown _numDGain;
+        private NumericUpDown _numDGain, _numFine;
+        private Button _btnTestEnc;
+        private System.Threading.CancellationTokenSource _encTest;
+        private DispatcherTimer _fineTimer;
+        private bool _fineLoading;
         private TextBlock _lblTs, _lblVideo, _lblVideoTitle, _lblTsTitle;
 
         // memories
@@ -513,7 +517,10 @@ namespace DatvTx.LinuxUi
             // ---- VIDEO / AUDIO
             var g2 = new LTheme.FieldGrid(110);
             _cmbCodec = LTheme.Combo();
-            g2.Add("Codec", _cmbCodec);
+            _btnTestEnc = LTheme.Button("TEST"); _btnTestEnc.Width = 64;
+            ToolTip.SetTip(_btnTestEnc, "Try every codec for a few seconds to see which work on this PC (graphics card encoders need the card and a recent driver).");
+            _btnTestEnc.Click += async (s, e) => await TestEncoders();
+            g2.Add("Codec", Inline(_cmbCodec, _btnTestEnc));
             _cmbPreset = LTheme.Combo();
             foreach (var x in Codecs.Presets) _cmbPreset.Items.Add(x);
             g2.Add("Speed preset", _cmbPreset);
@@ -921,8 +928,21 @@ namespace DatvTx.LinuxUi
             stack.Children.Add(_cmbFreq);
 
             _lblDownlink = LTheme.Label("", 12);
-            _lblDownlink.Margin = new Thickness(0, 4, 0, 4);
-            stack.Children.Add(_lblDownlink);
+            _lblDownlink.VerticalAlignment = VerticalAlignment.Center;
+            // Fine tune (kHz) beside the downlink: sent live, saved
+            _numFine = new NumericUpDown { Minimum = -(decimal)TxController.MaxFineTuneKHz, Maximum = (decimal)TxController.MaxFineTuneKHz, Increment = 0.1m, FormatString = "0.0", Width = 110, FontSize = 12,
+                Background = LTheme.B(LTheme.Surface2), Foreground = LTheme.B(LTheme.Text), BorderBrush = LTheme.B(LTheme.SoftBorder), CornerRadius = new CornerRadius(LTheme.Radius) };
+            _fineLoading = true; _numFine.Value = (decimal)Math.Max(-TxController.MaxFineTuneKHz, Math.Min(TxController.MaxFineTuneKHz, _s.FineTuneKHz)); _fineLoading = false;
+            ToolTip.SetTip(_numFine, "Fine tune in kHz, added to the TX frequency (live while transmitting). 0 = off.");
+            _fineTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+            _fineTimer.Tick += async (s, e) => { _fineTimer.Stop(); await _c.FineTuneCommitted((double)(_numFine.Value ?? 0)); double ff = FirstNumber(CText(_cmbFreq), 0); if (ff >= 70) UpdateDownlink(ff); };
+            _numFine.ValueChanged += (s, e) => { if (_fineLoading) return; _fineTimer.Stop(); _fineTimer.Start(); };
+            var fineLbl = LTheme.Label("fine kHz", 11.5);
+            fineLbl.VerticalAlignment = VerticalAlignment.Center; fineLbl.Margin = new Thickness(6, 0, 6, 0);
+            var downRow = new DockPanel { Margin = new Thickness(0, 4, 0, 4), LastChildFill = true };
+            DockPanel.SetDock(_numFine, Dock.Right); DockPanel.SetDock(fineLbl, Dock.Right);
+            downRow.Children.Add(_numFine); downRow.Children.Add(fineLbl); downRow.Children.Add(_lblDownlink);
+            stack.Children.Add(downRow);
 
             _lblDbb = LTheme.Label("", 13.5, true);
             _dbbBox = new Border { Background = LTheme.B(LTheme.Surface2), CornerRadius = new CornerRadius(LTheme.Radius), BorderBrush = LTheme.B(LTheme.SoftBorder), BorderThickness = new Thickness(1), Padding = new Thickness(6, 4), Child = _lblDbb, Margin = new Thickness(0, 2, 0, 6) };
@@ -1561,8 +1581,8 @@ namespace DatvTx.LinuxUi
 
         private void UpdateDownlink(double uplinkMHz)
         {
-            double down = uplinkMHz + SpectrumView.UplinkOffsetMHz;
-            _lblDownlink.Text = down > 10490 && down < 10500 ? "QO-100 downlink " + down.ToString("0.00", Inv) + " MHz" : "";
+            double down = _c.OnAirMHz(uplinkMHz) + SpectrumView.UplinkOffsetMHz;
+            _lblDownlink.Text = down > 10490 && down < 10500 ? "QO-100 downlink " + down.ToString(_s.FineTuneKHz != 0 ? "0.0000" : "0.00", Inv) + " MHz" : "";
         }
 
         private void RefreshLive()
@@ -1578,7 +1598,7 @@ namespace DatvTx.LinuxUi
             if (r.StatsText != null)
             {
                 _lblStats.Text = r.StatsText;
-                _lblStats.Foreground = LTheme.B(r.Slow ? LTheme.Amber : LTheme.Muted);
+                _lblStats.Foreground = r.OverRate ? LTheme.B(Color.FromRgb(255, 80, 80)) : LTheme.B(r.Slow ? LTheme.Amber : LTheme.Muted);
             }
             _lblStatus.Text = r.StatusText;
         }
@@ -1627,6 +1647,27 @@ namespace DatvTx.LinuxUi
         string ITxHost.VersionText { get { return Program.Version; } }
 
         private void AppendLog(string line) { _c.Log(line); }
+
+        /// <summary>TEST beside the codec: try every codec briefly and report which work here.</summary>
+        private async Task TestEncoders()
+        {
+            if (_encTest != null) { _encTest.Cancel(); return; }
+            if (_running) { await Dialogs.Show(this, "Stop transmitting first: the test uses the encoders."); return; }
+            _encTest = new System.Threading.CancellationTokenSource();
+            object was = _btnTestEnc.Content;
+            _btnTestEnc.Content = "STOP";
+            AppendLog("Testing encoders (4 s of 1280x720 test card each, through the FFmpeg each one uses)...");
+            try
+            {
+                var results = await EncoderTest.RunAsync(_s, r => Dispatcher.UIThread.Post(() => AppendLog("  " + EncoderTest.Line(r))), _encTest.Token);
+                if (_encTest.IsCancellationRequested) { AppendLog("Encoder test stopped."); return; }
+                var ok = results.Where(r => r.Ok).Select(r => "  ✓ " + r.Name).ToList();
+                var bad = results.Where(r => !r.Ok).Select(r => "  ✗ " + r.Name + " - " + r.Problem).ToList();
+                await Dialogs.Show(this, "Work on this PC:\n" + (ok.Count > 0 ? string.Join("\n", ok) : "  (none)") + (bad.Count > 0 ? "\n\nDon't work:\n" + string.Join("\n", bad) : "")
+                    + "\n\nSpeeds are in the log: below about 1.1x real time a codec is too slow for 1280x720 at 25 fps.");
+            }
+            finally { _encTest = null; _btnTestEnc.Content = was; }
+        }
 
         void ITxHost.ShowLog(string line)
         {

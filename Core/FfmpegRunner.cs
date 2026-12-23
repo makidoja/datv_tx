@@ -12,6 +12,8 @@ namespace DatvTx.Core
         public long Frame;
         public double Fps;
         public string Bitrate = "";
+        /// <summary>Output bitrate over the last few seconds of stream time in kbit/s, NaN until known.</summary>
+        public double BitrateK = double.NaN;
         public string Speed = "";
         public int Dropped;
         /// <summary>Current speed over the last few seconds (1.0 = real time); NaN until known.</summary>
@@ -132,7 +134,10 @@ namespace DatvTx.Core
                         st.Speed = st.SpeedNow.ToString("0.00", inv) + "x";
                         double dm = now.Media - first.Media;
                         if (!double.IsNaN(bytes) && !double.IsNaN(first.Bytes) && dm > 0.5)
-                            st.Bitrate = ((now.Bytes - first.Bytes) * 8 / dm / 1000).ToString("0.0", inv) + "kbits/s";
+                        {
+                            st.BitrateK = (now.Bytes - first.Bytes) * 8 / dm / 1000;
+                            st.Bitrate = st.BitrateK.ToString("0.0", inv) + "kbits/s";
+                        }
                     }
                 }
                 var h = Stats; if (h != null) h(st);

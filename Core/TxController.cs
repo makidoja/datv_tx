@@ -61,6 +61,7 @@ namespace DatvTx.Core
             _h = host;
             Ffmpeg.Log += l => _h.Post(() =>
             {
+                NoteFfmpegLine(l);
                 foreach (var shown in _ffRepeat.Filter(l)) Log(shown);   // x265 VBV warnings etc. come in floods
                 string hint = FfmpegHint(l);
                 if (hint != null) Log(">> " + hint);
@@ -274,9 +275,13 @@ namespace DatvTx.Core
                 if (fetched.HasValue) { tsK = fetched.Value; fromDevice = true; }
                 AppSettings es = ExpertParams.Effective(p, S);    // Expert Mode values (checked in Validate)
                 var plan = EncodePlan.Build(p, es, tsK, fromDevice);
+                RunTsK = plan.TsBitrateK; _overSince = null; _tsOverfillAt = DateTime.MinValue;
                 _h.ShowPlan(p, plan);
 
-                await Tx.ConfigureAsync(p, false);
+                await Tx.ConfigureAsync(ForRadio(p), false);
+                if (S.FineTuneKHz != 0 || S.FreqCorrectionKHz != 0)
+                    Log("Radio set to " + RadioMHz(p.TxFrequencyMHz).ToString("0.0000", Inv) + " MHz (" + p.TxFrequencyMHz.ToString("0.000", Inv) + " MHz"
+                        + (S.FineTuneKHz != 0 ? " " + KHz(S.FineTuneKHz) + " fine tune" : "") + (S.FreqCorrectionKHz != 0 ? " " + KHz(S.FreqCorrectionKHz) + " correction" : "") + ").");
                 Ptt = false;
 
                 if (S.Mode == RunMode.Encode)
@@ -327,6 +332,7 @@ namespace DatvTx.Core
 
         public async Task StopAsync(string reason)
         {
+            var pw = _pttWait; if (pw != null) try { pw.Cancel(); } catch { }
             Busy = true; _h.StateChanged();
             Outputs.OnStop();   // amplifier off first
             StopSubStream();
@@ -360,13 +366,37 @@ namespace DatvTx.Core
             await StopAsync("Stopped because the encoder exited. Check the log above for the ffmpeg error.");
         }
 
+        private System.Threading.CancellationTokenSource _pttWait;
+        private volatile string _pttWaitText;
+
+        /// <summary>True while PTT is waiting for the radio to be ready (Tezuka frame queue).</summary>
+        public bool PttWaiting { get { return _pttWait != null; } }
+
         public async Task TogglePttAsync(bool? set = null)
         {
+            if (_pttWait != null)
+            {
+                // PTT again (or PTT off) while waiting: cancel
+                if (set != true) { _pttWait.Cancel(); Log("PTT cancelled."); }
+                return;
+            }
             if (!Running || !Tx.SupportsPtt || Busy) return;
             bool want = set ?? !Ptt;
             if (want == Ptt) return;
             try
             {
+                if (want)
+                {
+                    var wait = _pttWait = new System.Threading.CancellationTokenSource();
+                    bool go;
+                    try
+                    {
+                        _h.StateChanged();
+                        go = await Tx.WaitBeforePttOnAsync(wait.Token, t => { _pttWaitText = t; });
+                    }
+                    finally { _pttWait = null; _pttWaitText = null; wait.Dispose(); }
+                    if (!go || !Running) { _h.StateChanged(); return; }
+                }
                 if (!want) Outputs.OnPtt(false);   // amplifier off before the RF stops
                 await Tx.SetPttAsync(want);
                 Ptt = want;
@@ -412,9 +442,45 @@ namespace DatvTx.Core
             if (CanLive() && Active != null && Math.Abs(Active.TxFrequencyMHz - f) > 0.0001)
             {
                 Active.TxFrequencyMHz = f;
-                await Live(() => Tx.SetFrequencyAsync(f), "TX frequency " + f.ToString("0.000", Inv) + " MHz");
+                double rf = RadioMHz(f);
+                await Live(() => Tx.SetFrequencyAsync(rf), "TX frequency " + f.ToString("0.000", Inv) + " MHz" + (rf != f ? " (radio " + rf.ToString("0.0000", Inv) + ")" : ""));
             }
         }
+
+        /// <summary>The fine tune changed (kHz): saved, and sent to the radio if running.</summary>
+        public async Task FineTuneCommitted(double khz)
+        {
+            khz = Math.Round(Math.Max(-MaxFineTuneKHz, Math.Min(MaxFineTuneKHz, khz)), 1);
+            if (Math.Abs(S.FineTuneKHz - khz) < 0.05) return;
+            S.FineTuneKHz = khz;
+            SaveSettings();
+            if (CanLive() && Active != null)
+            {
+                double rf = RadioMHz(Active.TxFrequencyMHz);
+                await Live(() => Tx.SetFrequencyAsync(rf), "Fine tune " + KHz(khz) + " (radio " + rf.ToString("0.0000", Inv) + " MHz)");
+            }
+        }
+
+        public const double MaxFineTuneKHz = 50;
+
+        /// <summary>What the radio is actually set to for a nominal TX frequency: plus fine tune and the radio's correction.</summary>
+        public double RadioMHz(double nominalMHz)
+        {
+            return Math.Round(nominalMHz + (S.FineTuneKHz + S.FreqCorrectionKHz) / 1000.0, 7);
+        }
+
+        /// <summary>The frequency on air (fine tune included, the radio's correction not): the spectrum marker.</summary>
+        public double OnAirMHz(double nominalMHz) { return nominalMHz + S.FineTuneKHz / 1000.0; }
+
+        private TxParams ForRadio(TxParams p)
+        {
+            if (S.FineTuneKHz == 0 && S.FreqCorrectionKHz == 0) return p;
+            var c = p.Clone();
+            c.TxFrequencyMHz = RadioMHz(p.TxFrequencyMHz);
+            return c;
+        }
+
+        private static string KHz(double k) { return (k >= 0 ? "+" : "") + k.ToString("0.0", Inv) + " kHz"; }
 
         // ================================================================== relay (MONITOR / sub-stream copy)
 
@@ -534,9 +600,30 @@ namespace DatvTx.Core
             if (m == null || m.Params == null) return false;
             var r = RadioProfiles.Find(S, m.RadioId);
             if (r != null && r.Id != S.ActiveRadioId && !UseRadio(r)) return false;
-            _h.ApplyParams(m.Params);
-            Log("Recalled \"" + m.Name + "\": " + m.Params.Summary() + (r != null ? " on " + r.Name : ""));
+            var p = WithPowerOffset(m.Params, +1);
+            _h.ApplyParams(p);
+            Log("Recalled \"" + m.Name + "\": " + p.Summary() + (r != null ? " on " + r.Name : "")
+                + (S.PowerOffsetDb != 0 ? "  (power " + m.Params.GainDb.ToString("0.##", Inv) + " " + (S.PowerOffsetDb > 0 ? "+" : "") + S.PowerOffsetDb.ToString("0.##", Inv) + " dB radio offset)" : ""));
             return true;
+        }
+
+        /// <summary>
+        /// A copy of <paramref name="p"/> with the radio's power offset added (<paramref name="sign"/> +1, recalling a
+        /// memory) or taken off (-1, storing one), kept within the radio's power range on recall.
+        /// </summary>
+        public TxParams WithPowerOffset(TxParams p, int sign)
+        {
+            if (p == null || S.PowerOffsetDb == 0) return p;
+            var c = p.Clone();
+            c.GainDb = Math.Round((p.GainDb + sign * S.PowerOffsetDb) * 4) / 4;
+            if (sign > 0)
+            {
+                double hi = Math.Min(S.PowerLimitDb, Tx != null ? Tx.MaxGainDb : 0);
+                double lo = Math.Max(S.PowerSliderMinDb, Tx != null ? Tx.MinGainDb : -90);
+                if (c.GainDb > hi) c.GainDb = hi;
+                if (c.GainDb < lo) c.GainDb = lo;
+            }
+            return c;
         }
 
         // ================================================================== MQTT remote control
@@ -688,6 +775,8 @@ namespace DatvTx.Core
             public string StatsText;
             /// <summary>The encoder is behind real time (show the figures in amber).</summary>
             public bool Slow;
+            /// <summary>The encoder sends more than the channel carries (show the figures in red).</summary>
+            public bool OverRate;
             /// <summary>The STATUS tab's radio readings.</summary>
             public string StatusText;
             /// <summary>Spectrum marker: frequency, symbol rate, on air.</summary>
@@ -695,6 +784,26 @@ namespace DatvTx.Core
         }
 
         private DateTime? _slowSince;
+        private DateTime? _overSince;
+        private DateTime _tsOverfillAt = DateTime.MinValue;
+
+        /// <summary>The channel's TS bitrate (kbit/s) of the current run, 0 when not running.</summary>
+        public double RunTsK { get; private set; }
+
+        /// <summary>How far over the channel's TS rate the encoder may go before it is flagged (5 %).</summary>
+        public const double OverRateFactor = 1.05;
+
+        /// <summary>FFmpeg said the TS was overfilled ("dts &lt; pcr, TS is invalid").</summary>
+        public void NoteFfmpegLine(string line)
+        {
+            if (line != null && line.IndexOf("dts < pcr", StringComparison.Ordinal) >= 0) _tsOverfillAt = DateTime.UtcNow;
+        }
+
+        /// <summary>True when <paramref name="bitrateK"/> is more than 5 % above <paramref name="tsK"/>.</summary>
+        public static bool IsOverRate(double bitrateK, double tsK)
+        {
+            return tsK > 0 && !double.IsNaN(bitrateK) && bitrateK > tsK * OverRateFactor;
+        }
         private long _lastUnderruns = -1;
 
         /// <summary>
@@ -725,11 +834,21 @@ namespace DatvTx.Core
                 _lastUnderruns = underruns;
             }
             else _lastUnderruns = -1;
+            // Encoder sending more than the channel carries: for 3 s by its bitrate, or FFmpeg's own overfill message
+            bool overNow = Running && S.Mode == RunMode.Encode && stw != null && stw.Elapsed > 4 && IsOverRate(stw.BitrateK, RunTsK);
+            if (overNow) _overSince = _overSince ?? DateTime.UtcNow; else _overSince = null;
+            bool overfill = Running && (DateTime.UtcNow - _tsOverfillAt).TotalSeconds < 5;
+            r.OverRate = (_overSince.HasValue && (DateTime.UtcNow - _overSince.Value).TotalSeconds >= 3) || overfill;
+            if (r.OverRate)
+                r.Warning = "Encoder over the channel rate" + (stw != null && !double.IsNaN(stw.BitrateK) ? " (" + stw.BitrateK.ToString("0", Inv) + " of " + RunTsK.ToString("0", Inv) + " kbit/s)" : "") + " - lower video bitrate";
+
+            string pw = _pttWaitText;
+            if (Running && _pttWait != null) r.Warning = pw ?? "PTT waiting for the radio...";
             if (Running && Ptt && BeaconLevel.IsOver(dbb))
                 r.Warning = "Over power (" + (dbb >= 0 ? "+" : "") + dbb.ToString("0.0", Inv) + " dBb) - reduce power";
 
             var src = Active ?? shown;
-            r.MarkerMHz = src != null ? src.TxFrequencyMHz : 0;
+            r.MarkerMHz = src != null ? OnAirMHz(src.TxFrequencyMHz) : 0;
             r.MarkerKs = src != null ? src.SymbolRateKs : 0;
             r.MarkerOnAir = Running && Ptt;
 
@@ -766,6 +885,7 @@ namespace DatvTx.Core
         public void StoreMemory(string name, TxParams p, TxMemory overwrite, bool replace)
         {
             name = (name ?? "").Trim();
+            p = WithPowerOffset(p, -1);
             if (replace)
             {
                 if (overwrite == null) { Log("Select the memory to overwrite."); return; }

@@ -56,6 +56,12 @@ namespace DatvTx.Hardware
         public virtual Task ShutdownAsync() { return Task.FromResult(0); }
 
         public virtual Task SetPttAsync(bool on) { return Task.FromResult(0); }
+
+        /// <summary>
+        /// Called before PTT goes on: wait (reporting progress through <paramref name="status"/>) until the radio is
+        /// ready to transmit without a delay. Returns false if PTT should not go on (cancelled or timed out).
+        /// </summary>
+        public virtual Task<bool> WaitBeforePttOnAsync(System.Threading.CancellationToken cancel, Action<string> status) { return Task.FromResult(true); }
         public virtual Task SetGainAsync(double db) { return Task.FromResult(0); }
         public virtual Task SetDigitalGainAsync(double db) { return Task.FromResult(0); }
         public virtual Task SetFrequencyAsync(double mhz) { return Task.FromResult(0); }

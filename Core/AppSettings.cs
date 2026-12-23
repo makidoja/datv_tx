@@ -112,8 +112,20 @@ namespace DatvTx.Core
         [Category("2 Hardware"), DisplayName("Power limit (dB)"), Description("Top of the power slider. 0 dB = full output. Set lower to protect a PA from overdrive.")]
         public double PowerLimitDb { get; set; } = 0;
 
+        [Category("2 Hardware"), DisplayName("Power offset (dB)"), Description("Added to the power of every memory recalled on this radio (and taken off again when one is stored), so the same memories suit radios or amplifiers of different strength. E.g. -6 for a radio that needs 6 dB less drive. Memory files are not changed. 0 = none.")]
+        public double PowerOffsetDb { get; set; } = 0;
+
+        /// <summary>Live fine tune (TRANSMIT panel), kHz added to the TX frequency.</summary>
+        [Browsable(false)] public double FineTuneKHz { get; set; } = 0;
+
+        [Category("2 Hardware"), DisplayName("Frequency correction (kHz)"), Description("This radio's frequency error, corrected on everything sent to it: e.g. +2.5 if it transmits 2.5 kHz low. The DVB tab and spectrum keep showing the intended frequency.")]
+        public double FreqCorrectionKHz { get; set; } = 0;
+
         [Category("2 Hardware"), DisplayName("Power slider bottom (dB)"), Description("Bottom of the power slider. Raise it (e.g. -40) so the slider only covers the range you use: dragging is then much finer. -90 = the radio's lowest.")]
         public double PowerSliderMinDb { get; set; } = -90;
+
+        [Category("3 Pluto modulator"), DisplayName("PTT: wait for empty frame queue"), Description("Tezuka / F5OEO MQTT: while in standby the Pluto keeps filling its frame queue, and unmuting does not empty it, so the picture can start up to about 10 s late (longer at low symbol rates) and stay late for minutes. On: PTT goes on just after the Pluto has emptied the queue (a wait of up to one queue cycle). Off: PTT at once.")]
+        public bool PttWaitForQueue { get; set; } = true;
 
         [Category("3 Pluto modulator"), DisplayName("0303: live power method"), Description("How a Pluto with 0303 firmware gets power changes while on air. Auto: straight to the Pluto's TX gain (checked by reading it back), else the Pluto's MQTT (plutodvb/subvar/power), else saved like Apply Settings (2 s restart). Choose one to force it.")]
         [JsonConverter(typeof(StringEnumConverter))]

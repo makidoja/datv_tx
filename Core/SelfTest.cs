@@ -175,6 +175,29 @@ namespace DatvTx.Core
                        && BeaconLevel.Of(-5) == BeaconLevel.State.Ok && !BeaconLevel.IsOver(double.NaN);
                 if (!bl) failures++;
                 log.AppendLine((bl ? "PASS " : "FAIL ") + "beacon level colours (-0.5 over, -0.9..-0.6 amber, -1.0 green)");
+
+                // PTT queue gate
+                var t0 = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+                var g1 = new PttQueueGate(t0);
+                bool gq = g1.Check(20, t0.AddSeconds(0.5), t0.AddSeconds(0.6)) == PttQueueGate.Result.Wait
+                       && g1.Check(30, t0.AddSeconds(1.5), t0.AddSeconds(1.6)) == PttQueueGate.Result.Wait
+                       && g1.EtaSeconds.HasValue && Math.Abs(g1.EtaSeconds.Value - 7) < 0.01
+                       && g1.Check(4, t0.AddSeconds(2.5), t0.AddSeconds(2.6)) == PttQueueGate.Result.JustEmptied;
+                var g2 = new PttQueueGate(t0);
+                gq &= g2.Check(double.NaN, DateTime.MinValue, t0.AddSeconds(1)) == PttQueueGate.Result.Wait
+                   && g2.Check(double.NaN, DateTime.MinValue, t0.AddSeconds(3.1)) == PttQueueGate.Result.NoReports;
+                var g3 = new PttQueueGate(t0);
+                gq &= g3.Check(0, t0.AddSeconds(0.5), t0.AddSeconds(0.6)) == PttQueueGate.Result.Empty;
+                var g4 = new PttQueueGate(t0);
+                g4.Check(50, t0.AddSeconds(0.5), t0.AddSeconds(0.6));
+                gq &= g4.Check(50, t0.AddSeconds(6), t0.AddSeconds(6.1)) == PttQueueGate.Result.NotFilling
+                   && g4.Check(50, t0.AddSeconds(180), t0.AddSeconds(180.1)) == PttQueueGate.Result.TimedOut;
+                if (!gq) failures++;
+                log.AppendLine((gq ? "PASS " : "FAIL ") + "PTT frame-queue gate (filling waits, purge/empty opens, no reports, not filling, timeout)");
+
+                bool orate = TxController.IsOverRate(440, 416) && !TxController.IsOverRate(436, 416) && !TxController.IsOverRate(double.NaN, 416) && !TxController.IsOverRate(500, 0);
+                if (!orate) failures++;
+                log.AppendLine((orate ? "PASS " : "FAIL ") + "encoder over channel rate (> 5 %)");
             }
 
             // Pictures input: mixed JPG / PNG / BMP of different sizes in a folder, fitted, cached and
@@ -507,6 +530,22 @@ namespace DatvTx.Core
                 Check(got.TryGetValue("cmd/pluto/F5OEO/tx/gain", out v) && v.StartsWith("-12.5", StringComparison.Ordinal), "live power (" + v + ")");
                 Check(got.TryGetValue("cmd/pluto/F5OEO/tx/mute", out v) && v == "0", "PTT on");
                 Check(tel.ContainsKey("tezuka/main/firmware_version") && lines.Any(x => x.Contains("Tezuka firmware tezuka-test")), "Tezuka status shown and firmware logged");
+
+                // PTT waits for the frame queue to be emptied: filling 40 -> 60 keeps it waiting, a drop (purge) opens it
+                Action<string, string> pub = (topic, val) => board.PublishAsync(new MqttApplicationMessageBuilder().WithTopic(topic).WithPayload(val).Build()).GetAwaiter().GetResult();
+                var waitTask = tx.WaitBeforePttOnAsync(System.Threading.CancellationToken.None, t => { });
+                pub("dt/pluto/F5OEO/tx/dvbs2/queue", "40"); System.Threading.Thread.Sleep(700);
+                pub("dt/pluto/F5OEO/tx/dvbs2/queue", "60"); System.Threading.Thread.Sleep(700);
+                bool waiting = !waitTask.IsCompleted;
+                pub("dt/pluto/F5OEO/tx/dvbs2/queue", "3");
+                bool opened = waitTask.Wait(2000) && waitTask.Result;
+                Check(waiting && opened, "PTT waits while the frame queue fills and goes once it is emptied (waiting=" + waiting + ", opened=" + opened + ")");
+                var cts = new System.Threading.CancellationTokenSource();
+                var cancelled = tx.WaitBeforePttOnAsync(cts.Token, t => { });
+                pub("dt/pluto/F5OEO/tx/dvbs2/queue", "10"); System.Threading.Thread.Sleep(300);
+                pub("dt/pluto/F5OEO/tx/dvbs2/queue", "20"); System.Threading.Thread.Sleep(300);
+                cts.Cancel();
+                Check(cancelled.Wait(2000) && !cancelled.Result, "PTT wait can be cancelled");
             }
             catch (Exception ex) { Check(false, "test crashed: " + ex.Message); }
             finally
@@ -609,6 +648,11 @@ namespace DatvTx.Core
                 c.GainCommitted().GetAwaiter().GetResult();
                 c.FrequencyCommitted(2409.5).GetAwaiter().GetResult();
                 Check(radio.Calls.Contains("gain -12.50") && radio.Calls.Contains("freq 2409.500"), "live power and frequency reach the radio");
+                s.FreqCorrectionKHz = 1.0;
+                c.FineTuneCommitted(2.0).GetAwaiter().GetResult();
+                Check(radio.Calls.Contains("freq 2409.503") && Math.Abs(c.GetLiveStatus(double.NaN, null).MarkerMHz - 2409.502) < 1e-6, "fine tune +2 kHz and correction +1 kHz reach the radio; spectrum marker shows +2 only (" + calls() + ")");
+                c.FineTuneCommitted(0).GetAwaiter().GetResult(); s.FreqCorrectionKHz = 0;
+                Check(s.FineTuneKHz == 0 && radio.Calls.Last() == "freq 2409.500", "fine tune back to 0");
 
                 var other = new RadioProfile { Name = "Other" };
                 RadioProfiles.Capture(s, other); s.Radios.Add(other);
@@ -619,6 +663,14 @@ namespace DatvTx.Core
                 int off = list.LastIndexOf("ptt off"), down = list.LastIndexOf("shutdown");
                 Check(!c.Running && !c.Ptt && !c.Ffmpeg.IsRunning && c.Relay == null, "STOP: encoder and relay stopped");
                 Check(c.GetLiveStatus(double.NaN, null).Light == TxController.Light.Ready, "traffic light ready after STOP");
+                s.PowerOffsetDb = -6;
+                var po = new TxParams { GainDb = -20 };
+                var poHigh = new TxParams { GainDb = -2 };
+                s.PowerOffsetDb = 6;
+                double clamped = c.WithPowerOffset(poHigh, +1).GainDb;
+                s.PowerOffsetDb = -6;
+                Check(c.WithPowerOffset(po, +1).GainDb == -26 && c.WithPowerOffset(po, -1).GainDb == -14 && po.GainDb == -20 && clamped == 0, "radio power offset on recall / store, kept within the power limit");
+                s.PowerOffsetDb = 0;
                 int mems = s.Memories.Count;
                 c.StoreMemory("", host.ReadParams(), null, false);
                 Check(s.Memories.Count == mems + 1 && s.Memories.Last().Name == "2409.25 333KS" && s.Memories.Last().RadioId == s.ActiveRadioId, "memory stored with its radio (" + s.Memories.Last().Name + ")");

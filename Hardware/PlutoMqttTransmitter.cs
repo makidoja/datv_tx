@@ -19,6 +19,10 @@ namespace DatvTx.Hardware
 
         private IMqttClient _client;
         private readonly ConcurrentDictionary<string, string> _latest = new ConcurrentDictionary<string, string>();
+        // Modulator frame queue (dt/.../tx/dvbs2/queue) and mute state as the radio reports them
+        private double _queueFrames = double.NaN;
+        private DateTime _queueAt = DateTime.MinValue;
+        private bool? _mutedReported;
         private TaskCompletionSource<string> _bitrateWaiter;
         private string _bitrateTopic; // "/tx/dvbs2/ts/bitrate" or "/tx/dvbs/ts/bitrate" for the mode being set
         private bool _wasConnected;
@@ -149,6 +153,13 @@ namespace DatvTx.Hardware
             string payload = e.ApplicationMessage.ConvertPayloadToString() ?? "";
             if (topic.StartsWith("state/", StringComparison.Ordinal)) { OnStateMessage(topic.Substring(6), payload); return Task.FromResult(0); }
             _latest[topic] = payload;
+            if (topic.EndsWith("/tx/dvbs2/queue", StringComparison.Ordinal))
+            {
+                double q;
+                if (double.TryParse(payload.Trim(), NumberStyles.Float, Inv, out q)) { _queueFrames = q; _queueAt = DateTime.UtcNow; }
+            }
+            else if (topic.EndsWith("/tx/mute", StringComparison.Ordinal) && topic.StartsWith("dt/", StringComparison.Ordinal))
+                _mutedReported = payload.Trim() == "1" ? true : payload.Trim() == "0" ? (bool?)false : null;
 
             // dt/pluto/<callsign>/... : the callsign this Pluto answers to
             if (topic.StartsWith("dt/pluto/", StringComparison.Ordinal))
@@ -293,6 +304,38 @@ namespace DatvTx.Hardware
         }
 
         public override Task SetPttAsync(bool on) { return Cmd("tx/mute", on ? "0" : "1"); }
+
+        /// <summary>Waits for the modulator's frame queue to empty before PTT goes on (see <see cref="PttQueueGate"/>).</summary>
+        public override async Task<bool> WaitBeforePttOnAsync(CancellationToken cancel, Action<string> status)
+        {
+            if (!Settings.PttWaitForQueue || !IsConnected || _mutedReported == false) return true;
+            var started = DateTime.UtcNow;
+            var gate = new PttQueueGate(started);
+            PttQueueGate.Result r;
+            DateTime lastStatus = DateTime.MinValue;
+            while (true)
+            {
+                if (cancel.IsCancellationRequested) return false;
+                r = gate.Check(_queueFrames, _queueAt, DateTime.UtcNow);
+                if (r != PttQueueGate.Result.Wait) break;
+                if ((DateTime.UtcNow - lastStatus).TotalMilliseconds >= 500)
+                {
+                    lastStatus = DateTime.UtcNow;
+                    double? eta = gate.EtaSeconds;
+                    status("PTT waiting for the Pluto to empty its frame queue" + (eta.HasValue ? " (about " + Math.Max(1, Math.Ceiling(eta.Value - (DateTime.UtcNow - started).TotalSeconds + 0.5)).ToString("0", Inv) + " s)" : "") + " - PTT again cancels");
+                }
+                try { await Task.Delay(50, cancel); } catch (TaskCanceledException) { return false; }
+            }
+            double waited = (DateTime.UtcNow - started).TotalSeconds;
+            if (r == PttQueueGate.Result.TimedOut)
+            {
+                RaiseLog("PTT not switched on: the Pluto did not empty its frame queue within " + waited.ToString("0", Inv) + " s (last " + _queueFrames.ToString("0", Inv) + " frames).");
+                return false;
+            }
+            if (r != PttQueueGate.Result.NoReports || waited > 1)
+                RaiseLog("PTT after " + waited.ToString("0.0", Inv) + " s: " + (r == PttQueueGate.Result.NoReports ? "the Pluto does not report its frame queue" : r == PttQueueGate.Result.NotFilling ? "frame queue not filling (" + _queueFrames.ToString("0", Inv) + ")" : "frame queue empty") + ", so the picture starts without a delay.");
+            return true;
+        }
 
         public override Task SetGainAsync(double db)
         {
