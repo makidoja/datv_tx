@@ -651,7 +651,7 @@ namespace DatvTx.Core
                 s.FreqCorrectionKHz = 1.0;
                 c.FineTuneCommitted(2.0).GetAwaiter().GetResult();
                 Check(radio.Calls.Contains("freq 2409.503") && Math.Abs(c.GetLiveStatus(double.NaN, null).MarkerMHz - 2409.502) < 1e-6, "fine tune +2 kHz and correction +1 kHz reach the radio; spectrum marker shows +2 only (" + calls() + ")");
-                c.FineTuneCommitted(0).GetAwaiter().GetResult(); s.FreqCorrectionKHz = 0;
+                s.FreqCorrectionKHz = 0; c.FineTuneCommitted(0).GetAwaiter().GetResult();
                 Check(s.FineTuneKHz == 0 && radio.Calls.Last() == "freq 2409.500", "fine tune back to 0");
 
                 var other = new RadioProfile { Name = "Other" };
