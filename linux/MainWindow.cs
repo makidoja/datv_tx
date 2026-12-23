@@ -145,8 +145,9 @@ namespace DatvTx.LinuxUi
             Icon = LTheme.AppIcon();
             Background = LTheme.B(LTheme.Bg);
             Foreground = LTheme.B(LTheme.Text);
-            MinWidth = 960; MinHeight = 820;
-            Width = Math.Max(960, _s.NormalWidth); Height = Math.Max(820, _s.NormalHeight);
+            MinWidth = 900; MinHeight = 600;
+            Width = Math.Max(960, _s.NormalWidth); Height = Math.Max(760, _s.NormalHeight);
+            SizeChanged += (s, e) => FitRows();
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
             BuildUi();
@@ -173,6 +174,7 @@ namespace DatvTx.LinuxUi
 
             Opened += async (s, e) =>
             {
+                ClampToScreen(); FitRows();
                 if (_demo) return;
                 await RefreshDevicesAsync();
                 if (AppSettings.LoadNote != null) AppendLog(AppSettings.LoadNote);
@@ -289,12 +291,43 @@ namespace DatvTx.LinuxUi
             return LTheme.Card(g, new Thickness(12, 6));
         }
 
+        /// <summary>
+        /// Fits the rows to the window's height: on a short screen (a laptop) the log and spectrum shrink so the tabs
+        /// and the TRANSMIT panel keep their room; what still doesn't fit scrolls.
+        /// </summary>
+        private void FitRows()
+        {
+            if (_root == null || _root.RowDefinitions.Count < 4) return;
+            if (_compact) { _root.RowDefinitions[1].Height = new GridLength(0); return; }
+            double h = Bounds.Height > 0 ? Bounds.Height : Height;
+            double logH = h < 900 ? 70 : 120;
+            _root.RowDefinitions[3].Height = new GridLength(logH);
+            double room = h - 24 - 70 - logH - 20 - 560;
+            bool spec = _s.ShowSpectrum;
+            _root.RowDefinitions[1].Height = new GridLength(spec ? Math.Max(120, Math.Min(200, room)) : 0);
+        }
+
+        /// <summary>Keeps the window within the screen's working area (a laptop has less room).</summary>
+        private void ClampToScreen()
+        {
+            try
+            {
+                var sc = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+                if (sc == null) return;
+                double scale = sc.Scaling > 0 ? sc.Scaling : 1;
+                double maxW = sc.WorkingArea.Width / scale, maxH = sc.WorkingArea.Height / scale;
+                if (Width > maxW) Width = maxW;
+                if (Height > maxH) Height = maxH;
+            }
+            catch { }
+        }
+
         private void ShowSpectrum(bool show)
         {
             _s.ShowSpectrum = show;
             bool visible = show && !_compact;
             _spectrumCard.IsVisible = visible;
-            _root.RowDefinitions[1].Height = visible ? new GridLength(200) : new GridLength(0);
+            FitRows();
             _btnSpectrum.Content = show ? "HIDE SPECTRUM" : "SPECTRUM";
             if (_demo) { _spectrum.ShowDemo(); return; }
             if (show) _spectrum.Start(); else _spectrum.Stop();
@@ -321,7 +354,7 @@ namespace DatvTx.LinuxUi
             _tabsCard.IsVisible = !compact;
             _logCard.IsVisible = !compact;
             _root.RowDefinitions[0].Height = compact ? new GridLength(0) : new GridLength(70);
-            _root.RowDefinitions[3].Height = compact ? new GridLength(0) : new GridLength(120);
+            _root.RowDefinitions[3].Height = compact ? new GridLength(0) : new GridLength(120);   // FitRows sets the full-view height
             _root.Margin = compact ? new Thickness(4) : new Thickness(12);
             _body.Margin = compact ? new Thickness(0) : new Thickness(0, 10);
             _body.ColumnDefinitions[0].Width = compact ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
@@ -333,9 +366,10 @@ namespace DatvTx.LinuxUi
 
             if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
             MinWidth = compact ? 300 : 960;
-            MinHeight = compact ? 560 : 820;
+            MinHeight = compact ? 560 : 600;
             Width = compact ? Math.Max(300, _s.CompactWidth) : Math.Max(960, _s.NormalWidth);
-            Height = compact ? Math.Max(560, _s.CompactHeight) : Math.Max(820, _s.NormalHeight);
+            Height = compact ? Math.Max(560, _s.CompactHeight) : Math.Max(760, _s.NormalHeight);
+            ClampToScreen();
             SaveSettings();
         }
 

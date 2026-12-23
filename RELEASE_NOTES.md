@@ -1,3 +1,11 @@
+## DATV-TX v1.8.3
+
+### Fixed
+- **Laptops / small screens**: the window no longer opens bigger than the screen, and can be made smaller. On a short
+  window the spectrum and log shrink to make room, and the DVB and SOURCE tabs and the TRANSMIT panel scroll instead of
+  cutting off rows (START / PTT always reachable).
+- Windows: scroll bars are dark to match the rest of the window (Windows 10 1809 or later).
+
 ## DATV-TX v1.8.2
 
 ### New

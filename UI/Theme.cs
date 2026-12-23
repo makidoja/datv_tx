@@ -49,6 +49,41 @@ namespace DatvTx.UI
             catch { }
         }
 
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        private static extern int SetWindowTheme(IntPtr hwnd, string appName, string idList);
+
+        /// <summary>
+        /// Dark scroll bars (Windows 10 1809 and later) on every control under <paramref name="root"/> that can
+        /// scroll, now and when added later. Older Windows keeps the normal ones.
+        /// </summary>
+        public static void DarkScrollbars(Control root)
+        {
+            if (root == null) return;
+            if (CanScroll(root))
+            {
+                if (root.IsHandleCreated) ApplyDarkScroll(root);
+                root.HandleCreated -= OnScrollHandle;
+                root.HandleCreated += OnScrollHandle;
+            }
+            root.ControlAdded -= OnScrollChildAdded;
+            root.ControlAdded += OnScrollChildAdded;
+            foreach (Control c in root.Controls) DarkScrollbars(c);
+        }
+
+        private static bool CanScroll(Control c)
+        {
+            return c is TextBoxBase || c is ListBox || c is ListView || c is TreeView || c is DataGridView
+                || (c is ScrollableControl && ((ScrollableControl)c).AutoScroll) || c is Form;
+        }
+
+        private static void OnScrollHandle(object sender, EventArgs e) { ApplyDarkScroll((Control)sender); }
+        private static void OnScrollChildAdded(object sender, ControlEventArgs e) { DarkScrollbars(e.Control); }
+
+        private static void ApplyDarkScroll(Control c)
+        {
+            try { SetWindowTheme(c.Handle, "DarkMode_Explorer", null); } catch { }
+        }
+
         [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool SetWindowText(IntPtr hwnd, string text);

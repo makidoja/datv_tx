@@ -144,11 +144,14 @@ namespace DatvTx.UI
             ForeColor = Theme.Text;
             Font = Theme.Ui(9f);
             StartPosition = FormStartPosition.CenterScreen;
-            MinimumSize = new Size(S(960), S(820));
-            Size = new Size(Math.Max(S(960), _s.NormalWidth), Math.Max(S(820), _s.NormalHeight));
+            MinimumSize = new Size(S(900), S(600));
+            // never bigger than the screen it opens on (a laptop at 125-150 % scaling has far fewer pixels to give)
+            var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
+            Size = new Size(Math.Min(wa.Width, Math.Max(S(960), _s.NormalWidth)), Math.Min(wa.Height, Math.Max(S(760), _s.NormalHeight)));
             AutoScaleMode = AutoScaleMode.None;
 
             BuildUi();
+            Theme.DarkScrollbars(this);
             Rounded.Apply(this);   // OpenTuner (M0CKE) rounded buttons, boxes and fields
             CreateTransmitter();
             ApplyParams(_s.LastRun ?? new TxParams());
@@ -185,6 +188,7 @@ namespace DatvTx.UI
             _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             _root.RowStyles.Add(new RowStyle(SizeType.Absolute, S(120)));
             Controls.Add(_root);
+            Resize += (s, e) => FitRows();
 
             _header = BuildHeader();
             _root.Controls.Add(_header, 0, 0);
@@ -237,9 +241,25 @@ namespace DatvTx.UI
         {
             _s.ShowSpectrum = show;
             _spectrumCard.Visible = show && !_compact;
-            _root.RowStyles[1].Height = show && !_compact ? S(200) : 0;
+            FitRows();
             _btnSpectrum.Text = show ? "HIDE SPECTRUM" : "SPECTRUM";
             if (show) _spectrum.Start(); else _spectrum.Stop();
+        }
+
+        /// <summary>
+        /// Fits the window's rows to its height: on a short screen (a laptop) the log and spectrum shrink so the tabs
+        /// and the TRANSMIT panel keep their room; what still doesn't fit scrolls.
+        /// </summary>
+        private void FitRows()
+        {
+            if (_root == null || _root.RowStyles.Count < 4) return;
+            bool spec = _s.ShowSpectrum && !_compact;
+            if (_compact) { _root.RowStyles[1].Height = 0; return; }
+            int h = ClientSize.Height;
+            int logH = h < S(900) ? S(70) : S(120);
+            _root.RowStyles[3].Height = logH;
+            int room = h - S(24) - S(70) - logH - S(20) - S(560);
+            _root.RowStyles[1].Height = spec ? Math.Max(S(120), Math.Min(S(200), room)) : 0;
         }
 
         /// <summary>Always on top: the ON TOP button, or the compact-window setting.</summary>
@@ -268,7 +288,7 @@ namespace DatvTx.UI
             _tabsCard.Visible = !compact;
             _logCard.Visible = !compact;
             _root.RowStyles[0].Height = compact ? 0 : S(70);
-            _root.RowStyles[3].Height = compact ? 0 : S(120);
+            _root.RowStyles[3].Height = compact ? 0 : S(120);   // FitRows (via ShowSpectrum below) sets the full-view height
             _root.Padding = compact ? new Padding(S(4)) : new Padding(S(12));
             _body.Margin = compact ? new Padding(S(0)) : new Padding(S(0), S(10), S(0), S(10));
             _body.ColumnStyles[0] = compact ? new ColumnStyle(SizeType.Absolute, S(0)) : new ColumnStyle(SizeType.Percent, 100);
@@ -281,9 +301,11 @@ namespace DatvTx.UI
             ApplyTopMost();
 
             if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
-            MinimumSize = compact ? new Size(S(300), S(560)) : new Size(S(960), S(820));
-            Size = compact ? new Size(Math.Max(S(300), _s.CompactWidth), Math.Max(S(560), _s.CompactHeight))
-                           : new Size(Math.Max(S(960), _s.NormalWidth), Math.Max(S(820), _s.NormalHeight));
+            MinimumSize = compact ? new Size(S(300), S(560)) : new Size(S(900), S(600));
+            var wa = Screen.FromControl(this).WorkingArea;
+            Size want = compact ? new Size(Math.Max(S(300), _s.CompactWidth), Math.Max(S(560), _s.CompactHeight))
+                                : new Size(Math.Max(S(960), _s.NormalWidth), Math.Max(S(760), _s.NormalHeight));
+            Size = new Size(Math.Min(wa.Width, want.Width), Math.Min(wa.Height, want.Height));
             ResumeLayout(true);
             SaveSettings();
         }
@@ -370,8 +392,8 @@ namespace DatvTx.UI
             var host = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Surface, Padding = new Padding(S(0), S(8), S(0), S(0)) };
 
             AddTab(strip, host, "RADIOS", BuildRadiosPage());
-            AddTab(strip, host, "DVB", BuildDvbPage());
-            AddTab(strip, host, "SOURCE", BuildSourcePage());
+            AddTab(strip, host, "DVB", BuildDvbPage(), S(360));
+            AddTab(strip, host, "SOURCE", BuildSourcePage(), S(300));
             AddTab(strip, host, "MEMORIES", BuildMemoriesPage());
             AddTab(strip, host, "STATUS", BuildStatusPage());
             _monitorTab = _tabButtons.Count;
@@ -387,7 +409,7 @@ namespace DatvTx.UI
             return card;
         }
 
-        private void AddTab(FlowLayoutPanel strip, Panel host, string name, Control page)
+        private void AddTab(FlowLayoutPanel strip, Panel host, string name, Control page, int minHeight = 0)
         {
             int index = _tabButtons.Count;
             var b = Theme.Button(name);
@@ -400,6 +422,13 @@ namespace DatvTx.UI
             _tabButtons.Add(b);
 
             page.Dock = DockStyle.Fill;
+            if (minHeight > 0)
+            {
+                // scrolls on a short screen instead of cutting off the bottom rows
+                var wrap = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Surface, AutoScrollMinSize = new Size(0, minHeight) };
+                wrap.Controls.Add(page);
+                page = wrap;
+            }
             page.Visible = false;
             host.Controls.Add(page);
             _tabPages.Add(page);
@@ -1171,7 +1200,13 @@ namespace DatvTx.UI
             _lblPower = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Text, Font = Theme.Semi(8f), TextAlign = ContentAlignment.MiddleCenter, BackColor = Theme.Surface2 };
             power.Controls.Add(_lblPower, 0, 2);
 
-            cols.Controls.Add(stack, 0, 0);
+            // On a short screen the column scrolls rather than cutting off START / PTT
+            int stackMin = S(40);
+            foreach (RowStyle rs in stack.RowStyles) if (rs.SizeType == SizeType.Absolute) stackMin += (int)rs.Height;
+            var stackScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Surface, Margin = new Padding(0), AutoScrollMinSize = new Size(0, stackMin) };
+            stack.Dock = DockStyle.Fill;
+            stackScroll.Controls.Add(stack);
+            cols.Controls.Add(stackScroll, 0, 0);
             cols.Controls.Add(power, 1, 0);
             card.Controls.Add(cols);
             var titleRow = new Panel { Dock = DockStyle.Top, Height = S(32), BackColor = Theme.Surface };

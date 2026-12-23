@@ -74,7 +74,7 @@ namespace DatvTx.UI
             test.Click += async (s, e) => await WithPluto(false);
             callsign.Click += async (s, e) => await WithPluto(true);
 
-            Load += (s, e) => Theme.DarkTitleBar(this);
+            Load += (s, e) => { Theme.DarkTitleBar(this); Theme.DarkScrollbars(this); };
         }
 
         private async Task WithPluto(bool sendCallsign)
