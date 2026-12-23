@@ -1071,21 +1071,21 @@ namespace DatvTx.UI
             _cmbFreq.Leave += async (s, e) => await FrequencyCommitted();
             add(_cmbFreq, S(40));
 
-            _lblDownlink = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Ui(9f), TextAlign = ContentAlignment.MiddleLeft };
+            _lblDownlink = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Ui(9f), TextAlign = ContentAlignment.TopLeft };
             // Fine tune (kHz) beside the downlink: sent live, saved
             _numFine = Theme.Number(-(decimal)TxController.MaxFineTuneKHz, (decimal)TxController.MaxFineTuneKHz, 0.1m, 1);
-            _numFine.Width = S(62); _numFine.Dock = DockStyle.Right; _numFine.Font = Theme.Ui(8.5f);
+            _numFine.Width = S(72); _numFine.Dock = DockStyle.Right; _numFine.Font = Theme.Ui(8.5f);
             _fineLoading = true; _numFine.Value = (decimal)Math.Max(-TxController.MaxFineTuneKHz, Math.Min(TxController.MaxFineTuneKHz, _s.FineTuneKHz)); _fineLoading = false;
             new ToolTip().SetToolTip(_numFine, "Fine tune in kHz, added to the TX frequency (live while transmitting). 0 = off.");
             _fineTimer = new System.Windows.Forms.Timer { Interval = 350 };
             _fineTimer.Tick += async (s, e) => { _fineTimer.Stop(); await _c.FineTuneCommitted((double)_numFine.Value); double ff = FirstNumber(_cmbFreq.Text, 0); if (ff >= 70) UpdateDownlink(ff); };
             _numFine.ValueChanged += (s, e) => { if (_fineLoading) return; _fineTimer.Stop(); _fineTimer.Start(); };
-            var fineLbl = new Label { Text = "fine kHz", Dock = DockStyle.Right, AutoSize = false, Width = S(52), ForeColor = Theme.Muted, Font = Theme.Ui(8.5f), TextAlign = ContentAlignment.MiddleRight };
-            var downRow = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Surface, Margin = new Padding(0) };
-            downRow.Controls.Add(_lblDownlink);
-            downRow.Controls.Add(fineLbl);
-            downRow.Controls.Add(_numFine);
-            add(downRow, S(26));
+            add(_lblDownlink, S(22));
+            var fineLbl = new Label { Text = "Fine tune (kHz)", Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Ui(8.5f), TextAlign = ContentAlignment.MiddleLeft };
+            var fineRow = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Surface, Margin = new Padding(0) };
+            fineRow.Controls.Add(fineLbl);
+            fineRow.Controls.Add(_numFine);
+            add(fineRow, S(26));
 
             _lblDbb = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Semi(10f), TextAlign = ContentAlignment.MiddleLeft, BackColor = Theme.Surface2, Padding = new Padding(S(6), S(0), S(0), S(0)), Margin = new Padding(S(0), S(2), S(0), S(2)) };
             add(_lblDbb, S(28));

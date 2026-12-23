@@ -930,19 +930,22 @@ namespace DatvTx.LinuxUi
             _lblDownlink = LTheme.Label("", 12);
             _lblDownlink.VerticalAlignment = VerticalAlignment.Center;
             // Fine tune (kHz) beside the downlink: sent live, saved
-            _numFine = new NumericUpDown { Minimum = -(decimal)TxController.MaxFineTuneKHz, Maximum = (decimal)TxController.MaxFineTuneKHz, Increment = 0.1m, FormatString = "0.0", Width = 110, FontSize = 12,
+            _numFine = new NumericUpDown { Minimum = -(decimal)TxController.MaxFineTuneKHz, Maximum = (decimal)TxController.MaxFineTuneKHz, Increment = 0.1m, FormatString = "0.0", Width = 130, Height = 30, MinHeight = 30, FontSize = 12,
+                ButtonSpinnerLocation = Location.Right, VerticalAlignment = VerticalAlignment.Center,
                 Background = LTheme.B(LTheme.Surface2), Foreground = LTheme.B(LTheme.Text), BorderBrush = LTheme.B(LTheme.SoftBorder), CornerRadius = new CornerRadius(LTheme.Radius) };
             _fineLoading = true; _numFine.Value = (decimal)Math.Max(-TxController.MaxFineTuneKHz, Math.Min(TxController.MaxFineTuneKHz, _s.FineTuneKHz)); _fineLoading = false;
             ToolTip.SetTip(_numFine, "Fine tune in kHz, added to the TX frequency (live while transmitting). 0 = off.");
             _fineTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
             _fineTimer.Tick += async (s, e) => { _fineTimer.Stop(); await _c.FineTuneCommitted((double)(_numFine.Value ?? 0)); double ff = FirstNumber(CText(_cmbFreq), 0); if (ff >= 70) UpdateDownlink(ff); };
             _numFine.ValueChanged += (s, e) => { if (_fineLoading) return; _fineTimer.Stop(); _fineTimer.Start(); };
-            var fineLbl = LTheme.Label("fine kHz", 11.5);
-            fineLbl.VerticalAlignment = VerticalAlignment.Center; fineLbl.Margin = new Thickness(6, 0, 6, 0);
-            var downRow = new DockPanel { Margin = new Thickness(0, 4, 0, 4), LastChildFill = true };
-            DockPanel.SetDock(_numFine, Dock.Right); DockPanel.SetDock(fineLbl, Dock.Right);
-            downRow.Children.Add(_numFine); downRow.Children.Add(fineLbl); downRow.Children.Add(_lblDownlink);
-            stack.Children.Add(downRow);
+            _lblDownlink.Margin = new Thickness(0, 4, 0, 2);
+            stack.Children.Add(_lblDownlink);
+            var fineLbl = LTheme.Label("Fine tune (kHz)", 11.5);
+            fineLbl.VerticalAlignment = VerticalAlignment.Center;
+            var fineRow = new DockPanel { Margin = new Thickness(0, 0, 0, 4), LastChildFill = true };
+            DockPanel.SetDock(_numFine, Dock.Right);
+            fineRow.Children.Add(_numFine); fineRow.Children.Add(fineLbl);
+            stack.Children.Add(fineRow);
 
             _lblDbb = LTheme.Label("", 13.5, true);
             _dbbBox = new Border { Background = LTheme.B(LTheme.Surface2), CornerRadius = new CornerRadius(LTheme.Radius), BorderBrush = LTheme.B(LTheme.SoftBorder), BorderThickness = new Thickness(1), Padding = new Thickness(6, 4), Child = _lblDbb, Margin = new Thickness(0, 2, 0, 6) };
