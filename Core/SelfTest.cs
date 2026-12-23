@@ -667,6 +667,8 @@ namespace DatvTx.Core
                 Check(radio.Calls.Contains("freq 2409.503") && Math.Abs(c.GetLiveStatus(double.NaN, null).MarkerMHz - 2409.502) < 1e-6, "fine tune +2 kHz and correction +1 kHz reach the radio; spectrum marker shows +2 only (" + calls() + ")");
                 s.FreqCorrectionKHz = 0; c.FineTuneCommitted(0).GetAwaiter().GetResult();
 
+                Check(s.FineTuneKHz == 0 && radio.Calls.Last() == "freq 2409.500", "fine tune back to 0");
+
                 // automatic power back-off: over the beacon for 5 s -> 0.5 dB down, every 5 s
                 s.AutoPowerBackOff = true;
                 host.Gain = -10;
@@ -679,7 +681,6 @@ namespace DatvTx.Core
                 Check(backed && host.Gain == -10.5, "automatic power back-off over the beacon (" + host.Gain + " dB)");
                 c.GetLiveStatus(-0.8, null);  // amber: stops
                 s.AutoPowerBackOff = false;
-                Check(s.FineTuneKHz == 0 && radio.Calls.Last() == "freq 2409.500", "fine tune back to 0");
 
                 var other = new RadioProfile { Name = "Other" };
                 RadioProfiles.Capture(s, other); s.Radios.Add(other);
