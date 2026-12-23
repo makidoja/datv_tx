@@ -916,7 +916,7 @@ namespace DatvTx.Core
             var st = LastStats;
             r.Slow = _slowSince.HasValue;
             if (Running && st != null)
-                r.StatsText = string.Format(Inv, "Encoder  {0:0.#} fps   {1}   speed {2}{3}", st.Fps, st.Bitrate, st.Speed, st.Dropped > 0 ? "   dropped " + st.Dropped : "");
+                r.StatsText = string.Format(Inv, "Encoder  {0:0.#} fps  {1}  {2}{3}", st.Fps, st.Bitrate, st.Speed, st.Dropped > 0 ? "   dropped " + st.Dropped : "");
             else if (Running && S.Mode != RunMode.Encode) r.StatsText = "Control mode running";
 
             if (Telemetry.Count > 0)

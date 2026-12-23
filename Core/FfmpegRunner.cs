@@ -136,7 +136,7 @@ namespace DatvTx.Core
                         if (!double.IsNaN(bytes) && !double.IsNaN(first.Bytes) && dm > 0.5)
                         {
                             st.BitrateK = (now.Bytes - first.Bytes) * 8 / dm / 1000;
-                            st.Bitrate = st.BitrateK.ToString("0.0", inv) + "kbits/s";
+                            st.Bitrate = st.BitrateK.ToString("0", inv) + " kbit/s";
                         }
                     }
                 }

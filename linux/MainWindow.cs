@@ -964,8 +964,11 @@ namespace DatvTx.LinuxUi
 
             _lblStats = LTheme.Label("", 11.5);
             _lblStats.MinHeight = 22;
+            _lblStats.TextWrapping = TextWrapping.NoWrap;
+            _lblStats.TextTrimming = TextTrimming.CharacterEllipsis;
             stack.Children.Add(_lblStats);
             _lblHealth = LTheme.Label("", 11.5);
+            _lblHealth.TextWrapping = TextWrapping.NoWrap;
             _lblHealth.TextTrimming = TextTrimming.CharacterEllipsis;
             stack.Children.Add(_lblHealth);
 
