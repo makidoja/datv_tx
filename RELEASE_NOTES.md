@@ -1,6 +1,10 @@
 ## DATV-TX v1.8.5
 
 ### New
+- **Programme guide (EIT)**: a title and text sent in the stream with the time (TDT). OpenTuner shows it as TELE, DATV-OT
+  and set-top boxes in their guide. Settings → Station → *Guide title / Guide text*; changes live when you save Settings,
+  or over MQTT with `cmd/guide`. Uses the stream's padding, so the bitrate doesn't change. For radios fed over UDP.
+  Idea from DH1RK's OpenTransmitter.
 - **Banner message** (Settings → Station): your own text in the scrolling banner of the test card and the Pictures
   slideshow, e.g. "All the Best - Xmas Greets and the usual BAH humbug".
 

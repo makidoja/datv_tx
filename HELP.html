@@ -54,6 +54,7 @@
     <a href="#monitor">Monitor</a>
     <a href="#outputs">Outputs</a>
     <a href="#remote">Remote</a>
+    <a href="#guide">Guide (EIT)</a>
     <a href="#substream">Sub-stream</a>
     <a href="#av1">AV1</a>
     <a href="#audio">Audio level</a>
@@ -305,11 +306,25 @@ To reach it from other PCs, Mosquitto 2 needs a <code>listener 1883</code> line 
   <tr><td><code>cmd/radio</code></td><td>a radio name from the RADIOS tab (while stopped)</td><td>no</td></tr>
   <tr><td><code>cmd/monitor</code></td><td><code>on</code>, <code>off</code> or <code>toggle</code> (after START; plays on the DATV-TX PC)</td><td>no</td></tr>
   <tr><td><code>cmd/substream</code></td><td><code>on</code>, <code>off</code> or <code>toggle</code> (after START)</td><td>no</td></tr>
+  <tr><td><code>cmd/guide</code></td><td>the programme guide text, or <code>title|text</code>; empty = guide off. Live while on air</td><td>no</td></tr>
   <tr><td><code>cmd/power</code></td><td>dB, e.g. <code>-20</code></td><td>yes</td></tr>
 </table>
 <p>Example: <code>mosquitto_pub -t datvtx/M0CKE/cmd/memory -m "QO-100 333"</code>. Retained commands are ignored, so an old
 message left on the broker can never start a transmission. Only allow transmit commands with a broker you control:
 anyone who can publish to it can key your transmitter.</p>
+
+<h2 id="guide">Programme guide (EIT)</h2>
+<p>DATV-TX can send a programme guide entry with the picture: a title and a longer text, plus the time. Receivers that read
+it show it: OpenTuner shows the text as <b>TELE</b>, and DATV-OT and set-top boxes in their programme guide. Set it in
+Settings → Station → <b>Guide title (EIT)</b> and <b>Guide text (EIT)</b> (up to 1500 characters); saving Settings while on air
+changes it live, and so does MQTT <code>cmd/guide</code>. With only a text, your callsign is the title. Leave both blank for no guide.</p>
+<ul>
+  <li>The guide goes in the space of the stream's padding (null packets), so the bitrate doesn't change. If the encoder leaves no
+  padding (e.g. AV1 filling the channel), it is sent as a few extra packets a second.</li>
+  <li>It needs the stream to pass through DATV-TX on its way to the radio, which happens for radios fed over UDP (Pluto, Tezuka,
+  Portsdown, …). LimeSDR/HackRF and Local test don't get it.</li>
+  <li>Idea from DH1RK's OpenTransmitter.</li>
+</ul>
 
 <h2 id="substream">Sub-stream (remote viewing)</h2>
 <p>The sub-stream is a small extra copy of what you transmit, for watching in Home Assistant, VLC or on a phone.

@@ -27,6 +27,9 @@ namespace DatvTx.Core
         /// <summary>When not 0, a second copy goes to 127.0.0.1:CopyPort (the sub-stream encoder).</summary>
         public volatile int CopyPort;
 
+        /// <summary>Puts the programme guide (EIT) and time into the stream on its way through, when set.</summary>
+        public volatile EitInserter Eit;
+
         /// <summary>A free local UDP port for <see cref="CopyPort"/>.</summary>
         public static int FreeUdpPort()
         {
@@ -102,6 +105,8 @@ namespace DatvTx.Core
                 }
                 catch (ObjectDisposedException) { break; }
                 if (n <= 0) continue;
+                var eit = Eit;
+                if (eit != null) eit.Process(buf, n);
 
                 try { _out.SendTo(buf, 0, n, SocketFlags.None, _target); }
                 catch (ObjectDisposedException) { break; }
@@ -120,6 +125,15 @@ namespace DatvTx.Core
                     try { _mon.SendTo(buf, 0, n, SocketFlags.None, copyTo); }
                     catch (ObjectDisposedException) { break; }
                     catch (SocketException) { }
+                }
+                if (eit != null)
+                {
+                    var extra = eit.TakeOverdue();   // the encoder left no null packets for the guide
+                    if (extra != null)
+                    {
+                        try { _out.SendTo(extra, 0, extra.Length, SocketFlags.None, _target); } catch (SocketException) { } catch (ObjectDisposedException) { break; }
+                        if (Monitoring) try { _mon.SendTo(extra, 0, extra.Length, SocketFlags.None, _monitor); } catch (SocketException) { } catch (ObjectDisposedException) { break; }
+                    }
                 }
                 Interlocked.Increment(ref _packets);
                 Interlocked.Add(ref _bytes, n);

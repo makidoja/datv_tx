@@ -80,6 +80,12 @@ namespace DatvTx.Core
         [Category("1 Station"), DisplayName("Banner message"), Description("Your own text in the scrolling banner of the test card and the Pictures slideshow, e.g. \"All the best - Xmas greets\". Blank = none.")]
         public string BannerMessage { get; set; } = "";
 
+        [Category("1 Station"), DisplayName("Guide title (EIT)"), Description("Title of the programme guide entry sent in the stream (EIT, with the time). Receivers such as OpenTuner and DATV-OT show it; OpenTuner as TELE. Can be changed while on air. Blank title and text = no guide. Needs the stream relay (UDP radios: Pluto, Tezuka, Portsdown...).")]
+        public string EitTitle { get; set; } = "";
+
+        [Category("1 Station"), DisplayName("Guide text (EIT)"), Description("Longer text for the programme guide entry, e.g. what you're showing or a message to viewers. Up to 1500 characters. Can be changed while on air.")]
+        public string EitText { get; set; } = "";
+
         [Category("1 Station"), DisplayName("Test card time"), Description("Clock on the test card and slideshow: UTC, Local (this PC's time zone, daylight saving included), or a fixed offset from UTC such as +10, +11 or -5.5.")]
         public string TestCardTime { get; set; } = "UTC";
 

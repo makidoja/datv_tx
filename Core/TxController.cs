@@ -490,12 +490,20 @@ namespace DatvTx.Core
         {
             StopRelay();
             string host; int port;
-            if (!S.MonitorRelay || S.Hardware == HardwareType.LocalTest || !StreamRelay.TryParseUdp(radioUrl, out host, out port))
+            bool eit = EitWanted;
+            if ((!S.MonitorRelay && !eit) || S.Hardware == HardwareType.LocalTest || !StreamRelay.TryParseUdp(radioUrl, out host, out port))
+            {
+                if (eit) Log("Programme guide (EIT) not sent: it needs a radio that takes the stream over UDP.");
                 return radioUrl;
+            }
             try
             {
                 var r = new StreamRelay(host, port, S.MonitorPort);
+                var ins = new EitInserter(S.ServiceId, S.StreamId, S.NetworkId);
+                ins.SetText(EitTitleOrCall(), S.EitText);
+                r.Eit = ins;
                 r.Start();
+                if (eit) Log("Programme guide (EIT) in the stream: \"" + EitTitleOrCall() + "\"" + (string.IsNullOrWhiteSpace(S.EitText) ? "" : " + text") + ".");
                 Relay = r;
                 Log("Stream relayed through DATV-TX to " + r.Target + " (MONITOR STREAM available).");
                 return StreamRelay.Redirect(radioUrl, r.ListenPort);
@@ -557,8 +565,33 @@ namespace DatvTx.Core
         // ================================================================== settings saved
 
         /// <summary>After the Settings window: follow the new settings object.</summary>
+        /// <summary>A programme guide entry (EIT) is set up.</summary>
+        public bool EitWanted { get { return !string.IsNullOrWhiteSpace(S.EitTitle) || !string.IsNullOrWhiteSpace(S.EitText); } }
+
+        /// <summary>The guide title, or the callsign when only a text was given; blank when no guide.</summary>
+        private string EitTitleOrCall()
+        {
+            if (!EitWanted) return "";
+            return string.IsNullOrWhiteSpace(S.EitTitle) ? (S.Callsign ?? "").Trim().ToUpperInvariant() : S.EitTitle.Trim();
+        }
+
+        /// <summary>Sets the programme guide (EIT) title and text, live if transmitting.</summary>
+        public void SetGuide(string title, string text)
+        {
+            S.EitTitle = title ?? ""; S.EitText = text ?? "";
+            ApplyGuide();
+        }
+
+        private void ApplyGuide()
+        {
+            var r = Relay;
+            if (r != null && r.Eit != null) r.Eit.SetText(EitTitleOrCall(), S.EitText);
+            else if (Running && EitWanted) Log("Programme guide (EIT): starts with the next START.");
+        }
+
         public void SettingsChanged()
         {
+            ApplyGuide();
             if (_outputs != null) { try { _outputs.Dispose(); } catch { } _outputs = null; }
             StartRemote();
             if (Running) { StopSubStream(); if (S.SubStreamEnabled) StartSubStream(); }
@@ -743,6 +776,16 @@ namespace DatvTx.Core
                     if (UseRadio(rp)) say("radio " + rp.Name);
                     return;
                 }
+                case "guide":
+                {
+                    // payload: the guide text, or "title|text"
+                    string pl = payload ?? "";
+                    int bar = pl.IndexOf('|');
+                    if (bar >= 0) SetGuide(pl.Substring(0, bar), pl.Substring(bar + 1)); else SetGuide(S.EitTitle, pl);
+                    SaveSettings();
+                    say(EitWanted ? "guide \"" + EitTitleOrCall() + "\"" + (string.IsNullOrWhiteSpace(S.EitText) ? "" : ": " + S.EitText) : "guide off");
+                    return;
+                }
                 case "substream":
                 {
                     bool on = Sub != null && Sub.Running;
@@ -754,7 +797,7 @@ namespace DatvTx.Core
                     return;
                 }
                 default:
-                    say("unknown command \"" + cmd + "\" (start, stop, ptt, memory, radio, power, monitor, substream).");
+                    say("unknown command \"" + cmd + "\" (start, stop, ptt, memory, radio, power, monitor, substream, guide).");
                     return;
             }
         }

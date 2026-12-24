@@ -258,6 +258,14 @@ namespace DatvTx.Core
                 if (!picTok) failures++;
                 log.AppendLine((picTok ? "PASS " : "FAIL ") + "test card with local time and locator  exit=" + picTcode);
                 if (!picTok) { log.AppendLine("  ffmpeg " + picTargs); log.AppendLine(Indent(Tail(picLog, 25))); }
+
+                // Programme guide (EIT): put into that test card stream, then read back
+                if (picTok)
+                {
+                    string eitProblem = EitCheck(s.FfmpegExe, picTout, tmp);
+                    if (eitProblem != null) failures++;
+                    log.AppendLine((eitProblem == null ? "PASS " : "FAIL ") + "programme guide (EIT + TDT) in the stream, SDT marked, null packets used" + (eitProblem == null ? "" : ": " + eitProblem));
+                }
             }
             catch (Exception picEx) { failures++; log.AppendLine("FAIL pictures / test card time: " + picEx.Message); }
 
@@ -1023,6 +1031,73 @@ namespace DatvTx.Core
                     k = j + n + (int)size;
                 }
             }
+        }
+
+        /// <summary>Runs a TS through the EIT inserter and checks the guide, time and SDT flag; null = all right.</summary>
+        private static string EitCheck(string ffmpeg, string tsFile, string tmp)
+        {
+            byte[] ts = File.ReadAllBytes(tsFile);
+            int n = ts.Length / 188 * 188;
+            var clock = new DateTime(2026, 12, 25, 10, 7, 30, DateTimeKind.Utc);
+            var ins = new EitInserter(1, 4095, 1, () => clock);
+            string text = "Merry Christmas from M0CKE - all the best and the usual BAH humbug! " + new string('x', 400) + " Grüße";
+            ins.SetText("M0CKE Xmas special", text);
+            int nullsBefore = 0, nullsAfter = 0;
+            for (int i = 0; i < n; i += 188) if (((ts[i + 1] & 0x1F) << 8 | ts[i + 2]) == 0x1FFF) nullsBefore++;
+            var extraAll = new List<byte>();
+            for (int o = 0; o < n; o += 7 * 188)
+            {
+                int len = Math.Min(7 * 188, n - o);
+                var chunk = new byte[len];
+                Buffer.BlockCopy(ts, o, chunk, 0, len);
+                ins.Process(chunk, len);
+                Buffer.BlockCopy(chunk, 0, ts, o, len);
+                clock = clock.AddMilliseconds(20);
+                var extra = ins.TakeOverdue();
+                if (extra != null) extraAll.AddRange(extra);
+            }
+            if (nullsBefore == 0) return "test stream has no null packets";
+            // read back: first complete EIT section, TDT, SDT
+            var eit = new List<byte>(); bool inEit = false, eitDone = false, tdt = false, sdtFlag = false;
+            for (int i = 0; i < n; i += 188)
+            {
+                int pid = (ts[i + 1] & 0x1F) << 8 | ts[i + 2];
+                bool pusi = (ts[i + 1] & 0x40) != 0;
+                if (pid == 0x1FFF) nullsAfter++;
+                if (pid == 0x12 && !eitDone)
+                {
+                    if (pusi) { eit.Clear(); inEit = true; for (int k = i + 5 + ts[i + 4]; k < i + 188; k++) eit.Add(ts[k]); }
+                    else if (inEit) for (int k = i + 4; k < i + 188; k++) eit.Add(ts[k]);
+                    if (inEit && eit.Count >= 3)
+                    {
+                        int slen = ((eit[1] & 0x0F) << 8 | eit[2]) + 3;
+                        if (eit.Count >= slen) { eit.RemoveRange(slen, eit.Count - slen); eitDone = true; }
+                    }
+                }
+                if (pid == 0x14 && pusi && ts[i + 5] == 0x70) tdt = true;
+                if (pid == 0x11 && pusi)
+                {
+                    int p = i + 5 + ts[i + 4];
+                    int slen = ((ts[p + 1] & 0x0F) << 8 | ts[p + 2]) + 3;
+                    if (ts[p] == 0x42 && EitInserter.Crc32(ts, p, slen) == 0 && (ts[p + 11 + 2] & 1) == 1) sdtFlag = true;
+                }
+            }
+            if (!eitDone) return "no EIT section found";
+            var sec = eit.ToArray();
+            if (sec[0] != 0x4E || EitInserter.Crc32(sec, 0, sec.Length) != 0) return "EIT section bad (table " + sec[0] + ")";
+            string asText = Encoding.UTF8.GetString(sec);
+            if (!asText.Contains("M0CKE Xmas special")) return "EIT title missing";
+            if (!asText.Contains("BAH humbug") || !asText.Contains("Grüße")) return "EIT text missing";
+            if (!tdt) return "no TDT";
+            if (!sdtFlag) return "SDT not marked (or CRC wrong)";
+            if (nullsAfter >= nullsBefore) return "null packets not used";
+            // FFmpeg still reads the stream
+            string outTs = Path.Combine(tmp, "eit.ts");
+            File.WriteAllBytes(outTs, ts);
+            string o2;
+            int code = RunFfmpeg(ffmpeg, "-v error -i " + FfmpegBuilder.Q(outTs) + " -f null -", 60000, out o2);
+            if (code != 0) return "FFmpeg can't read the stream after: " + Tail(o2, 3);
+            return null;
         }
 
         private static int RunFfmpeg(string exe, string args, int timeoutMs, out string output)
