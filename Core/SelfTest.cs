@@ -229,14 +229,14 @@ namespace DatvTx.Core
                 RunFfmpeg(s.FfmpegExe, "-v error -y -f lavfi -i sine=frequency=330:duration=3 -i " + FfmpegBuilder.Q(Path.Combine(picDir, "b.png")) + " -map 0 -map 1 -c:a libmp3lame -c:v png -disposition:v attached_pic " + FfmpegBuilder.Q(picSong), 30000, out picO1);
                 var picP = new TxParams { Codec = "libx264", SymbolRateKs = 333, Fec = "2/3", Fps = 25, ImageSize = "1280x720", AudioBitrateK = 32, Input = InputType.Pictures, InputFile = picDir, PictureAudioFile = File.Exists(picSong) ? picSong : "" };
                 var picPlan = EncodePlan.Build(picP, s, DvbCalc.TsBitrateK(picP), false);
-                var picSt = s.Clone(); picSt.Callsign = "M0CKE"; picSt.Locator = "io92iq"; picSt.TestCardTime = "+10"; picSt.PictureSeconds = 1; picSt.PictureBanner = true;
+                var picSt = s.Clone(); picSt.Callsign = "M0CKE"; picSt.Locator = "io92iq"; picSt.TestCardTime = "+10"; picSt.PictureSeconds = 1; picSt.PictureBanner = true; picSt.BannerMessage = "Xmas greets";
                 string picOut = Path.Combine(tmp, "pictures.ts");
                 string picArgs = FfmpegBuilder.BuildArgs(picP, picSt, picPlan, picOut, null, "-t 4 -y");
                 string picLog;
                 int picCode = RunFfmpeg(s.FfmpegExe, picArgs, 60000, out picLog);
                 long picSize = File.Exists(picOut) ? new FileInfo(picOut).Length : 0;
                 int picFound = PictureCard.Find(picDir).Count;
-                bool picOk = picCode == 0 && picSize > 1000 && picFound == 3 && picArgs.Contains("concat") && picArgs.Contains("UTC+10") && picArgs.Contains("IO92iq") && (picP.PictureAudioFile.Length == 0 || picArgs.Contains("-vn -stream_loop -1"));
+                bool picOk = picCode == 0 && picSize > 1000 && picFound == 3 && picArgs.Contains("concat") && picArgs.Contains("UTC+10") && picArgs.Contains("IO92iq") && picArgs.Contains("Xmas greets") && (picP.PictureAudioFile.Length == 0 || picArgs.Contains("-vn -stream_loop -1"));
                 if (!picOk) failures++;
                 log.AppendLine((picOk ? "PASS " : "FAIL ") + "pictures slideshow (JPG+PNG+BMP, banner, UTC+10, locator, sound file" + (picP.PictureAudioFile.Length > 0 ? "" : " NOT MADE") + ")  pictures=" + picFound + " exit=" + picCode + " bytes=" + picSize);
                 if (!picOk) { log.AppendLine("  ffmpeg " + picArgs); log.AppendLine(Indent(Tail(picLog, 25))); }
@@ -250,11 +250,11 @@ namespace DatvTx.Core
                 log.AppendLine((picClk ? "PASS " : "FAIL ") + "test card time settings (UTC / Local / offsets) and locator");
                 // and the test card itself with local time and a locator
                 var picTp = new TxParams { Codec = "libx264", SymbolRateKs = 333, Fec = "2/3", Fps = 25, ImageSize = "1280x720", AudioBitrateK = 32, Input = InputType.TestCard };
-                var picTst = s.Clone(); picTst.Callsign = "M0CKE"; picTst.Locator = "QF22LB"; picTst.TestCardTime = "Local";
+                var picTst = s.Clone(); picTst.Callsign = "M0CKE"; picTst.Locator = "QF22LB"; picTst.BannerMessage = "All the Best: Xmas Greets & the usual BAH humbug! (it's \"50%\")"; picTst.TestCardTime = "Local";
                 string picTout = Path.Combine(tmp, "testcard-local.ts");
                 string picTargs = FfmpegBuilder.BuildArgs(picTp, picTst, EncodePlan.Build(picTp, s, DvbCalc.TsBitrateK(picTp), false), picTout, null, "-t 2 -y");
                 int picTcode = RunFfmpeg(s.FfmpegExe, picTargs, 60000, out picLog);
-                bool picTok = picTcode == 0 && File.Exists(picTout) && new FileInfo(picTout).Length > 1000 && picTargs.Contains("localtime");
+                bool picTok = picTcode == 0 && File.Exists(picTout) && new FileInfo(picTout).Length > 1000 && picTargs.Contains("localtime") && picTargs.Contains("All the Best - Xmas Greets & the usual BAH humbug! (it\u2019s 50)");
                 if (!picTok) failures++;
                 log.AppendLine((picTok ? "PASS " : "FAIL ") + "test card with local time and locator  exit=" + picTcode);
                 if (!picTok) { log.AppendLine("  ffmpeg " + picTargs); log.AppendLine(Indent(Tail(picLog, 25))); }

@@ -77,6 +77,9 @@ namespace DatvTx.Core
         [Category("1 Station"), DisplayName("Locator"), Description("Your Maidenhead locator, e.g. IO92IQ or QF22LB. Shown on the test card and the picture slideshow.")]
         public string Locator { get; set; } = "";
 
+        [Category("1 Station"), DisplayName("Banner message"), Description("Your own text in the scrolling banner of the test card and the Pictures slideshow, e.g. \"All the best - Xmas greets\". Blank = none.")]
+        public string BannerMessage { get; set; } = "";
+
         [Category("1 Station"), DisplayName("Test card time"), Description("Clock on the test card and slideshow: UTC, Local (this PC's time zone, daylight saving included), or a fixed offset from UTC such as +10, +11 or -5.5.")]
         public string TestCardTime { get; set; } = "UTC";
 

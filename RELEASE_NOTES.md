@@ -1,3 +1,9 @@
+## DATV-TX v1.8.5
+
+### New
+- **Banner message** (Settings → Station): your own text in the scrolling banner of the test card and the Pictures
+  slideshow, e.g. "All the Best - Xmas Greets and the usual BAH humbug".
+
 ## DATV-TX v1.8.4
 
 ### Changed

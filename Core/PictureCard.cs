@@ -93,7 +93,8 @@ namespace DatvTx.Core
                 string call = SyncTestCard.CleanText(string.IsNullOrWhiteSpace(s.Callsign) ? "DATV" : s.Callsign.Trim().ToUpperInvariant());
                 string loc = TestCard.CleanLocator(s.Locator);
                 string clock = TestCard.ClockText(s.TestCardTime, "%H\\\\\\:%M") + " " + TestCard.ClockLabel(s.TestCardTime);
-                string txt = call + (loc.Length > 0 ? "   -   " + loc : "") + "   -   " + clock + "   -   " + TestCard.Details(p) + "   -   " + call;
+                string msg = TestCard.CleanMessage(s.BannerMessage);
+                string txt = call + (loc.Length > 0 ? "   -   " + loc : "") + "   -   " + (msg.Length > 0 ? msg + "   -   " : "") + clock + "   -   " + TestCard.Details(p) + "   -   " + call;
                 int step = TestCard.ScrollStep(S, fps);
                 // The clock in the text changes its width (tw) as the digits change; a cycle length that
                 // depended on tw would make the text jump. An estimate that is never too short is used instead.

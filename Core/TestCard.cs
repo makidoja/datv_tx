@@ -25,19 +25,41 @@ namespace DatvTx.Core
         /// <summary>The test card with the station's locator and clock setting.</summary>
         public static string InputArgs(TxParams p, AppSettings s)
         {
-            return InputArgs(p, s.Callsign, s.Locator, s.TestCardTime);
+            return VideoInput(p, s.Callsign, s.Locator, s.TestCardTime, s.BannerMessage) + " " + AudioInput();
         }
 
         public static string InputArgs(TxParams p, string callsign) { return InputArgs(p, callsign, "", "UTC"); }
 
         public static string InputArgs(TxParams p, string callsign, string locator, string time)
         {
-            return VideoInput(p, callsign, locator, time) + " " + AudioInput();
+            return VideoInput(p, callsign, locator, time, "") + " " + AudioInput();
         }
 
-        private static string VideoInput(TxParams p, string callsign, string locator, string time)
+        private static string VideoInput(TxParams p, string callsign, string locator, string time, string message)
         {
-            return "-re -f lavfi -i " + FfmpegBuilder.Q(VideoGraph(p, callsign, locator, time));
+            return "-re -f lavfi -i " + FfmpegBuilder.Q(VideoGraph(p, callsign, locator, time, message));
+        }
+
+        /// <summary>
+        /// Your own banner message made safe for FFmpeg's drawtext and the command line: letters (any language),
+        /// digits, spaces and common punctuation; an apostrophe becomes ’, a colon a dash; quotes, backslashes and %
+        /// are dropped. Up to 200 characters.
+        /// </summary>
+        public static string CleanMessage(string msg)
+        {
+            var sb = new StringBuilder();
+            foreach (char c0 in (msg ?? "").Replace("\r", " ").Replace("\n", " ").Replace("\t", " "))
+            {
+                char c = c0;
+                if (c == '\'' || c == '`' || c == '\u2018') c = '\u2019';
+                else if (c == ':') { sb.Append(" -"); continue; }
+                if (char.IsLetterOrDigit(c) || c == ' ' || c == '\u2019' || ".,!?-/+&()#@*~_<>[]{}|^$£€".IndexOf(c) >= 0 || char.IsSymbol(c) && c != '%' && c != '=')
+                    sb.Append(c);
+                if (sb.Length >= 200) break;
+            }
+            string r = sb.ToString().Trim();
+            while (r.Contains("  ")) r = r.Replace("  ", " ");
+            return r;
         }
 
         /// <summary>The tune on a loop (or a generated tune if the file is missing).</summary>
@@ -171,8 +193,11 @@ namespace DatvTx.Core
 
         public static string VideoGraph(TxParams p, string callsign) { return VideoGraph(p, callsign, "", "UTC"); }
 
-        public static string VideoGraph(TxParams p, string callsign, string locator, string time)
+        public static string VideoGraph(TxParams p, string callsign, string locator, string time) { return VideoGraph(p, callsign, locator, time, ""); }
+
+        public static string VideoGraph(TxParams p, string callsign, string locator, string time, string message)
         {
+            string msg = CleanMessage(message);
             int W = 1280, H = 720;
             var m = System.Text.RegularExpressions.Regex.Match(p.ImageSize ?? "", @"^(\d+)\s*[xX:]\s*(\d+)$");
             if (m.Success) { W = int.Parse(m.Groups[1].Value, Inv); H = int.Parse(m.Groups[2].Value, Inv); }
@@ -219,7 +244,7 @@ namespace DatvTx.Core
 
             // scrolling banner
             box(X(0), Y(612), L(1280), L(64), "0x1A1A1A", "");
-            f.Add("drawtext=" + font + ":text='" + call + (loc.Length > 0 ? "   -   " + loc : "") + "   -   DATV TEST TRANSMISSION   -   " + Details(p) + "   -   " + call + "':fontsize=" + L(36)
+            f.Add("drawtext=" + font + ":text='" + call + (loc.Length > 0 ? "   -   " + loc : "") + "   -   " + (msg.Length > 0 ? msg + "   -   " : "") + "DATV TEST TRANSMISSION   -   " + Details(p) + "   -   " + call + "':fontsize=" + L(36)
                 + ":fontcolor=white:x='w-mod(n*" + ScrollStep(S, fps) + "\\,w+tw)':y=(" + Y(644) + "-th/2)");
 
             var g = new StringBuilder();
