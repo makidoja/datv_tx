@@ -472,6 +472,7 @@ namespace DatvTx.UI
             };
             _expertGrid.PropertyValueChanged += (s, e) => Recalc();
             page.Controls.Add(_expertGrid);
+            Theme.DarkPropertyGrid(_expertGrid);
             page.Controls.Add(top);
             return page;
         }

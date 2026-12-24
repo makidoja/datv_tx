@@ -72,11 +72,96 @@ namespace DatvTx.UI
 
         private static bool CanScroll(Control c)
         {
-            return c is TextBoxBase || c is ListBox || c is ListView || c is TreeView || c is DataGridView
+            return c is TextBoxBase || c is ListBox || c is ListView || c is TreeView || c is DataGridView || c is ScrollBar
                 || (c is ScrollableControl && ((ScrollableControl)c).AutoScroll) || c is Form;
         }
 
         private static void OnScrollHandle(object sender, EventArgs e) { ApplyDarkScroll((Control)sender); }
+
+        /// <summary>
+        /// A PropertyGrid's own parts in the dark theme: its scroll bar, the drop-down arrow button beside a value
+        /// and the drop-down list. These are internal to WinForms, so they are found by type name; if a future
+        /// .NET changes them, the grid simply keeps the light parts.
+        /// </summary>
+        public static void DarkPropertyGrid(PropertyGrid g)
+        {
+            if (g == null) return;
+            EventHandler apply = null;
+            apply = (s, e) =>
+            {
+                try
+                {
+                    DarkScrollbars(g);
+                    Control view = null;
+                    foreach (Control c in g.Controls) if (c.GetType().Name == "PropertyGridView") view = c;
+                    if (view == null) return;
+                    const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+                    // create the lazily-made drop-down parts now, so they can be styled
+                    foreach (var pr in view.GetType().GetProperties(F))
+                    {
+                        if (pr.GetIndexParameters().Length != 0 || !pr.CanRead) continue;
+                        string n = pr.PropertyType.Name;
+                        if (n == "DropDownButton" || n == "GridViewListBox" || pr.Name == "DropDownListBox" || pr.Name == "DropDownButton")
+                            try { pr.GetValue(view, null); } catch { }
+                    }
+                    foreach (var f in view.GetType().GetFields(F))
+                    {
+                        object v;
+                        try { v = f.GetValue(view); } catch { continue; }
+                        var btn = v as Button;
+                        if (btn != null) { DarkDropButton(btn); continue; }
+                        var lb = v as ListBox;
+                        if (lb != null)
+                        {
+                            lb.BackColor = Surface2; lb.ForeColor = Text; lb.BorderStyle = BorderStyle.None;
+                            DarkScrollbars(lb);
+                            continue;
+                        }
+                        var holder = v as Form;
+                        if (holder != null) holder.BackColor = Border;
+                    }
+                }
+                catch { }
+            };
+            if (g.IsHandleCreated) apply(g, EventArgs.Empty);
+            g.HandleCreated += apply;
+            g.SelectedGridItemChanged += (s, e) => apply(s, e);
+        }
+
+        private static void DarkDropButton(Button b)
+        {
+            if (b.Tag as string == "dark") return;
+            b.Tag = "dark";
+            try
+            {
+                var p = b.GetType().GetProperty("UseComboBoxTheme", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                if (p != null && p.CanWrite) p.SetValue(b, false, null);
+            }
+            catch { }
+            b.FlatStyle = FlatStyle.Flat;
+            b.FlatAppearance.BorderColor = Border;
+            b.FlatAppearance.BorderSize = 1;
+            b.BackColor = Surface2;
+            b.ForeColor = Text;
+            b.Image = null;
+            b.Paint += (s, e) =>
+            {
+                var r = b.ClientRectangle;
+                using (var br = new SolidBrush(b.BackColor)) e.Graphics.FillRectangle(br, r);
+                using (var pen = new Pen(Border)) e.Graphics.DrawRectangle(pen, 0, 0, r.Width - 1, r.Height - 1);
+                if (b.Text == "...")
+                {
+                    TextRenderer.DrawText(e.Graphics, "…", b.Font, r, Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                    return;
+                }
+                // a small down chevron like the app's own combo boxes
+                int cx = r.Width / 2, cy = r.Height / 2, w = Math.Max(3, r.Width / 5);
+                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using (var pen = new Pen(Text, 1.6f))
+                    e.Graphics.DrawLines(pen, new[] { new Point(cx - w, cy - w / 2), new Point(cx, cy + w / 2), new Point(cx + w, cy - w / 2) });
+            };
+            b.Invalidate();
+        }
         private static void OnScrollChildAdded(object sender, ControlEventArgs e) { DarkScrollbars(e.Control); }
 
         private static void ApplyDarkScroll(Control c)

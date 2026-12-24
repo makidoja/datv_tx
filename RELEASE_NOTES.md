@@ -2,6 +2,8 @@
 
 ### Changed
 - The spectrum keeps its full height on small screens again; the tabs and the TRANSMIT panel scroll instead.
+- Scrolled panels stay where you put them (clicking START or the power slider no longer scrolls the frequency out of view).
+- Windows: Settings and Expert Mode lists have dark scroll bars, drop-down buttons and drop-down lists.
 
 ## DATV-TX v1.8.3
 
