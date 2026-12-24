@@ -247,8 +247,8 @@ namespace DatvTx.UI
         }
 
         /// <summary>
-        /// Fits the window's rows to its height: on a short screen (a laptop) the log and spectrum shrink so the tabs
-        /// and the TRANSMIT panel keep their room; what still doesn't fit scrolls.
+        /// Fits the window's rows to its height: on a short screen (a laptop) the log shrinks; the spectrum keeps its
+        /// height and the tabs and the TRANSMIT panel scroll.
         /// </summary>
         private void FitRows()
         {
@@ -258,8 +258,7 @@ namespace DatvTx.UI
             int h = ClientSize.Height;
             int logH = h < S(900) ? S(70) : S(120);
             _root.RowStyles[3].Height = logH;
-            int room = h - S(24) - S(70) - logH - S(20) - S(560);
-            _root.RowStyles[1].Height = spec ? Math.Max(S(120), Math.Min(S(200), room)) : 0;
+            _root.RowStyles[1].Height = spec ? S(200) : 0;   // full height always: the tabs and TRANSMIT scroll instead
         }
 
         /// <summary>Always on top: the ON TOP button, or the compact-window setting.</summary>
@@ -425,7 +424,7 @@ namespace DatvTx.UI
             if (minHeight > 0)
             {
                 // scrolls on a short screen instead of cutting off the bottom rows
-                var wrap = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Surface, AutoScrollMinSize = new Size(0, minHeight) };
+                var wrap = new StayPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Surface, AutoScrollMinSize = new Size(0, minHeight) };
                 wrap.Controls.Add(page);
                 page = wrap;
             }
@@ -1203,7 +1202,7 @@ namespace DatvTx.UI
             // On a short screen the column scrolls rather than cutting off START / PTT
             int stackMin = S(40);
             foreach (RowStyle rs in stack.RowStyles) if (rs.SizeType == SizeType.Absolute) stackMin += (int)rs.Height;
-            var stackScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Surface, Margin = new Padding(0), AutoScrollMinSize = new Size(0, stackMin) };
+            var stackScroll = new StayPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Surface, Margin = new Padding(0), AutoScrollMinSize = new Size(0, stackMin) };
             stack.Dock = DockStyle.Fill;
             stackScroll.Controls.Add(stack);
             cols.Controls.Add(stackScroll, 0, 0);

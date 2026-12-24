@@ -1,3 +1,8 @@
+## DATV-TX v1.8.4
+
+### Changed
+- The spectrum keeps its full height on small screens again; the tabs and the TRANSMIT panel scroll instead.
+
 ## DATV-TX v1.8.3
 
 ### Fixed

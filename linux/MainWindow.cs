@@ -302,9 +302,7 @@ namespace DatvTx.LinuxUi
             double h = Bounds.Height > 0 ? Bounds.Height : Height;
             double logH = h < 900 ? 70 : 120;
             _root.RowDefinitions[3].Height = new GridLength(logH);
-            double room = h - 24 - 70 - logH - 20 - 560;
-            bool spec = _s.ShowSpectrum;
-            _root.RowDefinitions[1].Height = new GridLength(spec ? Math.Max(120, Math.Min(200, room)) : 0);
+            _root.RowDefinitions[1].Height = new GridLength(_s.ShowSpectrum ? 200 : 0);   // full height: tabs and TRANSMIT scroll
         }
 
         /// <summary>Keeps the window within the screen's working area (a laptop has less room).</summary>

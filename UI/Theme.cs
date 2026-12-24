@@ -290,4 +290,13 @@ namespace DatvTx.UI
             }
         }
     }
+
+    /// <summary>
+    /// A scrolling panel that stays where the user scrolled it. A normal one jumps to whichever control gets focus
+    /// (clicking START or the power slider would scroll the frequency box out of view).
+    /// </summary>
+    internal sealed class StayPanel : Panel
+    {
+        protected override Point ScrollToControl(Control activeControl) { return DisplayRectangle.Location; }
+    }
 }
