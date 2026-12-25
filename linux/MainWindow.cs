@@ -919,7 +919,7 @@ namespace DatvTx.LinuxUi
             top.Add("Saved texts", savedRow);
             FillEitSaved(null);
 
-            var hint = LTheme.Label("Variables (in % signs, refreshed every 10 s on air). The guide isn't in the picture: receivers show it (OpenTuner as TELE, set-top boxes in their guide). It needs a radio fed over UDP (Pluto, Tezuka, Portsdown).", 11, false, LTheme.Muted);
+            var hint = LTheme.Label("Variables (in % signs, refreshed every 10 s on air). The guide isn't in the picture: receivers show it (DATV-OT in its PIDs tab, OpenTuner as TELE, set-top boxes in their guide). It needs a radio fed over UDP (Pluto, Tezuka, Portsdown).", 11, false, LTheme.Muted);
             hint.TextWrapping = TextWrapping.Wrap; hint.Margin = new Thickness(0, 8, 0, 4);
             _txtEitVars = new TextBox { IsReadOnly = true, AcceptsReturn = true, FontFamily = new FontFamily("monospace"), FontSize = 11.5,
                                         Background = LTheme.B(LTheme.Surface2), Foreground = LTheme.B(LTheme.Muted), BorderThickness = new Thickness(0), MinHeight = 200 };

@@ -982,7 +982,7 @@ namespace DatvTx.UI
             var hint = new Label
             {
                 Dock = DockStyle.Top, Height = S(40), ForeColor = Theme.Muted, Font = Theme.Ui(8.5f), Padding = new Padding(0, S(6), 0, 0),
-                Text = "Variables (in % signs, refreshed every 10 s on air). The guide isn't in the picture: receivers show it (OpenTuner as TELE, set-top boxes in their guide). It needs a radio fed over UDP (Pluto, Tezuka, Portsdown)."
+                Text = "Variables (in % signs, refreshed every 10 s on air). The guide isn't in the picture: receivers show it (DATV-OT in its PIDs tab, OpenTuner as TELE, set-top boxes in their guide). It needs a radio fed over UDP (Pluto, Tezuka, Portsdown)."
             };
             page.Controls.Add(_txtEitVars);
             page.Controls.Add(hint);

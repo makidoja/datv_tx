@@ -6,7 +6,7 @@ namespace DatvTx.Core
 {
     /// <summary>
     /// Puts a programme guide entry into the transport stream on its way to the radio (DVB EN 300 468): an EIT
-    /// "present/following" table with the title and text you set (receivers such as OpenTuner / DATV-OT show it,
+    /// "present/following" table with the title and text you set (receivers such as DATV-OT (PIDs tab) and OpenTuner show it,
     /// OpenTuner as "TELE"), and the time (TDT). The new packets take the place of null packets, so the bitrate
     /// doesn't change; if the encoder leaves none for 2 s they are sent as extra packets (a few hundred bytes a
     /// second). The SDT is marked as having present/following information. Title and text can change while on air.
