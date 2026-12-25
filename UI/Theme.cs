@@ -268,7 +268,7 @@ namespace DatvTx.UI
 
         public static NumericUpDown Number(decimal min, decimal max, decimal step, int decimals)
         {
-            return new NumericUpDown
+            var n = new NumericUpDown
             {
                 Minimum = min,
                 Maximum = max,
@@ -280,6 +280,42 @@ namespace DatvTx.UI
                 Font = Ui(9.5f),
                 Dock = DockStyle.Fill,
                 Margin = new Padding(S(0), S(3), S(0), S(3))
+            };
+            DarkArrows(n);
+            return n;
+        }
+
+        /// <summary>
+        /// The up / down arrows of a number box in the dark theme (Windows draws them light grey):
+        /// drawn over the buttons, the pressed half lit.
+        /// </summary>
+        public static void DarkArrows(NumericUpDown n)
+        {
+            if (n.Controls.Count == 0) return;
+            Control buttons = n.Controls[0];
+            int pressed = 0;   // 1 up, 2 down
+            buttons.MouseDown += (s, e) => { pressed = e.Y < buttons.Height / 2 ? 1 : 2; buttons.Invalidate(); };
+            buttons.MouseUp += (s, e) => { pressed = 0; buttons.Invalidate(); };
+            buttons.Paint += (s, e) =>
+            {
+                var g = e.Graphics;
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                int w = buttons.Width, h = buttons.Height, half = h / 2;
+                using (var back = new SolidBrush(Surface2)) g.FillRectangle(back, 0, 0, w, h);
+                using (var lit = new SolidBrush(Color.FromArgb(28, 70, 120)))
+                {
+                    if (pressed == 1) g.FillRectangle(lit, 0, 0, w, half);
+                    if (pressed == 2) g.FillRectangle(lit, 0, half, w, h - half);
+                }
+                using (var line = new Pen(Border)) { g.DrawLine(line, 0, 0, 0, h); g.DrawLine(line, 0, half, w, half); }
+                float cx = w / 2f, a = Math.Max(3f, Math.Min(w, half) / 3.2f);
+                using (var arrow = new SolidBrush(Text))
+                {
+                    float uy = half / 2f;
+                    g.FillPolygon(arrow, new[] { new PointF(cx - a, uy + a / 2), new PointF(cx + a, uy + a / 2), new PointF(cx, uy - a / 2) });
+                    float dy = half + (h - half) / 2f;
+                    g.FillPolygon(arrow, new[] { new PointF(cx - a, dy - a / 2), new PointF(cx + a, dy - a / 2), new PointF(cx, dy + a / 2) });
+                }
             };
         }
 

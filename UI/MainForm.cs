@@ -1132,7 +1132,7 @@ namespace DatvTx.UI
             _lblDownlink = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Ui(9f), TextAlign = ContentAlignment.TopLeft };
             // Fine tune (kHz) beside the downlink: sent live, saved
             _numFine = Theme.Number(-(decimal)TxController.MaxFineTuneKHz, (decimal)TxController.MaxFineTuneKHz, 0.1m, 1);
-            _numFine.Width = S(72); _numFine.Dock = DockStyle.Right; _numFine.Font = Theme.Ui(8.5f);
+            _numFine.Width = S(84); _numFine.Dock = DockStyle.Right; _numFine.Font = Theme.Ui(10f);
             _fineLoading = true; _numFine.Value = (decimal)Math.Max(-TxController.MaxFineTuneKHz, Math.Min(TxController.MaxFineTuneKHz, _s.FineTuneKHz)); _fineLoading = false;
             new ToolTip().SetToolTip(_numFine, "Fine tune in kHz, added to the TX frequency (live while transmitting). 0 = off.");
             _fineTimer = new System.Windows.Forms.Timer { Interval = 350 };
@@ -1143,7 +1143,7 @@ namespace DatvTx.UI
             var fineRow = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Surface, Margin = new Padding(0) };
             fineRow.Controls.Add(fineLbl);
             fineRow.Controls.Add(_numFine);
-            add(fineRow, S(26));
+            add(fineRow, S(30));
 
             _lblDbb = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Semi(10f), TextAlign = ContentAlignment.MiddleLeft, BackColor = Theme.Surface2, Padding = new Padding(S(6), S(0), S(0), S(0)), Margin = new Padding(S(0), S(2), S(0), S(2)) };
             add(_lblDbb, S(28));
