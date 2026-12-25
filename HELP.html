@@ -45,6 +45,7 @@
     <a href="#hardware">Hardware</a>
     <a href="#radios">Radios</a>
     <a href="#picture">Best picture</a>
+    <a href="#narrow">Narrow signals</a>
     <a href="#power">Power</a>
     <a href="#frequency">Fine tune</a>
     <a href="#safety">Time-out &amp; back-off</a>
@@ -54,6 +55,7 @@
     <a href="#monitor">Monitor</a>
     <a href="#outputs">Outputs</a>
     <a href="#remote">Remote</a>
+    <a href="#web">Web control</a>
     <a href="#guide">Guide (EIT)</a>
     <a href="#substream">Sub-stream</a>
     <a href="#av1">AV1</a>
@@ -181,6 +183,26 @@ power limits, Pluto / Lime / HackRF / Muntjac / ESP32 options. These settings ar
   (graphics card encoders need the card and a recent driver). Below about 1.1x real time a codec is too slow for 1280x720 at 25 fps.</li>
 </ul>
 
+<h2 id="narrow">Narrow signals (35 KS and below)</h2>
+<p>DATV-TX transmits from 1 KS up (type the symbol rate on the DVB tab). Below about 35 KS the channel carries only 10–45 kbit/s,
+so DATV-TX changes how the stream is made. These settings come from DG7NDV, who tested them on QO-100 down to 19–20 KS:</p>
+<ul>
+  <li><b>Picture and sound:</b> choosing 35 KS or less sets 320x180 at 10 fps with mono 8 kbit/s sound (25 KS and below: 5 fps, no sound).
+  Your earlier settings come back when you go above 35 KS. Below 25 kbit/s DATV-TX sends no more than 2 pictures a second.</li>
+  <li><b>Sound:</b> off automatically up to 25 KS (and up to 35 KS when the channel is under 25 kbit/s). <b>Audio → No sound</b> on the DVB tab turns it off at any rate.</li>
+  <li><b>Test card:</b> a still card with your callsign as large as it fits, your locator and colour bars. A camera, file or OBS
+  picture gets your callsign in large letters along the bottom. <i>Smooth motion</i> is off.</li>
+  <li><b>Stream timing:</b> a PCR at least every 100 ms, the PAT every 2 s and the SDT every 5 s, a full picture every 10 s, and room to send it ahead.
+  At 20 ms the clock references alone would take much of the channel. The guide (EIT) goes every 10 s, and only in padding.</li>
+  <li><b>Margin:</b> at 66 KS and below the DVB summary shows how far above the noise the chosen mode and FEC need to be
+  (Es/N0, from EN 302 307) against the MER your receiver shows for your own signal at beacon level: Settings → Input →
+  <i>Receive MER at beacon level</i>, 7.3 dB by default (DG7NDV's figure at 19–20 KS). Below 1.5 dB margin it says "not enough".
+  More power than the beacon doesn't help and disturbs others.</li>
+  <li><b>Spectrum:</b> the narrow-band channels (CH 6, 12, 18, 20, 22, 24, 26) are the red marks in a fifth row along the bottom. Click one to use it.
+  For narrow signals the dBb reading uses the strongest bins, so a signal a little off the channel still reads right.</li>
+  <li><b>Pluto, F5OEO MQTT firmware:</b> it doesn't go below 19 KS (it accepts a lower rate but sends 19 KS), so DATV-TX uses 19 KS and says so.</li>
+</ul>
+
 <h2 id="power">Power</h2>
 <p>The POWER slider is in dB below the radio's full output (0 dB = full). Changes are sent live while transmitting.
 <b>Power limit</b> in each radio's settings (RADIOS → EDIT) caps the top of the slider for that radio, so a memory or a slip of the
@@ -268,6 +290,9 @@ on to the radio unchanged and, while the player is open, a copy to it. Settings 
 It isn't used with the SRT protocol. With AV1 the monitor copy is converted for the player, and the picture starts at the next keyframe.</p>
 <p>In <b>Compact</b> view there is no MONITOR tab, so MONITOR STREAM opens the picture in its own window (and a monitor
 already playing in the tab moves to a window when you switch to Compact).</p>
+<p><b>Linux:</b> the MONITOR tab shows the picture in the tab with <b>mpv</b> (<code>sudo apt install mpv</code>) on an X11 desktop, with
+<b>POP OUT</b>, a volume slider and <b>MUTE</b> (from DG7NDV's fork). It plays while the tab is open; POP OUT plays in its own window.
+Without mpv or X11 the tab says so and POP OUT still works.</p>
 
 <h2 id="outputs">OUTPUTS (amplifier and relay control)</h2>
 <p>The <b>OUTPUTS</b> tab switches relays or Arduino pins for a PA, sequencer or coax relay, like the PTT outputs in DATV-Easy.
@@ -292,6 +317,12 @@ as <code>IP</code> or <code>IP:relay</code> for boards with several relays (e.g.
 Settings → Remote control (Tasmota user / password).</p>
 <p><b>PA button</b>: choose which Tasmota switches your PA. A <b>PA</b> button then appears in the TRANSMIT panel to switch it by hand
 (green when on), and a plug with energy monitoring shows its power and voltage beside it (e.g. 394 W · 229 V), read every 3 s. Idea from DG7NDV.</p>
+<p><b>PTT waits for Tasmota</b> (on by default): a Tasmota output ticked under <b>PTT</b> is switched first, and the radio only goes on
+air once the device reports ON, waiting up to 3 s. If it doesn't answer, or reports off, PTT is cancelled and the log says why.
+This stops you transmitting into a coax relay that hasn't changed over. Untick it on the OUTPUTS tab to transmit without the check. Idea from DG7NDV.</p>
+<p><b>PA power table</b>: for the guide variable <code>%TXPOWER%</code>. Give 1 to 3 pairs of <i>PA plug watts=transmit watts</i>, e.g.
+<code>20=1.5; 45=8; 70=20</code> (mains watts into the PA against RF out, measured once). DATV-TX works out your output from
+the plug's reading, in a straight line between the pairs. Blank: <code>%TXPOWER%</code> shows the plug's watts. From DG7NDV.</p>
 
 <h2 id="remote">Remote control (MQTT)</h2>
 <p>DATV-TX can connect to an MQTT broker so other programs (Node-RED, Home Assistant, a script, another PC) can see what it is doing
@@ -321,10 +352,35 @@ To reach it from other PCs, Mosquitto 2 needs a <code>listener 1883</code> line 
   <tr><td><code>cmd/level</code></td><td><code>on</code>, <code>off</code> or <code>toggle</code>: bring to the level target</td><td>yes</td></tr>
   <tr><td><code>cmd/guide</code></td><td>the programme guide text, or <code>title|text</code>; empty = guide off. Live while on air</td><td>no</td></tr>
   <tr><td><code>cmd/power</code></td><td>dB, e.g. <code>-20</code></td><td>yes</td></tr>
+  <tr><td><code>cmd/pa</code></td><td><code>on</code>, <code>off</code> or <code>toggle</code>: the PA button's Tasmota</td><td>for on</td></tr>
 </table>
 <p>Example: <code>mosquitto_pub -t datvtx/M0CKE/cmd/memory -m "QO-100 333"</code>. Retained commands are ignored, so an old
 message left on the broker can never start a transmission. Only allow transmit commands with a broker you control:
 anyone who can publish to it can key your transmitter.</p>
+
+<h2 id="web">Web control</h2>
+<p>A small web page to control DATV-TX from a browser, phone or tablet, and a JSON API for scripts (idea and first version by DG7NDV).
+Turn it on in Settings → <b>Web control</b>, then open <code>http://127.0.0.1:8450/</code> on the same PC. The page has START / STOP, a large PTT button,
+the power slider with the dBb reading, LEVEL, the PA button, the transmission details, memories, the programme guide and the log.</p>
+<ul>
+  <li><b>This PC only</b> by default. <b>Allow other computers</b> lets phones and PCs on your network in, and needs a <b>Token</b>
+  (a password: the page asks for it once). Windows may ask whether to let DATV-TX through the firewall. Never open the port to the internet.</li>
+  <li><b>Allow transmit</b> off: the web control can STOP, switch PTT off and show the state, but not START, PTT on, change the power or switch the PA on.</li>
+  <li>The commands are the same as MQTT's and behave like the buttons (PTT still waits for the radio's queue and for Tasmota).
+  One runs at a time. A page on another website can't send them.</li>
+</ul>
+<table>
+  <tr><th>Request</th><th>What</th></tr>
+  <tr><td><code>GET /api/status</code></td><td>the state as JSON: running, PTT, power, dBb, frequency and mode, warnings, PA, LEVEL, guide, memories</td></tr>
+  <tr><td><code>GET /api/log?n=60</code></td><td>the last log lines</td></tr>
+  <tr><td><code>POST /api/start</code>, <code>/api/stop</code></td><td>START, STOP</td></tr>
+  <tr><td><code>POST /api/ptt</code>, <code>/api/level</code>, <code>/api/pa</code>, <code>/api/monitor</code>, <code>/api/substream</code></td><td><code>{"on":true}</code>, <code>{"on":false}</code> or <code>{"toggle":true}</code></td></tr>
+  <tr><td><code>POST /api/power</code></td><td><code>{"db":-8.5}</code></td></tr>
+  <tr><td><code>POST /api/memory</code>, <code>/api/radio</code></td><td><code>{"name":"QO-100 333"}</code> (while stopped)</td></tr>
+  <tr><td><code>POST /api/guide</code></td><td><code>{"title":"…","text":"…"}</code></td></tr>
+</table>
+<p>POST needs <code>Content-Type: application/json</code>; a token goes in the header <code>X-Token</code> (or <code>Authorization: Bearer</code>).
+Example: <code>curl -X POST -H "Content-Type: application/json" -d "{\"on\":true}" http://127.0.0.1:8450/api/ptt</code></p>
 
 <h2 id="guide">Programme guide (EIT)</h2>
 <p>DATV-TX can send a programme guide entry with the picture: a title and a longer text, plus the time. Receivers that read
@@ -337,14 +393,16 @@ The tick turns the guide off without losing the text. <b>Saved texts</b> keeps t
 <code>%UTC%</code>, <code>%DATE%</code>), <code>%CALL%</code>, <code>%LOC%</code>, the transmission (<code>%FREQ%</code>, <code>%DOWN%</code>,
 <code>%STD%</code>, <code>%MOD%</code>, <code>%SR%</code>, <code>%FEC%</code>, <code>%PROFILE%</code>, <code>%CODEC%</code>, <code>%SIZE%</code>,
 <code>%FPS%</code>), <code>%GAIN%</code>, <code>%DBB%</code>, the radio's <code>%TEMP%</code>, the PC's <code>%CPU%</code>, and
-<code>%ONAIR%</code> / <code>%UPTIME%</code>. (Variables idea from DG7NDV.)</p>
+<code>%ONAIR%</code> / <code>%UPTIME%</code>, and with a PA button the PA plug's <code>%PAWATT%</code> and your output <code>%TXPOWER%</code>
+(from the <a href="#outputs">PA power table</a>). Click a variable in the list to put it in the text where the cursor was. (Variables idea from DG7NDV.)</p>
 <p> It is also in Settings → Station
 (<b>Guide title / Guide text</b>), and MQTT <code>cmd/guide</code> changes it live. With only a text, your callsign is the title. Leave both blank for no guide.</p>
 <ul>
   <li>The guide goes in the space of the stream's padding (null packets), so the bitrate doesn't change. If the encoder leaves no
   padding (e.g. AV1 filling the channel), it is sent as a few extra packets a second.</li>
   <li>It needs the stream to pass through DATV-TX on its way to the radio, which happens for radios fed over UDP (Pluto, Tezuka,
-  Portsdown, …). LimeSDR/HackRF and Local test don't get it.</li>
+  Portsdown, and LimeSDR / HackRF / ESP32 / Muntjac through DATV-TX's own modulator). Local test doesn't get it.</li>
+  <li>On <a href="#narrow">narrow signals</a> it goes every 10 s and only in padding, never as extra packets.</li>
   <li>Idea from DH1RK's OpenTransmitter.</li>
 </ul>
 
@@ -464,6 +522,9 @@ Name the files 01, 02, 03… to set the order.</p>
   <tr><th>Problem</th><th>What to try</th></tr>
   <tr><td>"Enter your callsign…" at START</td><td>Settings → Station → Callsign.</td></tr>
   <tr><td>Pluto (MQTT) connected but no carrier</td><td>Check the log at START for the callsign the Pluto reports, and that the radio's Transmitter type (RADIOS → EDIT) matches the firmware.</td></tr>
+  <tr><td>"PTT cancelled - not transmitting" in the log</td><td>A Tasmota output ticked for PTT didn't report ON within 3 s. Check the device is powered and on the network (its address is on the OUTPUTS tab), or untick <i>PTT waits for Tasmota</i> there. See <a href="#outputs">Outputs</a>.</td></tr>
+  <tr><td>"Web control couldn't start on port 8450"</td><td>Another program uses the port: choose another in Settings → Web control. "needs a token": <i>Allow other computers</i> is on without a token. See <a href="#web">Web control</a>.</td></tr>
+  <tr><td>Narrow signal: no picture at the receiver</td><td>Check the margin line in the DVB summary: below about 1.5 dB use a lower FEC (QPSK 1/3 or 1/2). The first picture takes up to 10 s. See <a href="#narrow">Narrow signals</a>.</td></tr>
   <tr><td>"dts &lt; pcr, TS is invalid" in the log</td><td>The video is overfilling the transport stream (break-up on air). Lower the video bitrate or resolution, use a higher FEC, or remove an Expert bitrate you set too high.</td></tr>
   <tr><td>Power slider doesn't change the output while on air</td><td>The log shows what the radio reports after each change ("TX gain now…"). If the log says "change not sent live", it gives the reason. On a 0303 Pluto, power goes over its MQTT, or failing that is saved and the modulator restarts for about 2 seconds. If it still doesn't change, send the log to jim@m0cke.co.uk.</td></tr>
   <tr><td>Encoder stops straight away</td><td>Look at the last lines on the STATUS tab or in the log file. Try Stereo audio and H.264 to rule out the codec, then change one thing at a time.</td></tr>
@@ -497,7 +558,8 @@ over 1000 ppm at narrow symbol rates, against the 30 ppm MPEG allows.)</p>
 <p>While transmitting through the stream relay (radios fed over UDP: Pluto, Tezuka, LimeSDR, HackRF, Portsdown), the top of the
 <b>STATUS</b> tab measures the PCR, and the log gives the figures at STOP:</p>
 <ul>
-  <li><b>every … ms (max …)</b>: time between PCRs; DVB allows at most 40 ms, DATV-TX asks for 20.</li>
+  <li><b>every … ms (max …)</b>: time between PCRs; DVB allows at most 40 ms, DATV-TX asks for 20. On <a href="#narrow">narrow signals</a> it asks
+  for 100 ms, and gaps of up to 5 packets' time are normal (one packet takes 65 ms at 23 kbit/s).</li>
   <li><b>accuracy</b>: how far PCRs stray from where they should be for their place in the stream (MPEG: ±500 ns).</li>
   <li><b>clock</b>: the PCR clock against the channel's bitrate (MPEG: ±30 ppm). It should read about 0.</li>
   <li><b>stream vs channel</b> (after 30 s): how fast the PC makes the stream against the channel rate. It follows the PC's own

@@ -9,6 +9,22 @@
 - **PCR measurement** at the top of the STATUS tab while transmitting (and in the log at STOP): PCR interval, accuracy,
   clock error and how fast the PC makes the stream against the channel rate.
 
+### New, from DG7NDV's fork (thank you, DG7NDV)
+- **Narrow signals, 1 to 35 KS**: symbol rates from 1 KS. At 35 KS and below DATV-TX sets 320x180 at 10 fps with mono sound
+  (5 fps and no sound at 25 KS and below) and restores your settings above 35 KS. It also uses a still test card with a large
+  callsign, sends the PCR every 100 ms and the PAT / SDT every 2 / 5 s, and sends the guide every 10 s in padding only.
+  The DVB summary shows the margin above the noise for the chosen mode against your receive MER at beacon level, and the
+  spectrum marks the narrow-band channels in a fifth row. **Audio → No sound** turns sound off at any rate. A Pluto with
+  F5OEO MQTT firmware is held at its real minimum of 19 KS.
+- **Web control**: a web page and JSON API (Settings → Web control, off by default) for START, STOP, PTT, power, LEVEL,
+  the PA, memories and the guide from a browser or phone. It's for this PC only unless you allow other computers, which
+  needs a token. "Allow transmit" can limit it to STOP and PTT off.
+- **PTT waits for Tasmota**: a Tasmota relay or PA plug ticked for PTT is switched first, and the radio only goes on air
+  once it reports ON. If it doesn't answer within 3 s, PTT is cancelled. MQTT and web control get a `pa` command.
+- **Guide variables %PAWATT% and %TXPOWER%**: the PA plug's watts, and your output from a PA power table on the OUTPUTS tab.
+  Click a variable on the EIT tab to put it in the text.
+- **Linux: MONITOR tab** with the picture in the tab (mpv on X11), POP OUT, volume and MUTE.
+
 ## DATV-TX v1.9.2
 
 ### Fixed

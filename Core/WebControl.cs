@@ -59,7 +59,7 @@ namespace DatvTx.Core
                 Port = ((IPEndPoint)_l.LocalEndpoint).Port;
                 Url = "http://" + (_s.WebApiLan ? LanAddress() : "127.0.0.1") + ":" + Port.ToString(Inv) + "/";
                 _say("Web control: " + Url + (_s.WebApiLan ? "  (other computers allowed, token required)" : "  (this PC only)") + (_s.WebApiAllowTx ? "" : " - transmit commands off"));
-                Task.Run(Loop);
+                Task.Run(() => Loop());
                 return true;
             }
             catch (Exception ex)
