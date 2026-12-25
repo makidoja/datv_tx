@@ -1,3 +1,13 @@
+## DATV-TX v1.8.6
+
+### New
+- **GUIDE button** (top bar, beside SPECTRUM): set the programme guide (EIT) title and text, **on air too** (Settings is
+  locked while transmitting). SEND puts it in the stream straight away, GUIDE OFF stops it, and GUIDE is green while a
+  guide is set. DATV-OT 2.0.18 shows it in its PIDs tab.
+
+### Changed
+- Fine tune: larger text in its box; the up / down arrows of number boxes are in the dark theme (Windows).
+
 ## DATV-TX v1.8.5
 
 ### New
