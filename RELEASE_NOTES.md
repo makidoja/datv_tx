@@ -1,3 +1,21 @@
+## DATV-TX v1.9.0
+
+A milestone release: everything since v1.8.0 in one version, tested on air.
+
+### Highlights since v1.8.0
+- **Programme guide (EIT)** in the stream, with the time: an EIT tab with live **%VARIABLES%**, saved texts and
+  SEND / UPDATE on air. Confirmed in DATV-OT 2.0.18 (receiver's PIDs tab) and in DG7NDV's multituner.
+- **LEVEL**: brings your signal to a set level against the QO-100 beacon (-1.0 dBb by default) and holds it.
+- **Tasmota relays / plugs** as outputs and a **PA button** with power and voltage.
+- **Tezuka**: PTT waits for the frame queue, so the picture starts without a delay.
+- **Safety**: time-out timer, automatic power back-off, OVER POWER from -0.5 dBb, encoder over-rate warning.
+- **Radio health line**, **fine tune** and per-radio **frequency correction** and **power offset**, encoder **TEST**.
+- **Pictures**: your own picture slideshow with sound file, banner message, locator and local time on the test card.
+- **Clean stereo bass** (FFmpeg 8.0), small screens / laptops, dark scroll bars.
+
+### Changed
+- Help and hints: DATV-OT shows the guide in the receiver's PIDs tab.
+
 ## DATV-TX v1.8.7
 
 ### New (ideas from DG7NDV's version)
