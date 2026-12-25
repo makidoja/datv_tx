@@ -312,6 +312,7 @@ namespace DatvTx.Core
 
                 Active = p;
                 Running = true;
+                _startedUtc = DateTime.UtcNow;
                 Outputs.OnStart();
                 if (S.SubStreamEnabled) StartSubStream();
                 Log(Tx.SupportsPtt ? "Ready. Press PTT to go on air." : "Streaming. Transmit is controlled in the radio.");
@@ -334,6 +335,7 @@ namespace DatvTx.Core
         public async Task StopAsync(string reason)
         {
             var pw = _pttWait; if (pw != null) try { pw.Cancel(); } catch { }
+            if (LevelOn) SetLevel(false);
             Busy = true; _h.StateChanged();
             Outputs.OnStop();   // amplifier off first
             StopSubStream();
@@ -500,7 +502,7 @@ namespace DatvTx.Core
             {
                 var r = new StreamRelay(host, port, S.MonitorPort);
                 var ins = new EitInserter(S.ServiceId, S.StreamId, S.NetworkId);
-                ins.SetText(EitTitleOrCall(), S.EitText);
+                ins.SetText(EitTitleOrCall(), EitWanted ? GuideTextNow() : "");
                 r.Eit = ins;
                 r.Start();
                 if (eit) Log("Programme guide (EIT) in the stream: \"" + EitTitleOrCall() + "\"" + (string.IsNullOrWhiteSpace(S.EitText) ? "" : " + text") + ".");
@@ -566,13 +568,34 @@ namespace DatvTx.Core
 
         /// <summary>After the Settings window: follow the new settings object.</summary>
         /// <summary>A programme guide entry (EIT) is set up.</summary>
-        public bool EitWanted { get { return !string.IsNullOrWhiteSpace(S.EitTitle) || !string.IsNullOrWhiteSpace(S.EitText); } }
+        public bool EitWanted { get { return S.EitEnabled && (!string.IsNullOrWhiteSpace(S.EitTitle) || !string.IsNullOrWhiteSpace(S.EitText)); } }
+
+        private DateTime? _startedUtc;
+        private DateTime _guideRefreshAt = DateTime.MinValue;
+        private double _lastDbb = double.NaN;
+
+        /// <summary>What the %NAME% variables are filled from now.</summary>
+        public EitVariables.Context GuideContext()
+        {
+            TxParams p = Active;
+            if (p == null) { try { p = _h.ReadParams(); } catch { p = null; } }
+            double g = double.NaN;
+            try { g = _h.SliderGainDb(); } catch { }
+            return new EitVariables.Context
+            {
+                S = S, P = p, GainDb = g, Dbb = _lastDbb, Telemetry = Telemetry,
+                StartedUtc = Running ? _startedUtc : null, PttOnUtc = Running && Ptt ? (DateTime?)_pttOnAt : null, Now = DateTime.Now
+            };
+        }
+
+        /// <summary>The guide text as it goes out (variables filled in).</summary>
+        public string GuideTextNow() { return EitVariables.Expand(S.EitText, GuideContext()); }
 
         /// <summary>The guide title, or the callsign when only a text was given; blank when no guide.</summary>
         private string EitTitleOrCall()
         {
             if (!EitWanted) return "";
-            return string.IsNullOrWhiteSpace(S.EitTitle) ? (S.Callsign ?? "").Trim().ToUpperInvariant() : S.EitTitle.Trim();
+            return string.IsNullOrWhiteSpace(S.EitTitle) ? (S.Callsign ?? "").Trim().ToUpperInvariant() : EitVariables.Expand(S.EitTitle.Trim(), GuideContext());
         }
 
         /// <summary>Sets the programme guide (EIT) title and text, live if transmitting.</summary>
@@ -585,7 +608,7 @@ namespace DatvTx.Core
         private void ApplyGuide()
         {
             var r = Relay;
-            if (r != null && r.Eit != null) r.Eit.SetText(EitTitleOrCall(), S.EitText);
+            if (r != null && r.Eit != null) r.Eit.SetText(EitTitleOrCall(), EitWanted ? GuideTextNow() : "");
             else if (Running && EitWanted) Log("Programme guide (EIT): starts with the next START.");
         }
 
@@ -776,6 +799,14 @@ namespace DatvTx.Core
                     if (UseRadio(rp)) say("radio " + rp.Name);
                     return;
                 }
+                case "level":
+                {
+                    bool want = wanted(LevelOn);
+                    if (want && !S.RemoteAllowTx) { say("level ignored - transmit commands are off (Settings → Remote control)."); return; }
+                    SetLevel(want);
+                    say("level " + (want ? "ON (" + S.LevelTargetDbb.ToString("0.0", Inv) + " dBb)" : "OFF"));
+                    return;
+                }
                 case "guide":
                 {
                     // payload: the guide text, or "title|text"
@@ -797,7 +828,7 @@ namespace DatvTx.Core
                     return;
                 }
                 default:
-                    say("unknown command \"" + cmd + "\" (start, stop, ptt, memory, radio, power, monitor, substream, guide).");
+                    say("unknown command \"" + cmd + "\" (start, stop, ptt, memory, radio, power, monitor, substream, guide, level).");
                     return;
             }
         }
@@ -824,6 +855,10 @@ namespace DatvTx.Core
             public bool OverRate;
             /// <summary>The radio's health line, or null; red while underflows / CC errors are rising.</summary>
             public string HealthText; public bool HealthBad;
+            /// <summary>PA button (Tasmota): shown, on / off / unknown, power and voltage.</summary>
+            public bool PaShown; public bool? PaOn; public string PaText;
+            /// <summary>Bring-to-level is on.</summary>
+            public bool LevelOn;
             /// <summary>The STATUS tab's radio readings.</summary>
             public string StatusText;
             /// <summary>Spectrum marker: frequency, symbol rate, on air.</summary>
@@ -848,6 +883,107 @@ namespace DatvTx.Core
                 if (!Running || !Ptt || S.TimeOutMinutes <= 0) return null;
                 return S.TimeOutMinutes * 60 - (DateTime.UtcNow - _pttOnAt).TotalSeconds;
             }
+        }
+
+        // ------------------------------------------------------------------ bring to level (beacon)
+
+        /// <summary>
+        /// LEVEL in the TRANSMIT panel: while on air, the power is moved towards Settings → Station → Level target
+        /// (dBb against the QO-100 beacon, e.g. -1.0), a step every 4 s (the BATC spectrum needs a moment to show the
+        /// change), never above the radio's power limit, then held there. Idea from DG7NDV.
+        /// </summary>
+        public bool LevelOn { get; private set; }
+        private DateTime _levelNext = DateTime.MinValue;
+        private bool _levelReachedSaid;
+
+        public const double LevelWindowDb = 0.2, LevelEverySeconds = 4;
+
+        public void SetLevel(bool on)
+        {
+            if (on == LevelOn) return;
+            LevelOn = on; _levelNext = DateTime.MinValue; _levelReachedSaid = false;
+            Log(on ? "Level: bringing the signal to " + S.LevelTargetDbb.ToString("0.0", Inv) + " dBb against the beacon (Settings → Station → Level target)." : "Level: off.");
+        }
+
+        /// <summary>The next power step towards the target (0 = hold), in 0.25 dB steps, at most 1 dB at a time.</summary>
+        public static double LevelStepDb(double dbb, double target)
+        {
+            if (double.IsNaN(dbb)) return 0;
+            double diff = target - dbb;
+            if (Math.Abs(diff) <= LevelWindowDb) return 0;
+            double step = Math.Round(Math.Max(-1, Math.Min(1, diff)) * 4) / 4;
+            if (step == 0) step = diff > 0 ? 0.25 : -0.25;
+            return step;
+        }
+
+        private void LevelStep(double dbb)
+        {
+            if (!LevelOn || !Running || !Ptt || double.IsNaN(dbb) || !CanLive()) return;
+            var now = DateTime.UtcNow;
+            if (now < _levelNext) return;
+            _levelNext = now.AddSeconds(LevelEverySeconds);
+            double step = LevelStepDb(dbb, S.LevelTargetDbb);
+            if (step == 0)
+            {
+                if (!_levelReachedSaid) { Log("Level: " + dbb.ToString("0.0", Inv) + " dBb at " + _h.SliderGainDb().ToString("0.00", Inv) + " dB - holding."); _levelReachedSaid = true; }
+                return;
+            }
+            double before = _h.SliderGainDb();
+            _h.SetGainSlider(before + step);
+            double after = _h.SliderGainDb();
+            if (Math.Abs(after - before) < 0.01)
+            {
+                if (step > 0 && !_levelReachedSaid) { Log("Level: power limit reached (" + after.ToString("0.00", Inv) + " dB, " + dbb.ToString("0.0", Inv) + " dBb)."); _levelReachedSaid = true; }
+                return;
+            }
+            _levelReachedSaid = false;
+            var ignore = GainCommitted();
+        }
+
+        // ------------------------------------------------------------------ PA button (Tasmota)
+
+        private volatile bool _paBusy;
+        private bool? _paOn;
+        private string _paText;
+        private DateTime _paNext = DateTime.MinValue;
+
+        private void PaPoll()
+        {
+            if (S.PaTasmota <= 0 || _paBusy || DateTime.UtcNow < _paNext) return;
+            var d = Tasmota.Get(S, S.PaTasmota);
+            if (d == null) return;
+            _paNext = DateTime.UtcNow.AddSeconds(3);
+            _paBusy = true;
+            var s = S;
+            Task.Run(async () =>
+            {
+                try
+                {
+                    var st = await Tasmota.GetAsync(s, d);
+                    var e = await Tasmota.EnergyAsync(s, d);
+                    _paOn = st;
+                    _paText = double.IsNaN(e.Item1) ? (st.HasValue ? "" : "?") : e.Item1.ToString("0", Inv) + " W" + (double.IsNaN(e.Item2) ? "" : " · " + e.Item2.ToString("0", Inv) + " V");
+                }
+                catch { _paOn = null; _paText = "no answer"; }
+                finally { _paBusy = false; }
+            });
+        }
+
+        /// <summary>The PA button: switches the PA Tasmota on or off by hand.</summary>
+        public async Task PaToggleAsync()
+        {
+            var d = Tasmota.Get(S, S.PaTasmota);
+            if (d == null) { Log("PA: no Tasmota device chosen for the PA button (OUTPUTS tab)."); return; }
+            bool want = !(_paOn ?? false);
+            try
+            {
+                var st = await Tasmota.SetAsync(S, d, want);
+                _paOn = st ?? want;
+                Log("PA (" + d + ") " + ((_paOn ?? want) ? "ON" : "off") + " by hand.");
+            }
+            catch (Exception ex) { Log("PA (" + d + ") didn't answer: " + ex.Message); }
+            _paNext = DateTime.MinValue;
+            _h.StateChanged();
         }
 
         /// <summary>Back-off step and timing for the automatic power back-off.</summary>
@@ -914,6 +1050,21 @@ namespace DatvTx.Core
 
             string pw = _pttWaitText;
             if (Running && _pttWait != null) r.Warning = pw ?? "PTT waiting for the radio...";
+            if (!double.IsNaN(dbb)) _lastDbb = dbb;
+
+            // Guide variables (%TIME%, %CPU%...): refreshed every 10 s while it goes out
+            if (Running && EitWanted && (EitVariables.HasVariables(S.EitText) || EitVariables.HasVariables(S.EitTitle)) && DateTime.UtcNow >= _guideRefreshAt)
+            {
+                _guideRefreshAt = DateTime.UtcNow.AddSeconds(10);
+                ApplyGuide();
+            }
+
+            LevelStep(dbb);
+            PaPoll();
+            r.PaShown = S.PaTasmota > 0 && Tasmota.Get(S, S.PaTasmota) != null;
+            r.PaOn = _paOn; r.PaText = _paText;
+            r.LevelOn = LevelOn;
+
             // Time-out timer
             double? left = TimeOutLeftSeconds;
             if (left.HasValue)

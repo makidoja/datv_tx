@@ -1,3 +1,15 @@
+## DATV-TX v1.8.7
+
+### New (ideas from DG7NDV's version)
+- **EIT tab** for the programme guide: title and text, SEND / UPDATE live on air, a tick to switch it off, saved texts to
+  switch between, and **%VARIABLES%** filled in as it goes out (time, callsign, locator, frequency, profile, codec, power,
+  beacon level, radio temperature, PC CPU, time on air...), refreshed every 10 s. GUIDE opens it.
+- **LEVEL** (TRANSMIT panel): brings your signal to a set level against the QO-100 beacon and holds it there.
+  Settings → Station → *Level target (dBb)*, -1.0 by default (at 500 kS the BATC monitor can show over power from
+  about -0.8 dBb). MQTT `cmd/level`.
+- **Tasmota relays and plugs** as outputs (up to 4, over the network), and a **PA button** in the TRANSMIT panel to
+  switch the PA's Tasmota by hand, showing its power and voltage from an energy-monitoring plug.
+
 ## DATV-TX v1.8.6
 
 ### New

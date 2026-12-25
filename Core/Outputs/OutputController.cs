@@ -9,7 +9,7 @@ namespace DatvTx.Core.Outputs
     /// <summary>One switchable output (a relay or an Arduino pin) and when it is on.</summary>
     public class OutputRule
     {
-        /// <summary>"relay1".."relay8" (USB HID relay board) or "ard2".."ard5" (Arduino digital pin).</summary>
+        /// <summary>"relay1".."relay8" (USB HID relay board), "ard2".."ard5" (Arduino digital pin) or "tas1".."tas4" (Tasmota).</summary>
         public string Channel { get; set; } = "";
         /// <summary>On from START until STOP.</summary>
         public bool Start { get; set; }
@@ -127,6 +127,16 @@ namespace DatvTx.Core.Outputs
             // If switching off fails the amplifier may still be on: say so loudly.
             try { if (_relay != null) _relay.AllOff(); } catch (Exception ex) { _log("WARNING: could not switch the relay board off (" + ex.Message + ") - check your amplifier is off."); }
             try { if (_arduino != null) _arduino.AllOff(); } catch (Exception ex) { _log("WARNING: could not switch the Arduino outputs off (" + ex.Message + ") - they go off by themselves after 5 s without DATV-TX."); }
+            // Tasmota outputs that were switched on: off now, waiting up to 3 s each (closing must not leave a PA on)
+            List<string> tasOn;
+            lock (_lock) tasOn = _state.Where(k => k.Value && k.Key.StartsWith("tas", StringComparison.Ordinal)).Select(k => k.Key).ToList();
+            foreach (var ch in tasOn)
+            {
+                var d = Tasmota.Get(_s, int.Parse(ch.Substring(3)));
+                if (d == null) continue;
+                try { Tasmota.SetAsync(_s, d, false).Wait(3500); }
+                catch (Exception ex) { _log("WARNING: could not switch " + Name(ch) + " (" + d + ") off (" + ex.Message + ") - check your amplifier is off."); }
+            }
             lock (_lock) foreach (var k in _state.Keys.ToList()) _state[k] = false;
         }
 
@@ -162,6 +172,23 @@ namespace DatvTx.Core.Outputs
                         if (_arduino == null) continue;
                         _arduino.Set(int.Parse(c.Key.Substring(3)), c.Value);
                     }
+                    else if (c.Key.StartsWith("tas", StringComparison.Ordinal))
+                    {
+                        var d = Tasmota.Get(_s, int.Parse(c.Key.Substring(3)));
+                        if (d == null) { _log("Outputs: " + Name(c.Key) + " is ticked but no Tasmota device " + c.Key.Substring(3) + " is set (OUTPUTS tab)."); continue; }
+                        string nm = Name(c.Key); bool val = c.Value; string w = why;
+                        // over the network: don't hold up START / PTT, report when it answers
+                        Task.Run(async () =>
+                        {
+                            try
+                            {
+                                var st = await Tasmota.SetAsync(_s, d, val);
+                                _log("Outputs: " + nm + " (" + d + ")" + (val ? " ON" : " off") + " (" + w + ")" + (st.HasValue && st.Value != val ? " - but it reports " + (st.Value ? "ON" : "off") : ""));
+                            }
+                            catch (Exception ex) { _log("Outputs: " + nm + " (" + d + ") didn't answer: " + ex.Message + (val ? "" : " - check your amplifier is off.")); }
+                        });
+                        continue;
+                    }
                     _log("Outputs: " + Name(c.Key) + (c.Value ? " ON" : " off") + " (" + why + ")");
                 }
                 catch (Exception ex)
@@ -176,6 +203,7 @@ namespace DatvTx.Core.Outputs
         {
             if (channel.StartsWith("relay", StringComparison.Ordinal)) return "relay " + channel.Substring(5);
             if (channel.StartsWith("ard", StringComparison.Ordinal)) return "Arduino D" + channel.Substring(3);
+            if (channel.StartsWith("tas", StringComparison.Ordinal)) return "Tasmota " + channel.Substring(3);
             return channel;
         }
 

@@ -201,6 +201,11 @@ Use an attenuator if you need less power. The ends can be changed in the radio's
   <li><b>Automatic power back-off</b> (Settings → Station, off by default): on QO-100, if your signal stays at OVER POWER
   (-0.5 dBb or more against the beacon) for 5 s, the power is turned down 0.5 dB, and again every 5 s, until it is back in the amber.
   Each step is in the log. It only ever turns the power down.</li>
+  <li><b>LEVEL</b> (beside the level box in the TRANSMIT panel): brings your signal to <b>Level target (dBb)</b> (Settings → Station,
+  -1.0 by default) against the QO-100 beacon and holds it there while on air: the power moves a step every 4 s (up to 1 dB at a time,
+  then 0.25 dB), never above the radio's power limit, and the log says when the level is reached. The button lights while it's on;
+  press again to stop. At 500 kS the BATC wideband monitor can show over power from about -0.8 dBb, so -1.0 is a safe target.
+  MQTT: <code>cmd/level on|off</code>. Idea from DG7NDV.</li>
 </ul>
 
 <h2 id="frequency">Frequency, fine tune and correction</h2>
@@ -280,6 +285,12 @@ sudo udevadm control --reload-rules</pre>
 (e.g. COM5 or /dev/ttyUSB0). Outputs are D2–D5; set <code>ACTIVE_LOW</code> in the sketch for relay modules that switch on a low input.
 The pins go off by themselves if DATV-TX stops talking to the Arduino for 5 seconds. On Linux your user needs to be in the <code>dialout</code> group.</p>
 <p><b>Pluto</b>: with F5OEO firmware the Pluto switches its own GPO0 pin with PTT; nothing needs setting here.</p>
+<p><b>Tasmota</b> Wi-Fi relays and smart plugs (Sonoff, Shelly with Tasmota, etc.): list up to four in <b>Tasmota devices</b>, comma separated,
+as <code>IP</code> or <code>IP:relay</code> for boards with several relays (e.g. <code>192.168.1.50, 192.168.1.51:2</code>). They are
+<b>Tasmota 1–4</b> in the list and switch like the other outputs, over the network. If your devices have a web password, put it in
+Settings → Remote control (Tasmota user / password).</p>
+<p><b>PA button</b>: choose which Tasmota switches your PA. A <b>PA</b> button then appears in the TRANSMIT panel to switch it by hand
+(green when on), and a plug with energy monitoring shows its power and voltage beside it (e.g. 394 W · 229 V), read every 3 s. Idea from DG7NDV.</p>
 
 <h2 id="remote">Remote control (MQTT)</h2>
 <p>DATV-TX can connect to an MQTT broker so other programs (Node-RED, Home Assistant, a script, another PC) can see what it is doing
@@ -306,6 +317,7 @@ To reach it from other PCs, Mosquitto 2 needs a <code>listener 1883</code> line 
   <tr><td><code>cmd/radio</code></td><td>a radio name from the RADIOS tab (while stopped)</td><td>no</td></tr>
   <tr><td><code>cmd/monitor</code></td><td><code>on</code>, <code>off</code> or <code>toggle</code> (after START; plays on the DATV-TX PC)</td><td>no</td></tr>
   <tr><td><code>cmd/substream</code></td><td><code>on</code>, <code>off</code> or <code>toggle</code> (after START)</td><td>no</td></tr>
+  <tr><td><code>cmd/level</code></td><td><code>on</code>, <code>off</code> or <code>toggle</code>: bring to the level target</td><td>yes</td></tr>
   <tr><td><code>cmd/guide</code></td><td>the programme guide text, or <code>title|text</code>; empty = guide off. Live while on air</td><td>no</td></tr>
   <tr><td><code>cmd/power</code></td><td>dB, e.g. <code>-20</code></td><td>yes</td></tr>
 </table>
@@ -315,9 +327,17 @@ anyone who can publish to it can key your transmitter.</p>
 
 <h2 id="guide">Programme guide (EIT)</h2>
 <p>DATV-TX can send a programme guide entry with the picture: a title and a longer text, plus the time. Receivers that read
-it show it: OpenTuner shows the text as <b>TELE</b>, and DATV-OT and set-top boxes in their programme guide. Set it with the
-<b>GUIDE</b> button at the top (title and text, up to 1500 characters): <b>SEND</b> changes it straight away, on air too
-(Settings is locked while transmitting), and GUIDE lights green while a guide is set. It is also in Settings → Station
+it show it: OpenTuner shows the text as <b>TELE</b>, and DATV-OT and set-top boxes in their programme guide. Set it on the
+<b>EIT</b> tab (the <b>GUIDE</b> button at the top opens it; in the compact view it opens a small window): title and text (up to 1500
+characters), <b>SEND / UPDATE</b> puts it in the stream straight away, on air too, and GUIDE lights green while a guide is set.
+The tick turns the guide off without losing the text. <b>Saved texts</b> keeps texts to switch between.</p>
+<p><b>Variables</b> in % signs are filled in as it goes out and refreshed every 10 s on air, e.g. <code>%CALL% on %FREQ% MHz, %PROFILE%,
+%CPU% CPU, on air %ONAIR%</code>. The EIT tab lists them all with their values now: the time (<code>%TIME%</code>, <code>%TIMES%</code>,
+<code>%UTC%</code>, <code>%DATE%</code>), <code>%CALL%</code>, <code>%LOC%</code>, the transmission (<code>%FREQ%</code>, <code>%DOWN%</code>,
+<code>%STD%</code>, <code>%MOD%</code>, <code>%SR%</code>, <code>%FEC%</code>, <code>%PROFILE%</code>, <code>%CODEC%</code>, <code>%SIZE%</code>,
+<code>%FPS%</code>), <code>%GAIN%</code>, <code>%DBB%</code>, the radio's <code>%TEMP%</code>, the PC's <code>%CPU%</code>, and
+<code>%ONAIR%</code> / <code>%UPTIME%</code>. (Variables idea from DG7NDV.)</p>
+<p> It is also in Settings → Station
 (<b>Guide title / Guide text</b>), and MQTT <code>cmd/guide</code> changes it live. With only a text, your callsign is the title. Leave both blank for no guide.</p>
 <ul>
   <li>The guide goes in the space of the stream's padding (null packets), so the bitrate doesn't change. If the encoder leaves no

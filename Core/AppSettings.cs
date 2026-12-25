@@ -53,6 +53,9 @@ namespace DatvTx.Core
         [Category("1 Station"), DisplayName("Time-out timer (minutes)"), Description("PTT goes off by itself after this many minutes on air, with a countdown under the traffic light in the last minute (press PTT again to carry on). A safety net if the station is left on air. 0 = off.")]
         public double TimeOutMinutes { get; set; } = 0;
 
+        [Category("1 Station"), DisplayName("Level target (dBb)"), Description("LEVEL in the TRANSMIT panel brings your signal to this level against the QO-100 beacon and holds it there. -1.0 is a safe start: at 500 kS the BATC wideband monitor can show over power from about -0.8 dBb.")]
+        public double LevelTargetDbb { get; set; } = -1.0;
+
         [Category("1 Station"), DisplayName("Automatic power back-off"), Description("While on air on QO-100: if your signal stays at OVER POWER against the beacon (-0.5 dBb or more) for 5 s, the power is turned down 0.5 dB at a time (every 5 s) until it is back in the amber. Off by default.")]
         public bool AutoPowerBackOff { get; set; } = false;
 
@@ -227,6 +230,20 @@ namespace DatvTx.Core
         [Browsable(false)] public List<DatvTx.Core.Outputs.OutputRule> OutputRules { get; set; } = new List<DatvTx.Core.Outputs.OutputRule>();
         [Browsable(false)] public double OutputDelaySeconds { get; set; } = 3;
         [Browsable(false)] public string ArduinoPort { get; set; } = "";
+        /// <summary>Tasmota devices for outputs "tas1".."tas4": "IP" or "IP:relay", comma separated (OUTPUTS tab).</summary>
+        [Browsable(false)] public string TasmotaDevices { get; set; } = "";
+        /// <summary>Which Tasmota device (1-4) the PA button in the TRANSMIT panel switches and reads power from; 0 = none.</summary>
+        [Browsable(false)] public int PaTasmota { get; set; } = 0;
+
+        [Category("8 Remote control (MQTT)"), DisplayName("Tasmota user"), Description("Tasmota web password protection: the user name (usually admin). Blank password = none.")]
+        public string TasmotaUser { get; set; } = "admin";
+
+        [Category("8 Remote control (MQTT)"), DisplayName("Tasmota password"), Description("Tasmota web password, if your devices have one set. Blank = none.")]
+        public string TasmotaPassword { get; set; } = "";
+
+        // ---- programme guide (EIT tab)
+        [Browsable(false)] public bool EitEnabled { get; set; } = true;
+        [Browsable(false)] public List<string> EitSaved { get; set; } = new List<string>();
 
         [Category("5 Encoder"), DisplayName("Monitor port"), Description("Local UDP port the MONITOR STREAM player listens on (on this PC).")]
         public int MonitorPort { get; set; } = 10101;
@@ -536,6 +553,7 @@ namespace DatvTx.Core
         {
             if (LastRun == null) LastRun = new TxParams();
             if (OutputRules == null) OutputRules = new List<DatvTx.Core.Outputs.OutputRule>();
+            if (EitSaved == null) EitSaved = new List<string>();
             MonitorVolume = Math.Max(0, Math.Min(100, MonitorVolume));
             if (Profiles == null) Profiles = new List<TxParams>();
             while (Profiles.Count < 3) Profiles.Add(null);

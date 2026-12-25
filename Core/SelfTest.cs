@@ -209,6 +209,25 @@ namespace DatvTx.Core
                 if (!rok) failures++;
                 log.AppendLine((rok ? "PASS " : "FAIL ") + "radio health line (queue, underflows, CC errors, temperature; red while rising)  " + rh.Text);
 
+                // EIT variables, Tasmota replies, bring-to-level steps
+                var vctx = new EitVariables.Context { S = new AppSettings { Callsign = "m0cke", Locator = "io92iq" }, P = new TxParams { TxFrequencyMHz = 2403.25, SymbolRateKs = 333, Fec = "2/3", Constellation = "qpsk", Codec = "libvvenc" }, GainDb = -12.5, Dbb = -1.04, Now = new DateTime(2026, 12, 25, 9, 5, 7) };
+                string vx = EitVariables.Expand("%CALL% %LOC% %PROFILE% %CODEC% %FREQ% %GAIN% %DBB% %TIMES% %NOPE%", vctx);
+                bool vok = vx == "M0CKE IO92iq 333KS QPSK 2/3 H.266 2403.250 -12.50 dB -1.0 dBb 09:05:07 %NOPE%";
+                var tl = DatvTx.Core.Outputs.Tasmota.Parse("192.168.1.50, http://10.0.0.7:2/ ,host.local;x:9");
+                bool tok = tl.Count == 3 && tl[0].Host == "192.168.1.50" && tl[0].Relay == 1 && tl[1].Host == "10.0.0.7" && tl[1].Relay == 2 && tl[2].Host == "host.local"
+                        && DatvTx.Core.Outputs.Tasmota.State("{\"POWER\":\"ON\"}", 1) == true && DatvTx.Core.Outputs.Tasmota.State("{\"POWER2\":\"OFF\"}", 2) == false
+                        && DatvTx.Core.Outputs.Tasmota.State("{}", 1) == null
+                        && DatvTx.Core.Outputs.Tasmota.Energy("{\"StatusSNS\":{\"ENERGY\":{\"Total\":1.2,\"Power\":394,\"Voltage\":229}}}").Item1 == 394
+                        && DatvTx.Core.Outputs.Tasmota.Energy("{\"StatusSNS\":{\"ENERGY\":{\"Power\":394,\"Voltage\":229}}}").Item2 == 229;
+                bool lok = TxController.LevelStepDb(-5, -1) == 1 && TxController.LevelStepDb(-1.6, -1) == 0.5 && TxController.LevelStepDb(-1.1, -1) == 0
+                        && TxController.LevelStepDb(-0.6, -1) == -0.5 && TxController.LevelStepDb(-1.3, -1) == 0.25 && TxController.LevelStepDb(double.NaN, -1) == 0;
+                if (!vok) failures++;
+                log.AppendLine((vok ? "PASS " : "FAIL ") + "guide variables  " + vx);
+                if (!tok) failures++;
+                log.AppendLine((tok ? "PASS " : "FAIL ") + "Tasmota device list and replies (power state, watts, volts)");
+                if (!lok) failures++;
+                log.AppendLine((lok ? "PASS " : "FAIL ") + "bring-to-level steps towards the target");
+
                 bool orate = TxController.IsOverRate(440, 416) && !TxController.IsOverRate(436, 416) && !TxController.IsOverRate(double.NaN, 416) && !TxController.IsOverRate(500, 0);
                 if (!orate) failures++;
                 log.AppendLine((orate ? "PASS " : "FAIL ") + "encoder over channel rate (> 5 %)");
@@ -315,6 +334,7 @@ namespace DatvTx.Core
 
             failures += Pluto0303MockTest(log);
             failures += RelayTest(log);
+            failures += TasmotaTest(log);
             failures += RemoteMqttTest(log);
             failures += SubStreamTest(s, log);
             failures += RadioProfilesTest(log);
@@ -951,6 +971,65 @@ namespace DatvTx.Core
             catch (Exception ex) { Check(false, "test crashed: " + ex.Message); }
             finally { try { server.StopAsync(new MQTTnet.Server.MqttServerStopOptions()).Wait(2000); } catch { } try { server.Dispose(); } catch { } }
             return fail;
+        }
+
+        /// <summary>A Tasmota output switched by the output controller, against a pretend Tasmota on localhost.</summary>
+        private static int TasmotaTest(System.Text.StringBuilder log)
+        {
+            var got = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            try
+            {
+                listener.Start();
+                int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+                bool stop = false;
+                var server = new System.Threading.Thread(() =>
+                {
+                    while (!stop)
+                    {
+                        try
+                        {
+                            using (var c = listener.AcceptTcpClient())
+                            using (var st = c.GetStream())
+                            {
+                                var buf = new byte[4096];
+                                int n = st.Read(buf, 0, buf.Length);
+                                string req = Encoding.ASCII.GetString(buf, 0, n);
+                                string line = req.Split('\n')[0];
+                                got.Enqueue(Uri.UnescapeDataString(line));
+                                string body = line.Contains("Off") ? "{\"POWER1\":\"OFF\"}" : "{\"POWER1\":\"ON\"}";
+                                byte[] resp = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + body.Length + "\r\nConnection: close\r\n\r\n" + body);
+                                st.Write(resp, 0, resp.Length);
+                            }
+                        }
+                        catch { if (stop) return; }
+                    }
+                }) { IsBackground = true };
+                server.Start();
+
+                var s = new AppSettings();
+                s.Normalise();
+                s.TasmotaDevices = "127.0.0.1:" + port;
+                s.OutputRules = new List<DatvTx.Core.Outputs.OutputRule> { new DatvTx.Core.Outputs.OutputRule { Channel = "tas1", Ptt = true } };
+                var lines = new List<string>();
+                var oc = new DatvTx.Core.Outputs.OutputController(s, l => { lock (lines) lines.Add(l); });
+                oc.OnStart();
+                oc.OnPtt(true);
+                for (int i = 0; i < 40 && got.Count < 1; i++) System.Threading.Thread.Sleep(100);
+                oc.OnPtt(false);
+                for (int i = 0; i < 40 && got.Count < 2; i++) System.Threading.Thread.Sleep(100);
+                var all = got.ToArray();
+                bool ok = all.Length >= 2 && all[0].Contains("cmnd=Power1 On") && all[1].Contains("cmnd=Power1 Off");
+                // the PA reading
+                var e = DatvTx.Core.Outputs.Tasmota.GetAsync(s, DatvTx.Core.Outputs.Tasmota.Get(s, 1)).Result;
+                ok &= e == false || e == true;
+                stop = true;
+                oc.Dispose();
+                log.AppendLine((ok ? "PASS" : "FAIL") + " Tasmota output: PTT on / off reach the device (" + string.Join(" | ", all.Select(x => x.Replace("GET ", "").Replace(" HTTP/1.1", "").Trim())) + ")");
+                return ok ? 0 : 1;
+            }
+            catch (Exception ex) { log.AppendLine("FAIL Tasmota output: " + ex.Message); return 1; }
+            finally { try { listener.Stop(); } catch { } }
         }
 
         private static int RelayTest(System.Text.StringBuilder log)

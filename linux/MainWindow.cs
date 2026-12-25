@@ -106,6 +106,9 @@ namespace DatvTx.LinuxUi
         private EditCombo _cmbSr, _cmbFreq;
         private CheckBox _chkPilots, _chkSmooth;
         private NumericUpDown _numDGain, _numFine;
+        private Button _btnLevel, _btnPa;
+        private TextBlock _lblPa;
+        private StackPanel _paRow;
         private Button _btnTestEnc;
         private System.Threading.CancellationTokenSource _encTest;
         private DispatcherTimer _fineTimer;
@@ -386,6 +389,8 @@ namespace DatvTx.LinuxUi
             AddTab(strip, host, "SOURCE", BuildSourcePage());
             AddTab(strip, host, "MEMORIES", BuildMemoriesPage());
             AddTab(strip, host, "STATUS", BuildStatusPage());
+            _eitTab = _tabButtons.Count;
+            AddTab(strip, host, "EIT", BuildEitPage());
             AddTab(strip, host, "OUTPUTS", BuildOutputsPage());
             _expertTab = _tabButtons.Count;
             AddTab(strip, host, "EXPERT", BuildExpertPage());
@@ -841,7 +846,129 @@ namespace DatvTx.LinuxUi
         }
 
 
-        private static readonly string[] OutputChannels = { "relay1", "relay2", "relay3", "relay4", "relay5", "relay6", "relay7", "relay8", "ard2", "ard3", "ard4", "ard5" };
+        private static readonly string[] OutputChannels = { "relay1", "relay2", "relay3", "relay4", "relay5", "relay6", "relay7", "relay8", "ard2", "ard3", "ard4", "ard5", "tas1", "tas2", "tas3", "tas4" };
+
+        // ================================================================== EIT tab (programme guide)
+
+        private TextBox _txtEitTitle, _txtEitText, _txtEitVars;
+        private CheckBox _chkEit;
+        private ComboBox _cmbEitSaved;
+        private TextBlock _lblEitPreview, _lblEitSent;
+        private DispatcherTimer _eitTimer;
+        private int _eitTab;
+        private Control _eitPage;
+
+        /// <summary>EIT: the programme guide text sent in the stream, with %NAME% variables and saved texts (idea from DG7NDV).</summary>
+        private Control BuildEitPage()
+        {
+            var top = new LTheme.FieldGrid(110);
+            _chkEit = LTheme.Check("Send the guide in the stream (title, text and the time)");
+            _chkEit.IsChecked = _s.EitEnabled;
+            _chkEit.IsCheckedChanged += (o, e) => { _s.EitEnabled = _chkEit.IsChecked == true; SaveSettings(); _c.SetGuide(_s.EitTitle, _s.EitText); UpdateEitPreview(); ShowGuideState(); };
+            top.Add("", _chkEit);
+
+            _txtEitTitle = LTheme.TextBox();
+            _txtEitTitle.Text = _s.EitTitle ?? "";
+            _txtEitTitle.TextChanged += (o, e) => UpdateEitPreview();
+            top.Add("Title", _txtEitTitle);
+
+            _txtEitText = LTheme.TextBox();
+            _txtEitText.AcceptsReturn = true; _txtEitText.TextWrapping = TextWrapping.Wrap; _txtEitText.MaxLength = EitInserter.MaxText;
+            _txtEitText.Height = 84; _txtEitText.VerticalContentAlignment = VerticalAlignment.Top;
+            _txtEitText.Text = _s.EitText ?? "";
+            _txtEitText.TextChanged += (o, e) => UpdateEitPreview();
+            top.Add("Text", _txtEitText, 92);
+
+            var send = LTheme.Button("SEND / UPDATE", true); send.Width = 140;
+            var clear = LTheme.Button("CLEAR"); clear.Width = 90; clear.Margin = new Thickness(6, 0, 0, 0);
+            send.Click += (o, e) => SendEit();
+            clear.Click += (o, e) => { _txtEitTitle.Text = ""; _txtEitText.Text = ""; SendEit(); };
+            var btns = new StackPanel { Orientation = Orientation.Horizontal };
+            btns.Children.Add(send); btns.Children.Add(clear);
+            top.Add("", btns, 40);
+
+            _lblEitPreview = LTheme.Label("", 12);
+            _lblEitPreview.TextTrimming = TextTrimming.CharacterEllipsis; _lblEitPreview.VerticalAlignment = VerticalAlignment.Center;
+            top.Add("Goes out as", _lblEitPreview, 28);
+            _lblEitSent = LTheme.Label("", 11.5, false, LTheme.Muted);
+            _lblEitSent.VerticalAlignment = VerticalAlignment.Center;
+            top.Add("", _lblEitSent, 24);
+
+            _cmbEitSaved = LTheme.Combo();
+            var save = LTheme.Button("SAVE TEXT"); save.Width = 100; save.Margin = new Thickness(6, 0, 0, 0);
+            var remove = LTheme.Button("REMOVE"); remove.Width = 90; remove.Margin = new Thickness(6, 0, 0, 0);
+            save.Click += (o, e) =>
+            {
+                string txt = (_txtEitText.Text ?? "").Trim();
+                if (txt.Length == 0) return;
+                if (_s.EitSaved == null) _s.EitSaved = new List<string>();
+                if (!_s.EitSaved.Contains(txt)) { _s.EitSaved.Add(txt); SaveSettings(); }
+                FillEitSaved(txt);
+            };
+            remove.Click += (o, e) =>
+            {
+                var sel = _cmbEitSaved.SelectedItem as string;
+                if (sel == null || _s.EitSaved == null) return;
+                _s.EitSaved.Remove(sel); SaveSettings(); FillEitSaved(null);
+            };
+            _cmbEitSaved.SelectionChanged += (o, e) => { var sel = _cmbEitSaved.SelectedItem as string; if (sel != null) _txtEitText.Text = sel; };
+            var savedRow = new DockPanel { LastChildFill = true };
+            DockPanel.SetDock(remove, Dock.Right); DockPanel.SetDock(save, Dock.Right);
+            savedRow.Children.Add(remove); savedRow.Children.Add(save); savedRow.Children.Add(_cmbEitSaved);
+            _cmbEitSaved.HorizontalAlignment = HorizontalAlignment.Stretch;
+            top.Add("Saved texts", savedRow);
+            FillEitSaved(null);
+
+            var hint = LTheme.Label("Variables (in % signs, refreshed every 10 s on air). The guide isn't in the picture: receivers show it (OpenTuner as TELE, set-top boxes in their guide). It needs a radio fed over UDP (Pluto, Tezuka, Portsdown).", 11, false, LTheme.Muted);
+            hint.TextWrapping = TextWrapping.Wrap; hint.Margin = new Thickness(0, 8, 0, 4);
+            _txtEitVars = new TextBox { IsReadOnly = true, AcceptsReturn = true, FontFamily = new FontFamily("monospace"), FontSize = 11.5,
+                                        Background = LTheme.B(LTheme.Surface2), Foreground = LTheme.B(LTheme.Muted), BorderThickness = new Thickness(0), MinHeight = 200 };
+
+            var page = new StackPanel();
+            page.Children.Add(GroupTitle("PROGRAMME GUIDE (EIT)"));
+            page.Children.Add(top.Grid);
+            page.Children.Add(hint);
+            page.Children.Add(_txtEitVars);
+            var sv = new ScrollViewer { Content = page };
+            _eitPage = sv;
+
+            _eitTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _eitTimer.Tick += (o, e) => { if (sv.IsEffectivelyVisible) UpdateEitPreview(); };
+            _eitTimer.Start();
+            UpdateEitPreview();
+            return sv;
+        }
+
+        private void FillEitSaved(string select)
+        {
+            _cmbEitSaved.Items.Clear();
+            foreach (var x in _s.EitSaved ?? new List<string>()) _cmbEitSaved.Items.Add(x);
+            if (select != null) _cmbEitSaved.SelectedItem = select;
+        }
+
+        private void SendEit()
+        {
+            _c.SetGuide(_txtEitTitle.Text ?? "", _txtEitText.Text ?? "");
+            SaveSettings();
+            _lblEitSent.Text = _c.EitWanted ? "Sent " + DateTime.Now.ToString("HH:mm:ss", Inv) + (_running ? "" : " (goes out with START)") : "Guide off";
+            AppendLog(_c.EitWanted ? "Guide: " + _c.GuideTextNow() : "Guide off.");
+            UpdateEitPreview();
+            ShowGuideState();
+        }
+
+        private void UpdateEitPreview()
+        {
+            if (_lblEitPreview == null) return;
+            var ctx = _c.GuideContext();
+            string tt = (_txtEitTitle.Text ?? "").Trim();
+            string title = tt.Length == 0 ? (_s.Callsign ?? "").Trim().ToUpperInvariant() : EitVariables.Expand(tt, ctx);
+            string text = EitVariables.Expand(_txtEitText.Text ?? "", ctx).Replace("\r", "").Replace("\n", " / ");
+            _lblEitPreview.Text = _chkEit.IsChecked != true ? "(guide off)" : (title + (text.Length > 0 ? "  -  " + text : ""));
+            var sb = new System.Text.StringBuilder();
+            foreach (var v in EitVariables.All(ctx)) sb.AppendLine(string.Format(Inv, "{0,-10} {1,-24} {2}", "%" + v.Item1 + "%", v.Item3, v.Item2));
+            string vars = sb.ToString();
+            if (_txtEitVars.Text != vars) _txtEitVars.Text = vars;
+        }
 
         private DatvTx.Core.Outputs.OutputRule Rule(string channel)
         {
@@ -872,6 +999,24 @@ namespace DatvTx.LinuxUi
                 if (!_running) Outputs.Reset();
             };
             top.Add("Arduino port", port);
+
+            var tas = LTheme.TextBox();
+            tas.Text = _s.TasmotaDevices ?? "";
+            ToolTip.SetTip(tas, "Up to 4 Tasmota relays / smart plugs, comma separated: IP, or IP:relay for multi-relay boards. They are Tasmota 1-4 below.");
+            tas.LostFocus += (o, e) =>
+            {
+                if ((_s.TasmotaDevices ?? "") == (tas.Text ?? "").Trim()) return;
+                _s.TasmotaDevices = (tas.Text ?? "").Trim(); SaveSettings();
+                if (!_running) Outputs.Reset();
+            };
+            top.Add("Tasmota devices", tas);
+
+            var pa = LTheme.Combo();
+            foreach (var x in new[] { "none", "Tasmota 1", "Tasmota 2", "Tasmota 3", "Tasmota 4" }) pa.Items.Add(x);
+            pa.SelectedIndex = Math.Max(0, Math.Min(4, _s.PaTasmota));
+            pa.SelectionChanged += (o, e) => { _s.PaTasmota = Math.Max(0, pa.SelectedIndex); SaveSettings(); };
+            ToolTip.SetTip(pa, "Which Tasmota the PA button in the TRANSMIT panel switches; a plug with energy monitoring also shows power and voltage there.");
+            top.Add("PA button", pa);
 
             var hw = LTheme.Label("Press CHECK to look for a USB relay board.", 11.5, false, LTheme.Muted);
             hw.VerticalAlignment = VerticalAlignment.Center;
@@ -915,7 +1060,8 @@ namespace DatvTx.LinuxUi
                 "Each output is on while any ticked condition holds: START (from START to STOP), DELAYED (from START + the delay, e.g. a PA after the relays " +
                 "have changed over) and PTT. At STOP the PTT and DELAYED outputs go off first, the START outputs a second later; all go off when DATV-TX closes.\n" +
                 "Relays: USB HID relay boards (USBRelay1/2/4/8); Linux needs a udev rule for access (see HELP). Arduino: load Arduino/DATV-TX-Outputs/DATV-TX-Outputs.ino " +
-                "from the program folder; D2-D5 go off by themselves if DATV-TX stops talking to it. A Pluto with F5OEO firmware switches its GPO0 pin with PTT on its own.", 11);
+                "from the program folder; D2-D5 go off by themselves if DATV-TX stops talking to it. A Pluto with F5OEO firmware switches its GPO0 pin with PTT on its own.\n" +
+                "Tasmota: Wi-Fi relays and smart plugs with Tasmota firmware, switched over the network (a password goes in Settings → Remote control).", 11);
             note.TextWrapping = TextWrapping.Wrap;
             note.Margin = new Thickness(0, 10, 0, 0);
 
@@ -985,7 +1131,13 @@ namespace DatvTx.LinuxUi
 
             _lblDbb = LTheme.Label("", 13.5, true);
             _dbbBox = new Border { Background = LTheme.B(LTheme.Surface2), CornerRadius = new CornerRadius(LTheme.Radius), BorderBrush = LTheme.B(LTheme.SoftBorder), BorderThickness = new Thickness(1), Padding = new Thickness(6, 4), Child = _lblDbb, Margin = new Thickness(0, 2, 0, 6) };
-            stack.Children.Add(_dbbBox);
+            _btnLevel = LTheme.Button("LEVEL"); _btnLevel.Width = 70; _btnLevel.Margin = new Thickness(6, 2, 0, 6);
+            ToolTip.SetTip(_btnLevel, "Bring the signal to the level target against the beacon (Settings → Station → Level target) and hold it there while on air.");
+            _btnLevel.Click += (s, e) => { _c.SetLevel(!_c.LevelOn); UpdateLevelButton(); };
+            var dbbRow = new DockPanel { LastChildFill = true };
+            DockPanel.SetDock(_btnLevel, Dock.Right);
+            dbbRow.Children.Add(_btnLevel); dbbRow.Children.Add(_dbbBox);
+            stack.Children.Add(dbbRow);
 
             stack.Children.Add(LTheme.Label("TRANSMISSION", 11.5, true));
             _light = new TrafficLightView { Margin = new Thickness(0, 4, 0, 0), Height = 52, ShowWarningText = false };
@@ -1007,6 +1159,14 @@ namespace DatvTx.LinuxUi
             _lblHealth.TextWrapping = TextWrapping.NoWrap;
             _lblHealth.TextTrimming = TextTrimming.CharacterEllipsis;
             stack.Children.Add(_lblHealth);
+            _btnPa = LTheme.Button("PA"); _btnPa.Width = 96;
+            ToolTip.SetTip(_btnPa, "Switch the PA's Tasmota plug / relay on or off by hand (OUTPUTS tab).");
+            _btnPa.Click += async (s, e) => await _c.PaToggleAsync();
+            _lblPa = LTheme.Label("", 13, true);
+            _lblPa.VerticalAlignment = VerticalAlignment.Center; _lblPa.Margin = new Thickness(10, 0, 0, 0);
+            _paRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 4), IsVisible = false };
+            _paRow.Children.Add(_btnPa); _paRow.Children.Add(_lblPa);
+            stack.Children.Add(_paRow);
 
             _btnStart = LTheme.Button("START", true);
             _btnStart.FontSize = 17; _btnStart.Height = 46; _btnStart.Margin = new Thickness(0, 4);
@@ -1646,6 +1806,15 @@ namespace DatvTx.LinuxUi
                 _lblStats.Text = r.StatsText;
                 _lblStats.Foreground = r.OverRate ? LTheme.B(Color.FromRgb(255, 80, 80)) : LTheme.B(r.Slow ? LTheme.Amber : LTheme.Muted);
             }
+            if (_paRow.IsVisible != r.PaShown) _paRow.IsVisible = r.PaShown;
+            if (r.PaShown)
+            {
+                string pt = "PA " + (r.PaOn == true ? "ON" : r.PaOn == false ? "off" : "?");
+                if (!Equals(_btnPa.Content, pt)) _btnPa.Content = pt;
+                LTheme.Paint(_btnPa, r.PaOn == true ? LTheme.GreenFill : LTheme.Surface2, r.PaOn == true ? LTheme.GreenBorder : LTheme.Border);
+                if (_lblPa.Text != (r.PaText ?? "")) _lblPa.Text = r.PaText ?? "";
+            }
+            UpdateLevelButton();
             _lblHealth.Text = r.HealthText ?? "";
             _lblHealth.Foreground = LTheme.B(r.HealthBad ? Color.FromRgb(255, 80, 80) : LTheme.Muted);
             _lblStatus.Text = r.StatusText;
@@ -1701,6 +1870,8 @@ namespace DatvTx.LinuxUi
         /// <summary>GUIDE: edit the programme guide; it goes into the stream at once (on air) and is saved.</summary>
         private async Task EditGuide()
         {
+            // full window: the EIT tab (variables, saved texts); compact view: the small dialog
+            if (!_compact) { SelectTab(_eitTab); return; }
             var w = new GuideWindow(_s.EitTitle, _s.EitText, (_s.Callsign ?? "").Trim().ToUpperInvariant());
             await w.ShowDialog(this);
             if (!w.Sent) return;
@@ -1708,6 +1879,14 @@ namespace DatvTx.LinuxUi
             try { _c.SaveSettings(); } catch (Exception ex) { AppendLog("Could not save settings: " + ex.Message); }
             AppendLog(_c.EitWanted ? "Programme guide set: \"" + (w.GuideTitle.Length > 0 ? w.GuideTitle : _s.Callsign) + "\"" + (_running ? " (on air now)." : " (sent from the next START).") : "Programme guide off.");
             ShowGuideState();
+            if (_txtEitTitle != null) { _txtEitTitle.Text = _s.EitTitle ?? ""; _txtEitText.Text = _s.EitText ?? ""; }
+        }
+
+        private void UpdateLevelButton()
+        {
+            if (_btnLevel == null) return;
+            bool on = _c.LevelOn;
+            LTheme.Paint(_btnLevel, on ? LTheme.Accent : LTheme.Surface2, on ? LTheme.Accent : LTheme.Border);
         }
 
         /// <summary>GUIDE lights while a guide is set.</summary>
