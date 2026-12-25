@@ -181,7 +181,7 @@ namespace DatvTx.Core
             {
                 case "h264_nvenc":
                 case "hevc_nvenc":
-                    a.Add("-preset " + (string.IsNullOrWhiteSpace(s.PresetHard) ? Codecs.NvencPreset(preset) : s.PresetHard.Trim()) + " -r " + fps + " -rc-lookahead 10 -no-scenecut 1 -zerolatency 1 -b_ref_mode 0 -bf 0");
+                    a.Add("-preset " + Codecs.NvencPresetFor(s.PresetHard, preset) + " -r " + fps + " -rc-lookahead 10 -no-scenecut 1 -zerolatency 1 -b_ref_mode 0 -bf 0");
                     a.Add(shaping);
                     break;
                 case "libx264":
@@ -214,7 +214,7 @@ namespace DatvTx.Core
                 // AV1 goes in the transport stream like the other codecs (FFmpeg's form: private data PID 0x06, one
                 // temporal unit per PES, sequence header at each keyframe), which DH1RK's OpenTuner receives.
                 case "av1_nvenc":
-                    a.Add("-preset " + (string.IsNullOrWhiteSpace(s.PresetHard) ? Codecs.NvencPreset(preset) : s.PresetHard.Trim()) + " -r " + fps + " -rc-lookahead 10 -no-scenecut 1 -zerolatency 1 -bf 0");
+                    a.Add("-preset " + Codecs.NvencPresetFor(s.PresetHard, preset) + " -r " + fps + " -rc-lookahead 10 -no-scenecut 1 -zerolatency 1 -bf 0");
                     a.Add(shaping);
                     break;
                 case "libaom-av1":

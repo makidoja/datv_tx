@@ -275,7 +275,8 @@ namespace DatvTx.Core
         [Category("5 Encoder"), DisplayName("VVC preset")]
         public string PresetVvc { get; set; } = "faster";
 
-        [Category("5 Encoder"), DisplayName("NVIDIA preset"), Description("Blank = follow the Speed preset on the SOURCE tab (p1 fastest to p7 best). Or enter an NVENC preset such as p4 or slow.")]
+        [Category("5 Encoder"), DisplayName("NVIDIA preset"), Description("(follow Speed preset) = follow the Speed preset on the DVB tab. Or p1 (fastest) to p7 (best). Anything else is ignored.")]
+        [TypeConverter(typeof(NvencPresetConverter))]
         public string PresetHard { get; set; } = "";
 
         [Browsable(false)] // AV1 is now rate-controlled like the other codecs (TS bitrate), this is no longer used
@@ -554,6 +555,7 @@ namespace DatvTx.Core
             if (LastRun == null) LastRun = new TxParams();
             if (OutputRules == null) OutputRules = new List<DatvTx.Core.Outputs.OutputRule>();
             if (EitSaved == null) EitSaved = new List<string>();
+            PresetHard = Codecs.ValidNvencPreset(PresetHard) ?? "";
             MonitorVolume = Math.Max(0, Math.Min(100, MonitorVolume));
             if (Profiles == null) Profiles = new List<TxParams>();
             while (Profiles.Count < 3) Profiles.Add(null);
@@ -661,6 +663,29 @@ namespace DatvTx.Core
         public override StandardValuesCollection GetStandardValues(System.ComponentModel.ITypeDescriptorContext c)
         {
             return new StandardValuesCollection(new[] { "libx264", "h264_nvenc", "h264_qsv", "h264_amf", "libx265" });
+        }
+    }
+
+    /// <summary>NVIDIA preset: a list (blank = follow the Speed preset, p1-p7), so a stray value can't be typed in.</summary>
+    public sealed class NvencPresetConverter : System.ComponentModel.StringConverter
+    {
+        public const string Follow = "(follow Speed preset)";
+        public override bool GetStandardValuesSupported(System.ComponentModel.ITypeDescriptorContext c) { return true; }
+        public override bool GetStandardValuesExclusive(System.ComponentModel.ITypeDescriptorContext c) { return true; }
+        public override StandardValuesCollection GetStandardValues(System.ComponentModel.ITypeDescriptorContext c)
+        {
+            return new StandardValuesCollection(new[] { "", "p1", "p2", "p3", "p4", "p5", "p6", "p7" });
+        }
+        public override object ConvertTo(System.ComponentModel.ITypeDescriptorContext c, System.Globalization.CultureInfo culture, object value, Type destinationType)
+        {
+            if (destinationType == typeof(string) && string.IsNullOrEmpty(value as string)) return Follow;
+            return base.ConvertTo(c, culture, value, destinationType);
+        }
+        public override object ConvertFrom(System.ComponentModel.ITypeDescriptorContext c, System.Globalization.CultureInfo culture, object value)
+        {
+            var s = value as string;
+            if (s != null && (s == Follow || s.Trim().Length == 0)) return "";
+            return Codecs.ValidNvencPreset(s) ?? "";
         }
     }
 }

@@ -241,6 +241,21 @@ namespace DatvTx.Core
             return new[] { "p1", "p2", "p3", "p4", "p4", "p5", "p6" }[i];
         }
 
+        private static readonly string[] NvencNames = { "p1", "p2", "p3", "p4", "p5", "p6", "p7", "default", "slow", "medium", "fast", "hp", "hq", "bd", "ll", "llhq", "llhp", "lossless", "losslesshp" };
+
+        /// <summary>The NVIDIA preset if it is one NVENC knows (p1-p7 or the old names), else null.</summary>
+        public static string ValidNvencPreset(string p)
+        {
+            p = (p ?? "").Trim().ToLowerInvariant();
+            return System.Array.IndexOf(NvencNames, p) >= 0 ? p : null;
+        }
+
+        /// <summary>The preset to give NVENC: the NVIDIA preset setting if valid, else from the Speed preset.</summary>
+        public static string NvencPresetFor(string hard, string speedPreset)
+        {
+            return ValidNvencPreset(hard) ?? NvencPreset(speedPreset);
+        }
+
         /// <summary>AMD AMF has three quality levels instead of x264-style presets.</summary>
         public static string AmfQuality(string preset)
         {

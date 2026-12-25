@@ -1,3 +1,10 @@
+## DATV-TX v1.9.2
+
+### Fixed
+- **NVIDIA preset** (Settings → Encoder) is now a list: (follow Speed preset) or p1-p7. A stray value such as "True"
+  stopped NVENC from starting ("Error setting option preset"); anything that isn't a real preset is now ignored and an
+  existing bad value is cleared.
+
 ## DATV-TX v1.9.1
 
 ### Fixed

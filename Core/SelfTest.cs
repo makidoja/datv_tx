@@ -228,6 +228,11 @@ namespace DatvTx.Core
                 if (!lok) failures++;
                 log.AppendLine((lok ? "PASS " : "FAIL ") + "bring-to-level steps towards the target");
 
+                bool np = Codecs.NvencPresetFor("True", "veryfast") == Codecs.NvencPreset("veryfast") && Codecs.NvencPresetFor(" P6 ", "veryfast") == "p6" && Codecs.NvencPresetFor("", "veryfast") == Codecs.NvencPreset("veryfast")
+                       && (string)new NvencPresetConverter().ConvertFrom(null, null, "True") == "" && (string)new NvencPresetConverter().ConvertFrom(null, null, NvencPresetConverter.Follow) == "";
+                if (!np) failures++;
+                log.AppendLine((np ? "PASS " : "FAIL ") + "NVIDIA preset: only p1-p7 (or NVENC names) used, anything else follows the Speed preset");
+
                 bool orate = TxController.IsOverRate(440, 416) && !TxController.IsOverRate(436, 416) && !TxController.IsOverRate(double.NaN, 416) && !TxController.IsOverRate(500, 0);
                 if (!orate) failures++;
                 log.AppendLine((orate ? "PASS " : "FAIL ") + "encoder over channel rate (> 5 %)");
