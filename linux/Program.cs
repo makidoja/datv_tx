@@ -68,6 +68,8 @@ namespace DatvTx.LinuxUi
             main.SelectTabForScreenshot(1); Shot(main, "main-source");
             main.SelectTabForScreenshot(2); Shot(main, "main-memories");
             main.SelectTabForScreenshot(5); Shot(main, "main-eit");
+            main.SelectTabForScreenshot(6); Shot(main, "main-monitor");
+            main.SelectTabForScreenshot(7); Shot(main, "main-outputs");
             main.SelectTabForScreenshot(0);
             main.DemoOnAir(); Shot(main, "main-onair");
             main.ToggleCompactForScreenshot(); main.Width = 320; main.Height = 760; Shot(main, "compact");

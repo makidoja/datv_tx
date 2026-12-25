@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using DatvTx.Core;
 using System.Collections.Generic;
 using System.Drawing;
@@ -51,7 +51,11 @@ namespace DatvTx.UI
         private bool _onAir;
 
         private static int RowHeight { get { return Theme.S(9); } }
-        private const int Rows = 4;
+        private const int Rows = 5;       // DG7NDV: one more row at the bottom for narrow signals
+        private const int TopRow = 3;
+        private const int NarrowRow = -1;
+        // DG7NDV: in-between channels for 66 KS and below (channel n = 10492.50 + n x 0.25 MHz downlink)
+        private static readonly int[] NarrowChannels = { 6, 12, 18, 20, 22, 24, 26 };
 
         public QoSpectrum()
         {
@@ -70,6 +74,7 @@ namespace DatvTx.UI
                 _slots.Add(new Slot { Centre = f, Sr = 333, Row = 1 });
             for (double f = 10492.75; f <= 10499.25 + 1e-6; f += 0.25)
                 _slots.Add(new Slot { Centre = f, Sr = 125, Row = 0 });
+            foreach (int ch in NarrowChannels) _slots.Add(new Slot { Centre = 10492.50 + ch * 0.25, Sr = 66, Row = NarrowRow });
         }
 
         /// <summary>Marks the current transmit channel (uplink MHz) on the plot.</summary>
@@ -154,6 +159,16 @@ namespace DatvTx.UI
         }
 
         /// <summary>Mean FFT level over the central part of a signal (the flat top).</summary>
+        private static double PeakLevel(ushort[] d, double centreMHz, double halfMHz)
+        {
+            int a = Bin(d, centreMHz - halfMHz), b = Bin(d, centreMHz + halfMHz);
+            if (b < a) { int t = a; a = b; b = t; }
+            double first = 0, second = 0;
+            for (int i = a; i <= b; i++)
+                if (d[i] > first) { second = first; first = d[i]; } else if (d[i] > second) second = d[i];
+            return b > a ? (first + second) / 2 : first;
+        }
+
         private static double TopLevel(ushort[] d, double centreMHz, double widthMHz)
         {
             int a = Bin(d, centreMHz - widthMHz / 2), b = Bin(d, centreMHz + widthMHz / 2);
@@ -180,6 +195,9 @@ namespace DatvTx.UI
                 // middle half of the occupied bandwidth (at least ~3 bins)
                 double width = Math.Max(_txSr / 1000.0 * 0.5, 3 * SpanMHz / d.Length);
                 tx = TopLevel(d, _txDownlinkMHz, width);
+                // DG7NDV: a narrow signal is only a few bins wide and rarely sits exactly on the channel; averaging a
+                // fixed window takes in its flanks and reads several dB low. Use the two highest bins near the channel.
+                if (_txSr <= 125) tx = PeakLevel(d, _txDownlinkMHz, Math.Max(_txSr / 1000.0, 0.05));
                 bool beaconOk = beacon > noise + 3 * UnitsPerDb;
                 bool txVisible = tx > noise + 1.0 * UnitsPerDb;
                 if (beaconOk && txVisible) dbb = (tx - beacon) / UnitsPerDb;
@@ -214,7 +232,7 @@ namespace DatvTx.UI
         private Rectangle RowRect(int row)
         {
             var p = PlotRect;
-            int top = p.Bottom + Theme.S(4) + (Rows - 1 - row) * (RowHeight + 2);
+            int top = p.Bottom + Theme.S(4) + (TopRow - row) * (RowHeight + 2);
             return new Rectangle(p.Left, top, p.Width, RowHeight);
         }
 
@@ -224,6 +242,7 @@ namespace DatvTx.UI
         private RectangleF SlotRect(Slot s)
         {
             var row = RowRect(s.Row);
+            if (s.Row == NarrowRow) { float a = X(s.Centre - 0.06), b = X(s.Centre + 0.06); return new RectangleF(a, row.Top, Math.Max(2, b - a), row.Height); }
             double bw = s.Sr / 1000.0 * 1.2;          // occupied bandwidth
             double pitch = s.Row == 0 ? 0.25 : (s.Row == 1 || s.Row == 2) ? 0.5 : bw;
             double w = Math.Min(bw, pitch) - 0.04;
@@ -251,7 +270,8 @@ namespace DatvTx.UI
             if (slot.HasValue)
             {
                 if (slot.Value.Centre < 10492) return; // the beacon is not a transmit channel
-                Raise(slot.Value.Centre, slot.Value.Sr);
+                // narrow row: keep a symbol rate of 66 KS or less, otherwise take 66
+                Raise(slot.Value.Centre, slot.Value.Row == NarrowRow && _txSr > 0 && _txSr <= 66 ? 0 : slot.Value.Sr);
                 return;
             }
             if (!PlotRect.Contains(e.Location)) return;
@@ -379,6 +399,11 @@ namespace DatvTx.UI
                 Color fill = s.Centre < 10492 ? Color.FromArgb(70, 90, 110)
                     : isTx ? (_onAir ? Color.FromArgb(214, 48, 49) : Theme.Amber)
                     : isHover ? Theme.Accent : Color.FromArgb(95, 105, 170);
+                if (s.Row == NarrowRow)
+                {
+                    bool mine = !double.IsNaN(_txDownlinkMHz) && Math.Abs(s.Centre - _txDownlinkMHz) < 0.01 && _txSr <= 66;
+                    fill = mine ? (_onAir ? Color.White : Theme.Amber) : isHover ? Color.FromArgb(255, 130, 130) : Color.FromArgb(214, 48, 49);
+                }
                 using (var b = new SolidBrush(fill)) g.FillRectangle(b, r);
             }
 
@@ -386,7 +411,10 @@ namespace DatvTx.UI
             if (_mouse.X >= 0)
             {
                 string text = null;
-                if (hover.HasValue && hover.Value.Centre >= 10492)
+                if (hover.HasValue && hover.Value.Row == NarrowRow)
+                    text = string.Format(CultureInfo.InvariantCulture, "CH {0}   {1:0.00} ↓  {2:0.00} ↑  up to 66 KS",
+                        (int)Math.Round((hover.Value.Centre - 10492.50) / 0.25), hover.Value.Centre, hover.Value.Centre - UplinkOffsetMHz);
+                else if (hover.HasValue && hover.Value.Centre >= 10492)
                     text = string.Format(CultureInfo.InvariantCulture, "{0:0.00} ↓  {1:0.00} ↑  {2} KS", hover.Value.Centre, hover.Value.Centre - UplinkOffsetMHz, hover.Value.Sr);
                 else if (plot.Contains(_mouse))
                 {

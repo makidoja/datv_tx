@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 
@@ -103,9 +103,63 @@ namespace DatvTx.Core
             return 89;
         }
 
+        /// <summary>DG7NDV: 35 KS and below is a "narrow" signal: still card, longer table / PCR intervals, less sound.</summary>
+        public const int NarrowKs = 35;
+        public static bool IsNarrow(int sr) { return sr >= 1 && sr <= NarrowKs; }
+
+        /// <summary>DG7NDV: Es/N0 in dB that the receiver needs for error-free reception (EN 302 307 table 13, normal frames,
+        /// AWGN). DVB-S: roughly from the usual Eb/N0 figures. null if the combination is not known.</summary>
+        public static double? RequiredEsN0(TxParams p)
+        {
+            string fec = p.Fec ?? "";
+            if (!p.DvbS2)
+            {
+                switch (fec) { case "1/2": return 4.1; case "2/3": return 5.9; case "3/4": return 6.9; case "5/6": return 7.9; case "7/8": return 8.5; }
+                return null;
+            }
+            double? v = null;
+            switch ((p.Constellation ?? "qpsk").ToLowerInvariant())
+            {
+                case "qpsk":
+                    switch (fec)
+                    {
+                        case "1/4": v = -2.35; break; case "1/3": v = -1.24; break; case "2/5": v = -0.30; break; case "1/2": v = 1.00; break;
+                        case "3/5": v = 2.23; break; case "2/3": v = 3.10; break; case "3/4": v = 4.03; break; case "4/5": v = 4.68; break;
+                        case "5/6": v = 5.18; break; case "8/9": v = 6.20; break; case "9/10": v = 6.42; break;
+                    }
+                    break;
+                case "8psk":
+                    switch (fec) { case "3/5": v = 5.50; break; case "2/3": v = 6.62; break; case "3/4": v = 7.91; break; case "5/6": v = 9.35; break; case "8/9": v = 10.69; break; case "9/10": v = 10.98; break; }
+                    break;
+                case "16apsk":
+                    switch (fec) { case "2/3": v = 8.97; break; case "3/4": v = 10.21; break; case "4/5": v = 11.03; break; case "5/6": v = 11.61; break; case "8/9": v = 12.89; break; case "9/10": v = 13.13; break; }
+                    break;
+                case "32apsk":
+                    switch (fec) { case "3/4": v = 12.73; break; case "4/5": v = 13.64; break; case "5/6": v = 14.28; break; case "8/9": v = 15.69; break; case "9/10": v = 16.05; break; }
+                    break;
+            }
+            if (v.HasValue && p.ShortFrames) v += 0.3;   // short frames: a little more (about)
+            return v;
+        }
+
+        /// <summary>DG7NDV: no sound up to 25 KS, and up to 35 KS when the channel is below 25 kbit/s (e.g. 33 KS 1/3).</summary>
+        public static bool NoSound(int sr, double tsK) { return sr <= 25 || (sr <= 35 && tsK < 25); }
+
+        /// <summary>DG7NDV: like NoSound(sr, tsK) but the user can force sound off (1) or on (2) (DVB tab, Sound).</summary>
+        public static bool NoSound(TxParams p, double tsK)
+        {
+            if (p.AudioMode == 1) return true;
+            if (p.AudioMode == 2) return false;
+            return NoSound(p.SymbolRateKs, tsK);
+        }
+
         /// <summary>Video bitrate (kbit/s) for a given TS bitrate, exactly as the script derives it.</summary>
         public static double VideoBitrateK(TxParams p, double tsK, double audioK = -1)
         {
+            // DG7NDV: at 35 KS and below the script's formula leaves 2-6 kbit/s, the encoder then uses its coarsest
+            // step and the picture is mush. The narrow mux settings leave much more (no sound up to 25 KS).
+            if (IsNarrow(p.SymbolRateKs)) return Math.Max(tsK * (NoSound(p, tsK) ? 0.70 : 0.55), 1);
+
             // audioK: the audio bitrate really used (FFmpeg's AAC has a minimum), when known.
             double v = tsK * VideoShare(p.SymbolRateKs) / 100.0 - (audioK >= 0 ? audioK : p.AudioBitrateK);
 
@@ -143,7 +197,7 @@ namespace DatvTx.Core
 
         public static EncodePlan Build(TxParams p, AppSettings s, double tsK, bool fromDevice)
         {
-            double audioK = FfmpegBuilder.ExpectedAudioK(p, s);
+            double audioK = DvbCalc.NoSound(p, tsK) ? 0 : FfmpegBuilder.ExpectedAudioK(p, s);
             double calcTsK = tsK;
             var expert = ExpertParams.Active(p, s);
             double handTs;
@@ -160,6 +214,11 @@ namespace DatvTx.Core
             e.MaxInterleaveS = s.MaxInterleaveS;
 
             e.MaxBitrate = (long)Math.Truncate(tsK * 910 - audioK * 1000);
+            // DG7NDV: with no sound nothing must be taken off for it (it made the rate negative below about 20 KS and
+            // the H.266 encoder refused to open). 58 % of the channel = his proven 20 KS value.
+            if (DvbCalc.NoSound(p, tsK)) e.MaxBitrate = (long)Math.Truncate(tsK * 580);
+            else if (DvbCalc.IsNarrow(p.SymbolRateKs)) e.MaxBitrate = Math.Max(e.MaxBitrate, (long)Math.Truncate(tsK * 400));
+            if (tsK < 25 && DvbCalc.IsNarrow(p.SymbolRateKs)) e.MaxBitrate = (long)Math.Truncate(tsK * 390);   // more does not fit (measured at 9 kbit/s)
             e.TargetBitrate = (long)Math.Truncate(e.MaxBitrate / 1.65);
             if (p.Codec == "libvvenc")
             {
@@ -168,13 +227,13 @@ namespace DatvTx.Core
             }
             e.BufSizeK = Math.Truncate(e.VideoBitrateK * s.BufFactor);
 
-            if (p.SymbolRateKs > 20 && p.SymbolRateKs < 36)
+            if (p.SymbolRateKs < 36)
             {
                 e.MaxInterleaveS = 0;
-                e.MaxDelayMs = 2000;
+                e.MaxDelayMs = tsK < 25 ? 10000 : 2000;   // DG7NDV: room to send a full picture ahead of time
             }
 
-            e.Keyframe = (int)Math.Round(p.Fps * 5);
+            e.Keyframe = (int)Math.Round(p.Fps * (DvbCalc.NoSound(p, tsK) ? 10 : 5));   // DG7NDV: full pictures are expensive on narrow signals
             // Expert Mode: video bitrate / keyframe interval set by hand.
             if (expert != null) expert.Plan(e, p.Fps, s.BufFactor);
             return e;

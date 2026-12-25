@@ -21,7 +21,7 @@ namespace DatvTx.Core
         /// </summary>
         public static string SmoothMotionFilter(TxParams p)
         {
-            if (!p.SmoothMotion || p.Fps <= 0 || p.Fps > 10) return null;
+            if (!p.SmoothMotion || p.Fps <= 0 || p.Fps > 10 || DvbCalc.IsNarrow(p.SymbolRateKs)) return null;   // DG7NDV: blending blurs narrow signals
             if (p.Input == InputType.SyncTest || p.Input == InputType.Pictures) return null;   // blending would smear the one-frame sync marks
             int k = Math.Max(3, (int)Math.Round(30.0 / p.Fps));
             double norm = p.Fps * k;
@@ -82,6 +82,28 @@ namespace DatvTx.Core
             if (channels == 1) return mono;
             if (channels == 2) return stereo;
             return stereo * channels / 2.0;
+        }
+
+        /// <summary>
+        /// PCR, PAT and SDT intervals. DG7NDV: at 35 KS and below the tables and time stamps alone would fill much of the
+        /// channel, so they go less often: a PCR at least every 100 ms, the PAT every 2 s, the SDT every 5 s.
+        /// </summary>
+        public static string TableTiming(TxParams p, AppSettings s)
+        {
+            bool narrow = DvbCalc.IsNarrow(p.SymbolRateKs);
+            return "-pcr_period " + (narrow ? Math.Max(s.PcrPeriod, NarrowPcrMs) : s.PcrPeriod) + " -pat_period " + N(narrow ? Math.Max(s.PatPeriod, 2) : s.PatPeriod)
+                + (narrow ? " -sdt_period 5" : "");
+        }
+
+        /// <summary>Shortest PCR interval on a narrow signal (ms).</summary>
+        public const int NarrowPcrMs = 100;
+
+        /// <summary>The longest PCR gap to call good: DVB's 40 ms, or on a narrow signal 150 ms or 5 packets' time, whichever is
+        /// longer (at 23 kbit/s one packet takes 65 ms, and the muxer can only put a PCR on a video packet).</summary>
+        public static double PcrLimitMs(bool narrow, double tsK)
+        {
+            if (!narrow) return 40;
+            return Math.Max(NarrowPcrMs + 50, tsK > 0 ? 5 * 188 * 8 / tsK : 0);
         }
 
         /// <summary>Audio bitrate the encoder will really use (kbit/s), for the TS budget.</summary>
@@ -152,9 +174,16 @@ namespace DatvTx.Core
                 }
             }
 
-            a.Add("-ar " + AudioRate(p, s));
+            bool noSound = DvbCalc.NoSound(p, e.TsBitrateK);
+            if (!noSound) a.Add("-ar " + AudioRate(p, s));
             a.Add("-vcodec " + p.Codec);
             string smooth = p.Input == InputType.Pictures && inputOverride == null ? PictureCard.VideoFilter(p, s) : SmoothMotionFilter(p);
+            // DG7NDV: camera, file and screen at 35 KS and below get the callsign in large letters over the picture
+            if (DvbCalc.IsNarrow(p.SymbolRateKs) && (inputOverride != null || (p.Input != InputType.TestCard && p.Input != InputType.Pictures))
+                && !string.IsNullOrWhiteSpace(s.Callsign))
+                smooth = (smooth ?? "scale=" + (p.ImageSize ?? "").Replace('x', ':')) + ",drawtext=" + SyncTestCard.FontOption()
+                    + ":text='" + SyncTestCard.CleanText(s.Callsign.Trim().ToUpperInvariant())
+                    + "':fontsize=h/5:fontcolor=white:box=1:boxcolor=black:boxborderw=4:x=(w-tw)/2:y=h-th-8";
             if (smooth != null) a.Add("-vf " + Q(smooth));
             a.Add("-s " + p.ImageSize);
             // Webcams often deliver MJPEG/YUY2 (4:2:2). GPU encoders reject 4:2:2 and DATV receivers
@@ -238,25 +267,29 @@ namespace DatvTx.Core
                 if (!string.IsNullOrWhiteSpace(expert.Profile)) a.Add("-profile:v " + expert.Profile.Trim());
                 if (!string.IsNullOrWhiteSpace(expert.ExtraVideoArgs)) a.Add(expert.ExtraVideoArgs.Trim());
             }
-            a.Add("-acodec " + s.AudioCodec);
-            // AAC in a DVB transport stream (ADTS) carries mono, stereo or 5.1 here; anything else -> stereo.
-            a.Add("-ac " + (p.AudioChannels == 1 || p.AudioChannels == 6 ? p.AudioChannels : 2));
-            a.Add("-b:a " + p.AudioBitrateK + "k");
-            // FFmpeg's own AAC encoder uses "intensity stereo" by default: at DATV bitrates it rebuilds both channels from
-            // one, and near-mono sources (a single microphone, mono uploads) come out rough. Off, the error measured
-            // 4-10 dB lower at 16-32 kb/s, matching what mono sounds like.
-            if (string.Equals((s.AudioCodec ?? "").Trim(), "aac", StringComparison.OrdinalIgnoreCase)) a.Add("-aac_is 0");
+            if (noSound) a.Add("-an");   // DG7NDV: on the narrowest signals there is no room for sound next to a picture
+            else
+            {
+                a.Add("-acodec " + s.AudioCodec);
+                // AAC in a DVB transport stream (ADTS) carries mono, stereo or 5.1 here; anything else -> stereo.
+                a.Add("-ac " + (p.AudioChannels == 1 || p.AudioChannels == 6 ? p.AudioChannels : 2));
+                a.Add("-b:a " + p.AudioBitrateK + "k");
+                // FFmpeg's own AAC encoder uses "intensity stereo" by default: at DATV bitrates it rebuilds both channels from
+                // one, and near-mono sources (a single microphone, mono uploads) come out rough. Off, the error measured
+                // 4-10 dB lower at 16-32 kb/s, matching what mono sounds like.
+                if (string.Equals((s.AudioCodec ?? "").Trim(), "aac", StringComparison.OrdinalIgnoreCase)) a.Add("-aac_is 0");
+            }
             a.Add("-f mpegts");
             if (cbr) a.Add(muxrate);
-            a.Add("-streamid 0:" + s.VideoPid + " -streamid 1:" + s.AudioPid);
+            a.Add("-streamid 0:" + s.VideoPid + (noSound ? "" : " -streamid 1:" + s.AudioPid));
             a.Add("-max_delay " + e.MaxDelayMs + "K");
             a.Add("-max_interleave_delta " + e.MaxInterleaveS + "M");
-            a.Add("-pcr_period " + s.PcrPeriod + " -pat_period " + N(s.PatPeriod));
+            a.Add(TableTiming(p, s));
             a.Add("-mpegts_original_network_id " + s.NetworkId + " -mpegts_transport_stream_id " + s.StreamId + " -mpegts_service_id " + s.ServiceId);
             a.Add("-mpegts_pmt_start_pid " + s.PmtPid + " -mpegts_start_pid " + s.StartPid);
             a.Add("-metadata service_provider=" + Q(s.ServiceProvider));
             a.Add("-metadata service_name=" + Q(s.Callsign));
-            a.Add("-af " + AudioFilter(p, s));
+            if (!noSound) a.Add("-af " + AudioFilter(p, s));
             if (expert != null && !string.IsNullOrWhiteSpace(expert.ExtraOutputArgs)) a.Add(expert.ExtraOutputArgs.Trim());
             if (outputPrefix != null) a.Add(outputPrefix);
             a.Add(Q(outputUrl));

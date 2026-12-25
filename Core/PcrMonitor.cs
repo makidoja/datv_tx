@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -38,12 +38,16 @@ namespace DatvTx.Core
 
         public PcrMonitor(double channelBps) { _bps = channelBps > 0 ? channelBps : 1; }
 
+        /// <summary>The longest PCR interval counted as good (DVB 40 ms; narrow signals send one every 100 ms on purpose).</summary>
+        public double MaxIntervalMs = 40;
+
         public sealed class Result
         {
             public int Count;
             public double IntervalMs, IntervalMaxMs, AccuracyNs, ClockPpm = double.NaN, StreamPpm = double.NaN;
             public double Seconds;
-            public bool Good { get { return IntervalMaxMs <= 40 && AccuracyNs <= 500 && (double.IsNaN(ClockPpm) || Math.Abs(ClockPpm) <= 30); } }
+            public double MaxIntervalMs = 40;
+            public bool Good { get { return IntervalMaxMs <= MaxIntervalMs && AccuracyNs <= 500 && (double.IsNaN(ClockPpm) || Math.Abs(ClockPpm) <= 30); } }
             public string Line()
             {
                 if (Count < 10) return "PCR  waiting for the stream...";
@@ -113,7 +117,7 @@ namespace DatvTx.Core
         {
             lock (_lock)
             {
-                var r = new Result { Count = _n };
+                var r = new Result { Count = _n, MaxIntervalMs = MaxIntervalMs };
                 if (_intCount > 0) { r.IntervalMs = _intSum / _intCount; r.IntervalMaxMs = _intMax; }
                 _intSum = 0; _intMax = 0; _intCount = 0;
                 if (_n < 10) return r;

@@ -391,6 +391,8 @@ namespace DatvTx.LinuxUi
             AddTab(strip, host, "STATUS", BuildStatusPage());
             _eitTab = _tabButtons.Count;
             AddTab(strip, host, "EIT", BuildEitPage());
+            _monitorTab = _tabButtons.Count;
+            AddTab(strip, host, "MONITOR", BuildMonitorPage());
             AddTab(strip, host, "OUTPUTS", BuildOutputsPage());
             _expertTab = _tabButtons.Count;
             AddTab(strip, host, "EXPERT", BuildExpertPage());
@@ -426,6 +428,124 @@ namespace DatvTx.LinuxUi
                 _tabPages[i].IsVisible = on;
                 LTheme.Paint(_tabButtons[i], on ? LTheme.Accent : LTheme.Surface2, on ? LTheme.Accent : LTheme.Border);
             }
+            if (_monitorTab < 0) return;
+            if (index == _monitorTab)
+            {
+                // the native window is made once the tab shows: give it a moment, then play into it
+                Dispatcher.UIThread.Post(async () =>
+                {
+                    await Task.Delay(300);
+                    if (_tabPages[_monitorTab].IsVisible && CanMonitor() && (_player == null || _player.HasExited)) OpenMonitor(true);
+                    UpdateMonitorHint();
+                });
+            }
+            else if (_monEmbedded) ClosePlayer();   // the picture lives in this tab only; POP OUT for its own window
+        }
+
+        // ---- MONITOR tab (Linux): mpv draws into the tab through an X11 child window (from DG7NDV's fork)
+        private int _monitorTab = -1;
+        private MonitorHost _monHost;
+        private TextBlock _monHint, _lblMonVol;
+        private Slider _sldMonVol;
+        private Button _btnMute;
+        private bool _monEmbedded, _monAutoTried;
+        private string _monSock;
+
+        private Control BuildMonitorPage()
+        {
+            var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 8), LastChildFill = true };
+            var pop = LTheme.Button("POP OUT"); pop.Width = 100; pop.Height = 30;
+            pop.Click += (o, e) => { if (CanMonitor()) OpenMonitor(false); };
+            _btnMute = LTheme.Button("MUTE"); _btnMute.Width = 92; _btnMute.Height = 30; _btnMute.Margin = new Thickness(0, 0, 12, 0);
+            _btnMute.Click += (o, e) => { _s.MonitorMute = !_s.MonitorMute; SaveSettings(); MonitorVolumeChanged(); };
+            _lblMonVol = LTheme.Label("", 11.5); _lblMonVol.Width = 52; _lblMonVol.TextAlignment = TextAlignment.Right;
+            _lblMonVol.VerticalAlignment = VerticalAlignment.Center; _lblMonVol.Margin = new Thickness(0, 0, 8, 0);
+            _sldMonVol = new Slider { Minimum = 0, Maximum = 100, SmallChange = 5, LargeChange = 10, Width = 140, VerticalAlignment = VerticalAlignment.Center, Value = _s.MonitorVolume };
+            _sldMonVol.ValueChanged += (o, e) =>
+            {
+                int v = (int)Math.Round(_sldMonVol.Value);
+                if (v == _s.MonitorVolume) return;
+                _s.MonitorVolume = v;
+                if (_s.MonitorMute && v > 0) _s.MonitorMute = false;   // moving the slider unmutes
+                MonitorVolumeChanged();
+            };
+            _sldMonVol.AddHandler(InputElement.PointerReleasedEvent, (o, e) => SaveSettings(), Avalonia.Interactivity.RoutingStrategies.Bubble, true);
+            foreach (var c in new Control[] { pop, _sldMonVol, _lblMonVol, _btnMute }) { DockPanel.SetDock(c, Dock.Right); bar.Children.Add(c); }
+            var title = LTheme.Label("OUTGOING STREAM", 12, true, LTheme.Text); title.VerticalAlignment = VerticalAlignment.Center;
+            bar.Children.Add(title);
+
+            _monHint = new TextBlock
+            {
+                FontSize = 13, Foreground = LTheme.B(LTheme.Muted), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(20)
+            };
+            // the native window is never hidden (that can drop its XID): it is shrunk to 1 px while there is no picture
+            _monHost = new MonitorHost { Width = 1, Height = 1, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+            var area = new Grid { Background = Brushes.Black, MinHeight = 240 };
+            area.Children.Add(_monHint);
+            area.Children.Add(_monHost);
+
+            var dock = new DockPanel();
+            DockPanel.SetDock(bar, Dock.Top);
+            dock.Children.Add(bar);
+            dock.Children.Add(area);
+            ShowMonitorVolume();
+            UpdateMonitorHint();
+            return dock;
+        }
+
+        private bool CanMonitor() { return _s.Hardware == HardwareType.LocalTest ? _running : (_running && _relay != null); }
+
+        private string MpvExe()
+        {
+            if (!string.IsNullOrWhiteSpace(_s.MpvPath) && File.Exists(_s.MpvPath)) return _s.MpvPath;
+            foreach (var f in new[] { "/usr/bin/mpv", "/usr/local/bin/mpv", "/snap/bin/mpv" }) if (File.Exists(f)) return f;
+            return null;
+        }
+
+        private void UpdateMonitorHint()
+        {
+            if (_monHost == null) return;
+            bool playing = _player != null && !_player.HasExited;
+            bool picture = playing && _monEmbedded;
+            _monHost.Width = picture ? double.NaN : 1; _monHost.Height = picture ? double.NaN : 1;
+            _monHost.HorizontalAlignment = picture ? Avalonia.Layout.HorizontalAlignment.Stretch : Avalonia.Layout.HorizontalAlignment.Left;
+            _monHost.VerticalAlignment = picture ? VerticalAlignment.Stretch : VerticalAlignment.Top;
+            _monHint.IsVisible = !picture;
+            _monHint.Text = playing ? "The monitor is playing in its own window."
+                : !CanMonitor() ? "The stream going on air shows here.\nPress START, then open this tab (or press MONITOR STREAM for its own window)."
+                : MpvExe() == null ? "Showing the picture in this tab needs mpv (sudo apt install mpv).\nPOP OUT plays it in its own window."
+                : _monHost.Xid == IntPtr.Zero ? "This desktop doesn't let the picture into the tab (no X11).\nPOP OUT plays it in its own window."
+                : "Starting the monitor…";
+        }
+
+        private void ShowMonitorVolume()
+        {
+            if (_lblMonVol == null) return;
+            bool muted = _s.MonitorMute || _s.MonitorVolume <= 0;
+            _lblMonVol.Text = muted ? "muted" : _s.MonitorVolume + " %";
+            _btnMute.Content = _s.MonitorMute ? "UNMUTE" : "MUTE";
+            if (Math.Abs(_sldMonVol.Value - _s.MonitorVolume) > 0.5) _sldMonVol.Value = _s.MonitorVolume;
+        }
+
+        private void MonitorVolumeChanged()
+        {
+            ShowMonitorVolume();
+            string sock = _monSock;
+            if (sock == null || _player == null || _player.HasExited) return;
+            int vol = _s.MonitorVolume; bool mute = _s.MonitorMute || vol <= 0;
+            Task.Run(() =>
+            {
+                try
+                {
+                    using (var so = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified))
+                    {
+                        so.Connect(new System.Net.Sockets.UnixDomainSocketEndPoint(sock));
+                        so.Send(System.Text.Encoding.UTF8.GetBytes("{\"command\":[\"set_property\",\"volume\"," + vol.ToString(Inv) + "]}\n{\"command\":[\"set_property\",\"mute\"," + (mute ? "true" : "false") + "]}\n"));
+                    }
+                }
+                catch { }
+            });
         }
 
         public void SelectTabForScreenshot(int i) { SelectTab(i); }
@@ -566,7 +686,7 @@ namespace DatvTx.LinuxUi
             foreach (var x in Codecs.Presets) _cmbPreset.Items.Add(x);
             g2.Add("Speed preset", _cmbPreset);
             _cmbSize = LTheme.Edit();
-            foreach (var x in new[] { "640x360", "960x540", "1280x720", "1920x1080", "2560x1440" }) _cmbSize.Items.Add(x);
+            foreach (var x in new[] { "320x180", "640x360", "960x540", "1280x720", "1920x1080", "2560x1440" }) _cmbSize.Items.Add(x);
             g2.Add("Image size", _cmbSize);
             _cmbFps = LTheme.Edit();
             foreach (var x in new[] { "10", "12.5", "15", "20", "25", "30", "48", "50", "60" }) _cmbFps.Items.Add(x);
@@ -574,7 +694,7 @@ namespace DatvTx.LinuxUi
             _chkSmooth = LTheme.Check("Smooth motion at 10 fps and below");
             g2.Add("", _chkSmooth);
             _cmbChannels = LTheme.Combo();
-            foreach (var x in new[] { "Mono", "Stereo", "5.1" }) _cmbChannels.Items.Add(x); // 7.1 AAC can't be carried in a DVB TS
+            foreach (var x in new[] { "Mono", "Stereo", "5.1", "No sound" }) _cmbChannels.Items.Add(x); // 7.1 AAC can't be carried in a DVB TS
             g2.Add("Audio", _cmbChannels);
             _cmbAbr = LTheme.Combo();
             foreach (var x in new[] { "8", "16", "32", "48", "64", "96", "128", "192", "256" }) _cmbAbr.Items.Add(x);
@@ -588,6 +708,9 @@ namespace DatvTx.LinuxUi
             Grid.SetRow(av, 1); Grid.SetColumn(av, 1);
             page.Children.Add(av);
 
+            _cmbSr.SelectionChanged += (o, e) => NarrowProfile();
+            _cmbSr.Box.LostFocus += (o, e) => NarrowProfile();
+            _cmbChannels.SelectionChanged += (o, e) => { if (_cmbChannels.SelectedIndex >= 0 && _cmbChannels.SelectedIndex < 3) _channelsBeforeNoSound = new[] { 1, 2, 6 }[_cmbChannels.SelectedIndex]; };
             foreach (var c in new Control[] { _cmbStandard, _cmbConst, _cmbSr, _cmbFec, _cmbFrame, _chkPilots, _chkSmooth, _cmbCodec, _cmbPreset, _cmbSize, _cmbFps, _cmbChannels, _cmbAbr })
                 HookRecalc(c);
             _lockWhileRunning.AddRange(new Control[] { _cmbStandard, _cmbConst, _cmbSr, _cmbFec, _cmbFrame, _chkPilots, _chkSmooth, _cmbCodec, _cmbPreset, _cmbSize, _cmbFps, _cmbChannels, _cmbAbr });
@@ -877,6 +1000,7 @@ namespace DatvTx.LinuxUi
             _txtEitText.Height = 84; _txtEitText.VerticalContentAlignment = VerticalAlignment.Top;
             _txtEitText.Text = _s.EitText ?? "";
             _txtEitText.TextChanged += (o, e) => UpdateEitPreview();
+            _txtEitText.LostFocus += (o, e) => _eitCaret = _txtEitText.CaretIndex;
             top.Add("Text", _txtEitText, 92);
 
             var send = LTheme.Button("SEND / UPDATE", true); send.Width = 140;
@@ -919,10 +1043,15 @@ namespace DatvTx.LinuxUi
             top.Add("Saved texts", savedRow);
             FillEitSaved(null);
 
-            var hint = LTheme.Label("Variables (in % signs, refreshed every 10 s on air). The guide isn't in the picture: receivers show it (DATV-OT in its PIDs tab, OpenTuner as TELE, set-top boxes in their guide). It needs a radio fed over UDP (Pluto, Tezuka, Portsdown).", 11, false, LTheme.Muted);
+            var hint = LTheme.Label("Variables (in % signs, refreshed every 10 s on air) - click one to put it in the text. The guide isn't in the picture: receivers show it (DATV-OT in its PIDs tab, OpenTuner as TELE, set-top boxes in their guide). It needs a radio fed over UDP (Pluto, Tezuka, Portsdown).", 11, false, LTheme.Muted);
             hint.TextWrapping = TextWrapping.Wrap; hint.Margin = new Thickness(0, 8, 0, 4);
             _txtEitVars = new TextBox { IsReadOnly = true, AcceptsReturn = true, FontFamily = new FontFamily("monospace"), FontSize = 11.5,
                                         Background = LTheme.B(LTheme.Surface2), Foreground = LTheme.B(LTheme.Muted), BorderThickness = new Thickness(0), MinHeight = 200 };
+
+            _txtEitVars.Cursor = new Cursor(StandardCursorType.Hand);
+            // DG7NDV: click a variable to put it in the text (the read-only box handles the click itself, so listen to handled events too)
+            _txtEitVars.AddHandler(InputElement.PointerReleasedEvent, (o, e) => Dispatcher.UIThread.Post(InsertEitVariable),
+                Avalonia.Interactivity.RoutingStrategies.Bubble, true);
 
             var page = new StackPanel();
             page.Children.Add(GroupTitle("PROGRAMME GUIDE (EIT)"));
@@ -937,6 +1066,27 @@ namespace DatvTx.LinuxUi
             _eitTimer.Start();
             UpdateEitPreview();
             return sv;
+        }
+
+        private int _eitCaret = -1;
+
+        /// <summary>Puts the variable on the clicked line of the list into the guide text, where its cursor was.</summary>
+        private void InsertEitVariable()
+        {
+            string all = _txtEitVars.Text ?? "";
+            if (_txtEitVars.SelectionEnd != _txtEitVars.SelectionStart) return;   // selecting text to copy
+            int at = Math.Max(0, Math.Min(all.Length, _txtEitVars.CaretIndex));
+            int a = all.LastIndexOf('\n', Math.Max(0, at - 1)); a = at == 0 ? 0 : a + 1;
+            int b = all.IndexOf('\n', a); if (b < 0) b = all.Length;
+            var m = System.Text.RegularExpressions.Regex.Match(all.Substring(a, b - a), @"^%[A-Z]+%");
+            if (!m.Success) return;
+            string t = _txtEitText.Text ?? "";
+            if (t.Length + m.Value.Length > EitInserter.MaxText) return;
+            int pos = _eitCaret >= 0 && _eitCaret <= t.Length ? _eitCaret : t.Length;
+            _txtEitText.Text = t.Insert(pos, m.Value);
+            _eitCaret = pos + m.Value.Length;
+            _txtEitText.CaretIndex = _eitCaret;
+            _txtEitText.Focus();
         }
 
         private void FillEitSaved(string select)
@@ -1017,6 +1167,18 @@ namespace DatvTx.LinuxUi
             pa.SelectionChanged += (o, e) => { _s.PaTasmota = Math.Max(0, pa.SelectedIndex); SaveSettings(); };
             ToolTip.SetTip(pa, "Which Tasmota the PA button in the TRANSMIT panel switches; a plug with energy monitoring also shows power and voltage there.");
             top.Add("PA button", pa);
+
+            var table = LTheme.TextBox();
+            table.Text = _s.PaPowerTable ?? "";
+            ToolTip.SetTip(table, "For the guide variable %TXPOWER% (idea from DG7NDV): 1 to 3 pairs \"PA plug watts=transmit watts\", e.g. 20=1.5; 45=8; 70=20. Blank: %TXPOWER% shows the plug's watts.");
+            table.LostFocus += (o, e) => { if ((_s.PaPowerTable ?? "") != (table.Text ?? "").Trim()) { _s.PaPowerTable = (table.Text ?? "").Trim(); SaveSettings(); } };
+            top.Add("PA power table", table);
+
+            var confirm = LTheme.Check("PTT waits for Tasmota outputs ticked for PTT to say ON (no answer = no transmit)");
+            confirm.IsChecked = _s.PttConfirmTasmota;
+            confirm.IsCheckedChanged += (o, e) => { _s.PttConfirmTasmota = confirm.IsChecked == true; SaveSettings(); };
+            ToolTip.SetTip(confirm, "Idea from DG7NDV: a Tasmota relay or PA plug ticked under PTT is switched first, and the radio only goes on air once it reports ON (up to 3 s).");
+            top.Add("", confirm);
 
             var hw = LTheme.Label("Press CHECK to look for a USB relay board.", 11.5, false, LTheme.Muted);
             hw.VerticalAlignment = VerticalAlignment.Center;
@@ -1294,6 +1456,33 @@ namespace DatvTx.LinuxUi
             await FrequencyCommitted();
         }
 
+        private int _channelsBeforeNoSound = 2;
+        private string[] _beforeNarrow;   // picture / sound settings to put back above 35 KS
+
+        /// <summary>DG7NDV: 35 KS and below carry only some 10-45 kbit/s, so the picture and sound are set for that
+        /// (320x180, 10 or 5 fps, mono 8 kbit/s); the former settings come back above 35 KS.</summary>
+        private void NarrowProfile()
+        {
+            if (_loading) return;
+            int sr = (int)FirstNumber(CText(_cmbSr), 0);
+            if (DvbCalc.IsNarrow(sr))
+            {
+                if (_beforeNarrow == null)
+                    _beforeNarrow = new[] { CText(_cmbSize), CText(_cmbFps), CText(_cmbAbr), _cmbChannels.SelectedIndex.ToString(Inv) };
+                string fps = sr <= 25 ? "5" : "10";
+                if (CText(_cmbSize) == "320x180" && CText(_cmbFps) == fps) return;
+                SelectOrText(_cmbSize, "320x180"); SelectOrText(_cmbFps, fps); SelectOrText(_cmbAbr, "8");
+                if (_cmbChannels.SelectedIndex != 3) _cmbChannels.SelectedIndex = 0;
+                AppendLog("Narrow signal " + sr + " KS: 320x180, " + fps + " fps" + (sr <= 25 ? ", no sound" : ", mono 8 kbit/s") + " (DG7NDV). The former settings come back above 35 KS.");
+            }
+            else if (sr > DvbCalc.NarrowKs && _beforeNarrow != null)
+            {
+                var b = _beforeNarrow; _beforeNarrow = null;
+                SelectOrText(_cmbSize, b[0]); SelectOrText(_cmbFps, b[1]); SelectOrText(_cmbAbr, b[2]);
+                _cmbChannels.SelectedIndex = int.Parse(b[3], Inv);
+            }
+        }
+
         private void HookRecalc(Control c)
         {
             var cb = c as ComboBox;
@@ -1428,7 +1617,8 @@ namespace DatvTx.LinuxUi
                 Preset = (_cmbPreset.SelectedItem as string) ?? "veryfast",
                 ImageSize = CText(_cmbSize).Trim(),
                 Fps = FirstNumber(CText(_cmbFps), 25),
-                AudioChannels = new[] { 1, 2, 6 }[Math.Min(2, Math.Max(0, _cmbChannels.SelectedIndex))],
+                AudioChannels = _cmbChannels.SelectedIndex == 3 ? _channelsBeforeNoSound : new[] { 1, 2, 6 }[Math.Min(2, Math.Max(0, _cmbChannels.SelectedIndex))],
+                AudioMode = _cmbChannels.SelectedIndex == 3 ? 1 : 0,
                 AudioBitrateK = (int)FirstNumber(CText(_cmbAbr), 32),
                 DvbS2 = DvbS2(),
                 Constellation = Constellation(),
@@ -1459,7 +1649,8 @@ namespace DatvTx.LinuxUi
                 SelectOrText(_cmbSize, p.ImageSize);
                 SelectOrText(_cmbFps, p.Fps.ToString("0.##", Inv));
                 int chIdx = Array.IndexOf(new[] { 1, 2, 6 }, p.AudioChannels);
-                _cmbChannels.SelectedIndex = chIdx >= 0 ? chIdx : 1; // anything else (old 7.1) -> stereo
+                _channelsBeforeNoSound = chIdx >= 0 ? p.AudioChannels : 2;
+                _cmbChannels.SelectedIndex = p.AudioMode == 1 ? 3 : chIdx >= 0 ? chIdx : 1; // anything else (old 7.1) -> stereo
                 SelectOrText(_cmbAbr, p.AudioBitrateK.ToString(Inv));
                 _cmbStandard.SelectedIndex = p.DvbS2 ? 0 : 1;
                 _cmbConst.SelectedIndex = Math.Max(0, Array.IndexOf(DvbCalc.Constellations, p.Constellation));
@@ -1549,6 +1740,8 @@ namespace DatvTx.LinuxUi
                 p.DvbS2 ? "DVB-S2" : "DVB-S", p.Constellation.ToUpperInvariant(), p.SymbolRateKs, p.Fec,
                 p.ShortFrames ? "short" : "long", p.Pilots ? ", pilots" : "",
                 p.Codec, p.ImageSize, p.Fps, p.AudioBitrateK, p.Preset);
+            string note = _c != null ? _c.PlanNote(p, plan) : null;
+            if (note != null) _lblSummary.Text += "\n" + note;
         }
 
         // ================================================================== transmitter
@@ -1622,7 +1815,10 @@ namespace DatvTx.LinuxUi
 
         // ================================================================== players
 
-        private void OpenMonitor()
+        private void OpenMonitor() { OpenMonitor(_monitorTab >= 0 && _tabPages[_monitorTab].IsVisible); }
+
+        /// <param name="embedded">Play into the MONITOR tab (mpv on X11), else in its own window.</param>
+        private void OpenMonitor(bool embedded)
         {
             string url;
             if (_s.Hardware == HardwareType.LocalTest)
@@ -1648,27 +1844,61 @@ namespace DatvTx.LinuxUi
             {
                 ClosePlayer();
                 ProcessStartInfo psi;
-                if (_s.Player == RxPlayer.Mpv && !string.IsNullOrWhiteSpace(_s.MpvPath))
-                    psi = new ProcessStartInfo(_s.MpvPath, "--profile=low-latency --title=Monitor " + FfmpegBuilder.Q(url));
+                int vol = Math.Max(0, Math.Min(100, _s.MonitorVolume));
+                bool mute = _s.MonitorMute || vol == 0;
+                string mpv = MpvExe();
+                bool useMpv = mpv != null && (embedded || _s.Player == RxPlayer.Mpv);
+                bool emb = embedded && useMpv && _monHost != null && _monHost.Xid != IntPtr.Zero;
+                if (embedded && !emb && mpv != null)
+                    AppendLog("The monitor can't show in the tab here (no X11 window) - it opens in its own window.");
+                _monSock = null;
+                if (useMpv)
+                {
+                    _monSock = Path.Combine(Path.GetTempPath(), "datvtx_monitor_" + Environment.ProcessId.ToString(Inv) + ".sock");
+                    try { File.Delete(_monSock); } catch { }
+                    psi = new ProcessStartInfo(mpv, (emb ? "--wid=" + _monHost.Xid.ToInt64().ToString(Inv) + " --no-config --no-osc --really-quiet --keepaspect=yes --gpu-context=x11egl " : "")
+                        + "--profile=low-latency --title=Monitor --volume=" + vol.ToString(Inv) + (mute ? " --mute=yes" : "")
+                        + " --input-ipc-server=" + FfmpegBuilder.Q(_monSock) + " " + FfmpegBuilder.Q(url));
+                }
                 else
                 {
                     if (!File.Exists(_s.FfplayExe)) { AppendLog("ffplay not found in " + _s.EffectiveFfmpegFolder + " (sudo apt install ffmpeg)."); return; }
-                    psi = new ProcessStartInfo(_s.FfplayExe, "-hide_banner -fflags nobuffer -window_title Monitor " + FfmpegBuilder.Q(url));
+                    psi = new ProcessStartInfo(_s.FfplayExe, "-hide_banner -fflags nobuffer -window_title Monitor " + (mute ? "-an " : "-volume " + vol.ToString(Inv) + " ") + FfmpegBuilder.Q(url));
                 }
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
-                _player = Process.Start(psi);
+                if (emb) psi.Environment.Remove("WAYLAND_DISPLAY");   // --wid works with X11 only
+                var proc = Process.Start(psi);
+                _player = proc;
+                _monEmbedded = emb;
+                if (emb)
+                {
+                    // the picture in the tab died (e.g. mpv's video output failed): say so once, POP OUT still works
+                    proc.EnableRaisingEvents = true;
+                    proc.Exited += (o, e) => Dispatcher.UIThread.Post(() =>
+                    {
+                        if (!ReferenceEquals(_player, proc)) return;
+                        _player = null; _monEmbedded = false;
+                        if (_running) AppendLog("The monitor in the tab stopped (mpv exited " + SafeExit(proc) + "). POP OUT plays it in its own window.");
+                        UpdateMonitorHint();
+                    });
+                }
                 if (_relay != null) _relay.Monitoring = true;
-                AppendLog("Monitor player opened on " + url);
+                AppendLog("Monitor " + (emb ? "in the MONITOR tab" : "player") + " on " + url + (mute ? " (muted)" : " (volume " + vol + " %)"));
             }
             catch (Exception ex) { AppendLog("Could not start player: " + ex.Message); }
+            UpdateMonitorHint();
         }
+
+        private static string SafeExit(Process p) { try { return "with " + p.ExitCode.ToString(Inv); } catch { return ""; } }
 
         private void ClosePlayer()
         {
             if (_relay != null) _relay.Monitoring = false;
-            try { if (_player != null && !_player.HasExited) _player.Kill(); } catch { }
-            _player = null;
+            var p = _player; _player = null; _monEmbedded = false;
+            try { if (p != null && !p.HasExited) p.Kill(); } catch { }
+            if (_monSock != null) { try { File.Delete(_monSock); } catch { } _monSock = null; }
+            UpdateMonitorHint();
         }
 
 
@@ -1795,6 +2025,13 @@ namespace DatvTx.LinuxUi
         {
             var shown = _running ? null : new TxParams { TxFrequencyMHz = FirstNumber(CText(_cmbFreq), 0), SymbolRateKs = (int)FirstNumber(CText(_cmbSr), 0) };
             var r = _c.GetLiveStatus(_dbb, shown);
+            // MONITOR tab open at START: play into it once the stream is there (one try per START)
+            if (_monitorTab >= 0 && _tabPages[_monitorTab].IsVisible)
+            {
+                if (!_running) _monAutoTried = false;
+                else if (!_monAutoTried && CanMonitor() && (_player == null || _player.HasExited)) { _monAutoTried = true; OpenMonitor(true); }
+                UpdateMonitorHint();
+            }
             _light.State = (TxLight)(int)r.Light;
             _light.SetWarning(r.Warning != null, r.Warning);
             if (_lblWarn != null && _lblWarn.Text != (r.Warning ?? "")) _lblWarn.Text = r.Warning ?? "";

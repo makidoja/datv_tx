@@ -127,6 +127,8 @@ namespace DatvTx.Core
         /// <summary>Logs a line: log box, log file (in the background) and MQTT. Safe from any thread.</summary>
         public void Log(string line)
         {
+            _recent.Enqueue(DateTime.Now.ToString("HH:mm:ss", Inv) + "  " + line);
+            string dropped; while (_recent.Count > 400 && _recent.TryDequeue(out dropped)) { }
             var r = Remote;
             if (r != null) r.PublishLog(line);
             WriteLogFile(line);
@@ -211,10 +213,39 @@ namespace DatvTx.Core
             finally { Busy = false; _h.StateChanged(); }
         }
 
+        /// <summary>
+        /// Extra lines for the DVB summary on narrow signals (DG7NDV): what changes below 35 KS, the Es/N0 the mode needs
+        /// against the MER at beacon level, and the F5OEO 19 KS limit. Null when there is nothing to say.
+        /// </summary>
+        public string PlanNote(TxParams p, EncodePlan plan)
+        {
+            if (p == null) return null;
+            var l = new System.Collections.Generic.List<string>();
+            if (S.Hardware == HardwareType.PlutoF5oeoMqtt && p.SymbolRateKs < F5oeoMinKs)
+                l.Add("WARNING: the Pluto's F5OEO firmware sends " + F5oeoMinKs + " KS for anything lower.");
+            if (DvbCalc.IsNarrow(p.SymbolRateKs))
+                l.Add("Narrow signal: " + (DvbCalc.NoSound(p, plan != null ? plan.TsBitrateK : DvbCalc.TsBitrateK(p)) ? "no sound, " : "")
+                    + "still test card, PCR every " + FfmpegBuilder.NarrowPcrMs + " ms, tables every 2-5 s (DG7NDV).");
+            if (p.SymbolRateKs <= 66)
+            {
+                double? need = DvbCalc.RequiredEsN0(p);
+                if (need.HasValue)
+                {
+                    double margin = S.RxMerDb - need.Value;
+                    l.Add(string.Format(Inv, "Needs {0:0.0} dB above the noise: margin {1:+0.0;-0.0} dB at your {2:0.0} dB MER at beacon level - {3}",
+                        need.Value, margin, S.RxMerDb, margin >= 3 ? "OK" : margin >= 1.5 ? "tight" : "not enough"));
+                }
+            }
+            return l.Count == 0 ? null : string.Join("\n", l);
+        }
+
+        /// <summary>The lowest symbol rate the Pluto's F5OEO MQTT firmware really sends (DG7NDV).</summary>
+        public const int F5oeoMinKs = 19;
+
         public string Validate(TxParams p)
         {
             if (string.IsNullOrWhiteSpace(S.Callsign)) return "Enter your callsign in Settings → Station first.";
-            if (p.SymbolRateKs < 25 || p.SymbolRateKs > 4000) return "Symbol rate must be 25 to 4000 KS.";
+            if (p.SymbolRateKs < 1 || p.SymbolRateKs > 4000) return "Symbol rate must be 1 to 4000 KS.";   // DG7NDV: narrow signals below 25 KS
             if (S.ExpertMode && p.Expert != null) { string expertError = p.Expert.Validate(); if (expertError != null) return expertError; }
             if (p.TxFrequencyMHz < 70 || p.TxFrequencyMHz > 6000) return "TX frequency must be 70 to 6000 MHz.";
             if (p.GainDb > S.PowerLimitDb) return "Gain is above the power limit (" + S.PowerLimitDb + " dB).";
@@ -269,13 +300,23 @@ namespace DatvTx.Core
                     await Tx.ConnectAsync();
                 }
 
+                // DG7NDV: the F5OEO MQTT firmware does not go below 19 KS (it says yes and sends 19 KS): use that
+                if (S.Hardware == HardwareType.PlutoF5oeoMqtt && p.SymbolRateKs < F5oeoMinKs)
+                {
+                    Log("WARNING: the Pluto's F5OEO firmware doesn't transmit below " + F5oeoMinKs + " KS - it sends " + F5oeoMinKs + " KS instead, so DATV-TX uses " + F5oeoMinKs + " KS.");
+                    p = p.Clone(); p.SymbolRateKs = F5oeoMinKs;
+                }
                 double tsK = DvbCalc.TsBitrateK(p);
                 bool fromDevice = false;
                 var fetched = await Tx.FetchTsBitrateKAsync(p);
                 if (fetched.HasValue) { tsK = fetched.Value; fromDevice = true; }
+                // DG7NDV: below 25 kbit/s a full picture takes seconds to send: no more than 2 pictures a second
+                if (tsK < 25 && DvbCalc.IsNarrow(p.SymbolRateKs) && p.Fps > 2) { p = p.Clone(); p.Fps = 2; Log("The channel carries only " + tsK.ToString("0", Inv) + " kbit/s: 2 pictures a second."); }
+                if (DvbCalc.IsNarrow(p.SymbolRateKs))
+                    Log("Narrow signal (" + p.SymbolRateKs + " KS): " + (DvbCalc.NoSound(p, tsK) ? "no sound, " : "") + "PCR every " + FfmpegBuilder.NarrowPcrMs + " ms, tables every 2-5 s, guide every 10 s. Settings from DG7NDV.");
                 AppSettings es = ExpertParams.Effective(p, S);    // Expert Mode values (checked in Validate)
                 var plan = EncodePlan.Build(p, es, tsK, fromDevice);
-                RunTsK = plan.TsBitrateK; _overSince = null; _tsOverfillAt = DateTime.MinValue;
+                RunTsK = plan.TsBitrateK; RunNarrow = DvbCalc.IsNarrow(p.SymbolRateKs); _overSince = null; _tsOverfillAt = DateTime.MinValue;
                 Health.Reset(); _beaconOverSince = null;
                 _h.ShowPlan(p, plan);
 
@@ -375,6 +416,8 @@ namespace DatvTx.Core
         /// <summary>True while PTT is waiting for the radio to be ready (Tezuka frame queue).</summary>
         public bool PttWaiting { get { return _pttWait != null; } }
 
+        private volatile bool _pttConfirming;
+
         public async Task TogglePttAsync(bool? set = null)
         {
             if (_pttWait != null)
@@ -384,6 +427,7 @@ namespace DatvTx.Core
                 return;
             }
             if (!Running || !Tx.SupportsPtt || Busy) return;
+            if (_pttConfirming) { Log("PTT: still waiting for the Tasmota output to confirm."); return; }
             bool want = set ?? !Ptt;
             if (want == Ptt) return;
             try
@@ -401,7 +445,23 @@ namespace DatvTx.Core
                     if (!go || !Running) { _h.StateChanged(); return; }
                 }
                 if (!want) Outputs.OnPtt(false);   // amplifier off before the RF stops
-                await Tx.SetPttAsync(want);
+                if (want && S.PttConfirmTasmota && Outputs.TasmotaPttChannels().Count > 0)
+                {
+                    // DG7NDV: the relay / PA plug first, and only on air once it says it is on
+                    string err;
+                    _pttConfirming = true; _pttWaitText = "Waiting for the Tasmota PTT output…"; _h.StateChanged();
+                    try { err = await Outputs.PttTasmotaFirstAsync(S.PttConfirmTimeoutMs); }
+                    finally { _pttConfirming = false; _pttWaitText = null; }
+                    if (err != null || !Running)
+                    {
+                        Outputs.OnPtt(false);
+                        if (err != null) Log("PTT cancelled - not transmitting: " + err + ". (OUTPUTS tab: untick \"PTT waits for Tasmota\" to transmit without the check.)");
+                        _h.StateChanged();
+                        return;
+                    }
+                }
+                try { await Tx.SetPttAsync(want); }
+                catch { if (want) Outputs.OnPtt(false); throw; }   // relay back if the radio refused
                 Ptt = want;
                 if (want) { _pttOnAt = DateTime.UtcNow; _totFiring = false; }
                 if (want) Outputs.OnPtt(true);
@@ -502,9 +562,11 @@ namespace DatvTx.Core
             {
                 var r = new StreamRelay(host, port, S.MonitorPort);
                 var ins = new EitInserter(S.ServiceId, S.StreamId, S.NetworkId);
+                // narrow signals: the guide every 10 s and only in null packets (an extra packet would overfill the channel)
+                if (RunNarrow) { ins.Every = TimeSpan.FromSeconds(10); ins.AllowExtra = false; }
                 ins.SetText(EitTitleOrCall(), EitWanted ? GuideTextNow() : "");
                 r.Eit = ins;
-                r.Pcr = new PcrMonitor(FfmpegBuilder.MuxrateBps(RunTsK));
+                r.Pcr = new PcrMonitor(FfmpegBuilder.MuxrateBps(RunTsK)) { MaxIntervalMs = FfmpegBuilder.PcrLimitMs(RunNarrow, RunTsK) };
                 r.Start();
                 if (eit) Log("Programme guide (EIT) in the stream: \"" + EitTitleOrCall() + "\"" + (string.IsNullOrWhiteSpace(S.EitText) ? "" : " + text") + ".");
                 Relay = r;
@@ -585,7 +647,7 @@ namespace DatvTx.Core
             try { g = _h.SliderGainDb(); } catch { }
             return new EitVariables.Context
             {
-                S = S, P = p, GainDb = g, Dbb = _lastDbb, Telemetry = Telemetry,
+                S = S, P = p, GainDb = g, Dbb = _lastDbb, Telemetry = Telemetry, PaWatt = S.PaTasmota > 0 ? _paWatt : double.NaN,
                 StartedUtc = Running ? _startedUtc : null, PttOnUtc = Running && Ptt ? (DateTime?)_pttOnAt : null, Now = DateTime.Now
             };
         }
@@ -690,6 +752,7 @@ namespace DatvTx.Core
 
         public void StartRemote()
         {
+            StartWeb();
             if (Remote != null) { try { Remote.Dispose(); } catch { } Remote = null; }
             if (!S.RemoteMqttEnabled) return;
             var r = new MqttRemote(S, t => _h.Post(() => Log(t)));
@@ -738,13 +801,20 @@ namespace DatvTx.Core
         {
             var r = Remote;
             if (r == null) return;
-            Action<string> say = t => { Log("Remote: " + t); r.Reply(t); };
+            await RunCommandAsync(cmd, payload, t => { Log("Remote: " + t); r.Reply(t); }, S.RemoteAllowTx, "Settings → Remote control");
+        }
+
+        /// <summary>Commands shared by MQTT remote control and the web control. <paramref name="allowTx"/>: START, PTT ON,
+        /// power, LEVEL and PA ON are allowed; <paramref name="where"/> names the setting that allows them.</summary>
+        public async Task RunCommandAsync(string cmd, string payload, Action<string> say, bool allowTx, string where)
+        {
+            string off = " - transmit commands are off (" + where + ").";
             string p = (payload ?? "").Trim().ToLowerInvariant();
             Func<bool, bool> wanted = on => p == "toggle" ? !on : (p == "on" || p == "1" || p == "true");
             switch (cmd)
             {
                 case "start":
-                    if (!S.RemoteAllowTx) { say("START ignored - transmit commands are off (Settings → Remote control)."); return; }
+                    if (!allowTx) { say("START ignored" + off); return; }
                     if (Running) { say("already started."); return; }
                     say("START");
                     await StartStopAsync(true);
@@ -758,7 +828,7 @@ namespace DatvTx.Core
                 {
                     if (!Running) { say("PTT ignored - not started."); return; }
                     bool want = wanted(Ptt);
-                    if (want && !S.RemoteAllowTx) { say("PTT ON ignored - transmit commands are off (Settings → Remote control)."); return; }
+                    if (want && !allowTx) { say("PTT ON ignored" + off); return; }
                     say("PTT " + (want ? "ON" : "OFF"));
                     await TogglePttAsync(want);
                     return;
@@ -775,7 +845,7 @@ namespace DatvTx.Core
                 }
                 case "power":
                 {
-                    if (!S.RemoteAllowTx) { say("power ignored - transmit commands are off (Settings → Remote control)."); return; }
+                    if (!allowTx) { say("power ignored" + off); return; }
                     double db;
                     if (!double.TryParse((payload ?? "").Replace(" dB", "").Replace("dB", "").Trim(), NumberStyles.Float, Inv, out db)) { say("power needs a number in dB, e.g. -20"); return; }
                     _h.SetGainSlider(db);
@@ -804,7 +874,7 @@ namespace DatvTx.Core
                 case "level":
                 {
                     bool want = wanted(LevelOn);
-                    if (want && !S.RemoteAllowTx) { say("level ignored - transmit commands are off (Settings → Remote control)."); return; }
+                    if (want && !allowTx) { say("level ignored" + off); return; }
                     SetLevel(want);
                     say("level " + (want ? "ON (" + S.LevelTargetDbb.ToString("0.0", Inv) + " dBb)" : "OFF"));
                     return;
@@ -829,8 +899,19 @@ namespace DatvTx.Core
                     say("sub-stream " + (want ? "ON: " + (Sub != null ? Sub.ViewUrl : "failed") : "OFF"));
                     return;
                 }
+                case "pa":
+                {
+                    if (S.PaTasmota <= 0) { say("pa ignored - no PA button is set (OUTPUTS tab)."); return; }
+                    bool on = _paOn ?? false;
+                    bool want = wanted(on);
+                    if (want && !allowTx) { say("PA ON ignored" + off); return; }
+                    if (want == on && _paOn.HasValue) { say("PA already " + (on ? "on." : "off.")); return; }
+                    await PaSetAsync(want);
+                    say("PA " + (_paOn == true ? "ON" : _paOn == false ? "off" : "didn't answer"));
+                    return;
+                }
                 default:
-                    say("unknown command \"" + cmd + "\" (start, stop, ptt, memory, radio, power, monitor, substream, guide, level).");
+                    say("unknown command \"" + cmd + "\" (start, stop, ptt, memory, radio, power, monitor, substream, guide, level, pa).");
                     return;
             }
         }
@@ -951,6 +1032,7 @@ namespace DatvTx.Core
         private volatile bool _paBusy;
         private bool? _paOn;
         private string _paText;
+        private double _paWatt = double.NaN;   // the PA plug's power reading, W (guide %PAWATT%)
         private DateTime _paNext = DateTime.MinValue;
 
         private void PaPoll()
@@ -967,20 +1049,22 @@ namespace DatvTx.Core
                 {
                     var st = await Tasmota.GetAsync(s, d);
                     var e = await Tasmota.EnergyAsync(s, d);
-                    _paOn = st;
+                    _paOn = st; _paWatt = e.Item1;
                     _paText = double.IsNaN(e.Item1) ? (st.HasValue ? "" : "?") : e.Item1.ToString("0", Inv) + " W" + (double.IsNaN(e.Item2) ? "" : " · " + e.Item2.ToString("0", Inv) + " V");
                 }
-                catch { _paOn = null; _paText = "no answer"; }
+                catch { _paOn = null; _paText = "no answer"; _paWatt = double.NaN; }
                 finally { _paBusy = false; }
             });
         }
 
         /// <summary>The PA button: switches the PA Tasmota on or off by hand.</summary>
-        public async Task PaToggleAsync()
+        public Task PaToggleAsync() { return PaSetAsync(!(_paOn ?? false)); }
+
+        /// <summary>Switches the PA Tasmota on or off by hand (PA button, MQTT, web control).</summary>
+        public async Task PaSetAsync(bool want)
         {
             var d = Tasmota.Get(S, S.PaTasmota);
             if (d == null) { Log("PA: no Tasmota device chosen for the PA button (OUTPUTS tab)."); return; }
-            bool want = !(_paOn ?? false);
             try
             {
                 var st = await Tasmota.SetAsync(S, d, want);
@@ -998,6 +1082,8 @@ namespace DatvTx.Core
 
         /// <summary>The channel's TS bitrate (kbit/s) of the current run, 0 when not running.</summary>
         public double RunTsK { get; private set; }
+        /// <summary>The transmission running is a narrow signal (35 KS or less).</summary>
+        public bool RunNarrow { get; private set; }
 
         /// <summary>How far over the channel's TS rate the encoder may go before it is flagged (5 %).</summary>
         public const double OverRateFactor = 1.05;
@@ -1133,7 +1219,101 @@ namespace DatvTx.Core
                 if (_pcrLast != null) { r.PcrText = _pcrLast.Line(); r.PcrGood = _pcrLast.Count < 10 || _pcrLast.Good; r.StatusText = r.PcrText + "\n\n" + r.StatusText; }
             }
             else _pcrLast = null;
+            LastLive = r; _lastLiveDbb = dbb;
             return r;
+        }
+
+        /// <summary>What the window showed on its last tick (the web control reads it).</summary>
+        public LiveStatus LastLive { get; private set; }
+        private double _lastLiveDbb = double.NaN;
+
+        /// <summary>The state for the web control, as JSON. Call on the UI thread.</summary>
+        public Newtonsoft.Json.Linq.JObject WebStatus()
+        {
+            var o = new Newtonsoft.Json.Linq.JObject();
+            TxParams p = Active;
+            if (p == null) { try { p = _h.ReadParams(); } catch { p = new TxParams(); } }
+            var lv = LastLive;
+            Func<double, Newtonsoft.Json.Linq.JToken> num = d => double.IsNaN(d) || double.IsInfinity(d) ? (Newtonsoft.Json.Linq.JToken)null : Math.Round(d, 2);
+            o["version"] = _h.VersionText;
+            o["callsign"] = S.Callsign ?? "";
+            o["hardware"] = Tx != null ? Tx.DisplayName : "";
+            o["connected"] = Tx != null && (!Tx.NeedsConnection || Tx.IsConnected);
+            o["running"] = Running; o["ptt"] = Ptt; o["busy"] = Busy || _pttConfirming || _pttWait != null;
+            o["supports_ptt"] = Tx != null && Tx.SupportsPtt;
+            o["state"] = lv == null ? "" : lv.Light.ToString();
+            o["allow_tx"] = S.WebApiAllowTx;
+            o["freq_mhz"] = p.TxFrequencyMHz; o["downlink_mhz"] = Math.Round(p.TxFrequencyMHz + 8089.5, 3);
+            o["mode"] = p.DvbS2 ? "DVB-S2" : "DVB-S"; o["constellation"] = (p.Constellation ?? "").ToUpperInvariant();
+            o["symbol_rate_ks"] = p.SymbolRateKs; o["fec"] = p.Fec; o["codec"] = p.Codec; o["size"] = p.ImageSize; o["fps"] = p.Fps;
+            o["ts_kbps"] = Running && RunTsK > 0 ? (Newtonsoft.Json.Linq.JToken)Math.Round(RunTsK, 1) : null;
+            double g = double.NaN; try { g = _h.SliderGainDb(); } catch { }
+            o["power_db"] = num(g);
+            double hi = Math.Min(S.PowerLimitDb, Tx != null ? Tx.MaxGainDb : 0), lo = Math.Max(S.PowerSliderMinDb, Tx != null ? Tx.MinGainDb : -90);
+            o["power_min"] = lo; o["power_max"] = hi;
+            o["dbb"] = num(_lastLiveDbb);
+            o["level_on"] = LevelOn; o["level_target"] = S.LevelTargetDbb;
+            o["pa_shown"] = S.PaTasmota > 0; o["pa_on"] = _paOn.HasValue ? (Newtonsoft.Json.Linq.JToken)_paOn.Value : null; o["pa_text"] = _paText ?? "";
+            o["warning"] = lv != null ? lv.Warning : null;
+            o["stats"] = lv != null ? lv.StatsText : null;
+            o["health"] = lv != null ? lv.HealthText : null;
+            o["pcr"] = lv != null ? lv.PcrText : null;
+            o["ptt_wait"] = _pttWaitText;
+            o["guide_title"] = EitTitleOrCall(); o["guide_text"] = EitWanted ? GuideTextNow() : ""; o["guide_raw"] = S.EitText ?? "";
+            o["memory"] = RemoteMemory;
+            o["memories"] = new Newtonsoft.Json.Linq.JArray(S.Memories.Where(m => m != null && !string.IsNullOrWhiteSpace(m.Name)).Select(m => m.Name));
+            o["radios"] = new Newtonsoft.Json.Linq.JArray(S.Radios.Where(x => x != null && !string.IsNullOrWhiteSpace(x.Name)).Select(x => x.Name));
+            o["radio"] = RadioName(S.ActiveRadioId);
+            return o;
+        }
+
+        // ------------------------------------------------------------------ web control
+
+        public WebControl Web { get; private set; }
+        private string _webKey;
+
+        /// <summary>Starts (or restarts, after Settings) the web control when it is enabled.</summary>
+        public void StartWeb()
+        {
+            string key = S.WebApiEnabled + "|" + S.WebApiPort + "|" + S.WebApiLan + "|" + S.WebApiToken + "|" + S.WebApiAllowTx;
+            if (key == _webKey && (Web != null || !S.WebApiEnabled)) return;   // unchanged
+            _webKey = key;
+            if (Web != null) { try { Web.Dispose(); } catch { } Web = null; Log("Web control stopped."); }
+            if (!S.WebApiEnabled) return;
+            var w = new WebControl(S,
+                () => OnUi(() => WebStatus()),
+                (cmd, payload) => OnUiAsync(async () =>
+                {
+                    var said = new System.Collections.Generic.List<string>();
+                    await RunCommandAsync(cmd, payload, t => { said.Add(t); Log("Web: " + t); }, S.WebApiAllowTx, "Settings → Web control → Allow transmit");
+                    return string.Join(" ", said);
+                }),
+                n => string.Join("\n", RecentLog(n)),
+                t => Log(t));
+            if (w.Start()) Web = w; else w.Dispose();
+        }
+
+        private Task<T> OnUi<T>(Func<T> f)
+        {
+            var tcs = new TaskCompletionSource<T>();
+            _h.Post(() => { try { tcs.TrySetResult(f()); } catch (Exception ex) { tcs.TrySetException(ex); } });
+            return tcs.Task;
+        }
+
+        private Task<T> OnUiAsync<T>(Func<Task<T>> f)
+        {
+            var tcs = new TaskCompletionSource<T>();
+            _h.Post(async () => { try { tcs.TrySetResult(await f()); } catch (Exception ex) { tcs.TrySetException(ex); } });
+            return tcs.Task;
+        }
+
+        private readonly ConcurrentQueue<string> _recent = new ConcurrentQueue<string>();
+
+        /// <summary>The last <paramref name="n"/> log lines (web control).</summary>
+        public string[] RecentLog(int n)
+        {
+            var a = _recent.ToArray();
+            return a.Skip(Math.Max(0, a.Length - n)).ToArray();
         }
 
         /// <summary>The encoding plan for what the form shows now (for the figures under the DVB settings).</summary>
@@ -1209,6 +1389,7 @@ namespace DatvTx.Core
         {
             if (_outputs != null) { try { _outputs.Dispose(); } catch { } }
             var tx = Tx; var remote = Remote; var sub = Sub; Sub = null;
+            if (Web != null) { try { Web.Dispose(); } catch { } Web = null; }
             if (Relay != null) Relay.CopyPort = 0;
             DatvTx.Core.Shutdown.RunAll(TimeSpan.FromSeconds(3),
                 () => { if (remote != null) remote.Dispose(); },

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -191,6 +191,21 @@ namespace DatvTx.Core
             return Math.Max(1, (int)Math.Round(60 * scale / fps));
         }
 
+        /// <summary>DG7NDV: still picture for very narrow signals: callsign as large as the width allows, locator,
+        /// a few colour bars. Nothing moves, so the few bits go into sharp letters.</summary>
+        private static string NarrowGraph(int w, int h, string rate, string font, string call, string locator)
+        {
+            int big = Math.Max(8, Math.Min(h * 45 / 100, w * 125 / 100 / Math.Max(call.Length, 1)));
+            int small = Math.Max(6, h * 16 / 100);
+            var f = new List<string>();
+            string[] bars = { "0xBFBF00", "0x00BFBF", "0x00BF00", "0xBF00BF", "0xBF0000", "0x0000BF" };
+            for (int i = 0; i < bars.Length; i++)
+                f.Add("drawbox=x=" + (i * w / bars.Length) + ":y=0:w=" + (w / bars.Length + 1) + ":h=" + (h * 16 / 100) + ":color=" + bars[i] + ":t=fill");
+            f.Add("drawtext=" + font + ":text='" + call + "':fontsize=" + big + ":fontcolor=white:x=(w-tw)/2:y=" + (h * 48 / 100) + "-th/2");
+            f.Add("drawtext=" + font + ":text='" + (locator.Length > 0 ? locator + "  " : "") + "QO-100':fontsize=" + small + ":fontcolor=yellow:x=(w-tw)/2:y=" + (h * 82 / 100) + "-th/2");
+            return "color=c=black:s=" + w + "x" + h + ":r=" + rate + "," + string.Join(",", f) + "[out0]";
+        }
+
         public static string VideoGraph(TxParams p, string callsign) { return VideoGraph(p, callsign, "", "UTC"); }
 
         public static string VideoGraph(TxParams p, string callsign, string locator, string time) { return VideoGraph(p, callsign, locator, time, ""); }
@@ -214,6 +229,9 @@ namespace DatvTx.Core
             string R = N(fps);
             string font = SyncTestCard.FontOption();
             string call = SyncTestCard.CleanText(string.IsNullOrWhiteSpace(callsign) ? "DATV" : callsign.Trim().ToUpperInvariant());
+
+            // DG7NDV: at 35 KS and below only a still card with a huge callsign stays readable
+            if (DvbCalc.IsNarrow(p.SymbolRateKs)) return NarrowGraph(W, H, R, font, call, CleanLocator(locator));
 
             var f = new List<string>();
             Action<string, string, string, int, string> text = (txt, x, y, size, col) =>

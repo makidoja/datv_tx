@@ -4,6 +4,7 @@ using System.Linq;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 using MQTTnet;
 using MQTTnet.Client;
 
@@ -341,6 +342,10 @@ namespace DatvTx.Core
             failures += RelayTest(log);
             failures += TasmotaTest(log);
             failures += PcrTest(s.FfmpegExe, tmp, log);
+            failures += NarrowTest(s.FfmpegExe, tmp, log);
+            failures += WebControlTest(log);
+            failures += PttConfirmTest(log);
+            failures += Dg7ndvCalcTest(log);
             failures += RemoteMqttTest(log);
             failures += SubStreamTest(s, log);
             failures += RadioProfilesTest(log);
@@ -977,6 +982,219 @@ namespace DatvTx.Core
             catch (Exception ex) { Check(false, "test crashed: " + ex.Message); }
             finally { try { server.StopAsync(new MQTTnet.Server.MqttServerStopOptions()).Wait(2000); } catch { } try { server.Dispose(); } catch { } }
             return fail;
+        }
+
+        /// <summary>Narrow signals (DG7NDV): the test card at 25 KS goes out as a still card, no sound, PCR every 100 ms,
+        /// and the stream fits the channel; a camera-like source at 33 KS gets the callsign over the picture.</summary>
+        private static int NarrowTest(string ffmpeg, string tmp, System.Text.StringBuilder log)
+        {
+            int fails = 0;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            try
+            {
+                var st = new AppSettings(); st.Normalise(); st.Callsign = "M0CKE"; st.Locator = "IO92";
+                var p = new TxParams { Codec = "libx264", Preset = "veryfast", SymbolRateKs = 25, Fec = "1/2", Fps = 5, ImageSize = "320x180", AudioBitrateK = 8, AudioChannels = 1, Input = InputType.TestCard };
+                double tsK = DvbCalc.TsBitrateK(p);
+                var plan = EncodePlan.Build(p, st, tsK, false);
+                string ts = Path.Combine(tmp, "narrow25.ts");
+                string args = FfmpegBuilder.BuildArgs(p, st, plan, ts, null, "-t 14 -y");
+                string o;
+                int code = RunFfmpeg(ffmpeg, args, 120000, out o);
+                bool argsOk = args.Contains(" -an") && !args.Contains("-acodec") && args.Contains("-pcr_period 100") && args.Contains("-pat_period 2") && args.Contains("-sdt_period 5")
+                              && !TestCard.VideoGraph(p, "M0CKE").Contains("overlay") && plan.VideoBitrateK >= 1 && plan.Keyframe == 50;
+                bool ok = code == 0 && File.Exists(ts) && argsOk;
+                string line = "";
+                if (ok)
+                {
+                    byte[] b = File.ReadAllBytes(ts);
+                    int n = b.Length / 188 * 188;
+                    var mon = new PcrMonitor(FfmpegBuilder.MuxrateBps(plan.TsBitrateK)) { MaxIntervalMs = FfmpegBuilder.PcrLimitMs(true, plan.TsBitrateK) };
+                    for (int i = 0; i < n; i += 188 * 7) { int len = Math.Min(188 * 7, n - i); var chunk = new byte[len]; Buffer.BlockCopy(b, i, chunk, 0, len); mon.Feed(chunk, len); }
+                    var r = mon.Snapshot();
+                    double secs = n * 8.0 / (FfmpegBuilder.MuxrateBps(plan.TsBitrateK));
+                    int overfill = System.Text.RegularExpressions.Regex.Matches(o ?? "", "dts < pcr").Count;
+                    ok = r.Count >= 20 && r.IntervalMs >= 80 && r.IntervalMs <= 120 && r.Good && overfill == 0 && secs > 12 && secs < 16;
+                    line = r.Line() + string.Format(inv, "   {0:0.0} s of stream at {1:0.0} kbit/s, video {2} kbit/s, overfilled {3}x", secs, plan.TsBitrateK, plan.VideoBitrateK, overfill);
+                }
+                log.AppendLine((ok ? "PASS" : "FAIL") + " narrow signal 25 KS test card: exit=" + code + (argsOk ? "" : " (arguments wrong)") + "  " + line);
+                if (!ok) { fails++; log.AppendLine("  ffmpeg " + args); log.AppendLine(Indent(Tail(o, 15))); }
+
+                var p2 = new TxParams { Codec = "libx264", Preset = "veryfast", SymbolRateKs = 33, Fec = "2/3", Fps = 10, ImageSize = "320x180", AudioBitrateK = 8, AudioChannels = 1, Input = InputType.Capture };
+                var plan2 = EncodePlan.Build(p2, st, DvbCalc.TsBitrateK(p2), false);
+                string ts2 = Path.Combine(tmp, "narrow33.ts");
+                string args2 = FfmpegBuilder.BuildArgs(p2, st, plan2, ts2, "-f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=frequency=1000:sample_rate=48000", "-t 4 -y");
+                int code2 = RunFfmpeg(ffmpeg, args2, 60000, out o);
+                bool sound = !DvbCalc.NoSound(p2, plan2.TsBitrateK);
+                bool ok2 = code2 == 0 && File.Exists(ts2) && args2.Contains("drawtext") && args2.Contains("M0CKE") && (sound == args2.Contains("-acodec"));
+                log.AppendLine((ok2 ? "PASS" : "FAIL") + " narrow signal 33 KS camera: callsign over the picture, " + (sound ? "mono sound" : "no sound") + string.Format(inv, " ({0:0.0} kbit/s)", plan2.TsBitrateK) + "  exit=" + code2);
+                if (!ok2) { fails++; log.AppendLine("  ffmpeg " + args2); log.AppendLine(Indent(Tail(o, 15))); }
+
+                var wide = new TxParams { Codec = "libx264", SymbolRateKs = 333, Fec = "2/3", Fps = 25, ImageSize = "1280x720" };
+                string wa = FfmpegBuilder.BuildArgs(wide, st, EncodePlan.Build(wide, st, DvbCalc.TsBitrateK(wide), false), "x.ts");
+                bool ok3 = wa.Contains("-pcr_period 20") && wa.Contains("-acodec") && !wa.Contains("sdt_period");
+                log.AppendLine((ok3 ? "PASS" : "FAIL") + " wide signals unchanged by the narrow settings (PCR 20 ms, sound)");
+                if (!ok3) fails++;
+            }
+            catch (Exception ex) { log.AppendLine("FAIL narrow signal: " + ex.Message); fails++; }
+            return fails;
+        }
+
+        /// <summary>DG7NDV's calculations: Es/N0 needed, the PA power table, no-sound rule, guide timing on narrow signals.</summary>
+        private static int Dg7ndvCalcTest(System.Text.StringBuilder log)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var q12 = new TxParams { DvbS2 = true, Constellation = "qpsk", Fec = "1/2" };
+            var p823 = new TxParams { DvbS2 = true, Constellation = "8psk", Fec = "2/3" };
+            Func<double?, double, bool> near = (a, b) => a.HasValue && Math.Abs(a.Value - b) < 0.01;
+            bool es = near(DvbCalc.RequiredEsN0(q12), 1.0) && near(DvbCalc.RequiredEsN0(p823), 6.62) && DvbCalc.RequiredEsN0(new TxParams { DvbS2 = true, Constellation = "qpsk", Fec = "7/8" }) == null;
+            string tbl = "20=1.5; 45=8; 70=20";
+            bool table = near(EitVariables.PowerFromTable(tbl, 45), 8) && near(EitVariables.PowerFromTable(tbl, 32.5), 4.75) && near(EitVariables.PowerFromTable(tbl, 80), 24.8)
+                         && near(EitVariables.PowerFromTable("40=10", 20), 5) && EitVariables.PowerFromTable("", 20) == null && EitVariables.PowerFromTable("nonsense", 20) == null;
+            var ctx = new EitVariables.Context { S = new AppSettings { PaPowerTable = tbl }, P = new TxParams(), PaWatt = 45 };
+            string ex = EitVariables.Expand("%PAWATT% / %TXPOWER%", ctx);
+            bool vars = ex == "45W / 8.0W" && EitVariables.Expand("%TXPOWER%", new EitVariables.Context { S = new AppSettings(), P = new TxParams() }) == "-";
+            bool sound = DvbCalc.NoSound(25, 30) && !DvbCalc.NoSound(35, 30) && DvbCalc.NoSound(33, 20) && !DvbCalc.NoSound(66, 10)
+                         && DvbCalc.NoSound(new TxParams { SymbolRateKs = 333, AudioMode = 1 }, 400) && !DvbCalc.NoSound(new TxParams { SymbolRateKs = 20, AudioMode = 2 }, 15);
+            // the guide on a narrow signal: every 10 s, never as an extra packet
+            DateTime t0 = new DateTime(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc), now = t0;
+            var ins = new EitInserter(1, 1, 1, () => now) { Every = TimeSpan.FromSeconds(10), AllowExtra = false };
+            ins.SetText("M0CKE", "test");
+            var pkt = new byte[188 * 7];
+            for (int i = 0; i < 7; i++) { pkt[i * 188] = 0x47; pkt[i * 188 + 1] = 0x01; pkt[i * 188 + 2] = 0x00; pkt[i * 188 + 3] = 0x10; }   // video only, no null packets
+            ins.Process(pkt, pkt.Length);
+            now = t0.AddSeconds(5); bool noExtra = ins.TakeOverdue() == null;
+            bool guide = noExtra && ins.Inserted == 0;
+            bool ok = es && table && vars && sound && guide;
+            log.AppendLine((ok ? "PASS" : "FAIL") + " DG7NDV calculations: Es/N0 " + es + ", PA table " + table + " (" + ex + "), no-sound rule " + sound + ", narrow guide " + guide);
+            return ok ? 0 : 1;
+        }
+
+        /// <summary>The web control: page, status, commands, and its safety checks (Host, Content-Type, token).</summary>
+        private static int WebControlTest(System.Text.StringBuilder log)
+        {
+            var said = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            var s = new AppSettings { WebApiEnabled = true, WebApiPort = 0, WebApiToken = "" };
+            var w = new WebControl(s,
+                () => Task.FromResult(new Newtonsoft.Json.Linq.JObject { { "version", "test" }, { "running", false } }),
+                (cmd, payload) => { said.Enqueue(cmd + "=" + payload); return Task.FromResult("did " + cmd); },
+                n => "line1\nline2", t => { });
+            var notes = new List<string>();
+            try
+            {
+                if (!w.Start()) { log.AppendLine("FAIL web control: didn't start"); return 1; }
+                string root = "http://127.0.0.1:" + w.Port + "/";
+                using (var h = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(10) })
+                {
+                    Func<System.Net.Http.HttpRequestMessage, Tuple<int, string>> send = m =>
+                    {
+                        var r = h.SendAsync(m).GetAwaiter().GetResult();
+                        return Tuple.Create((int)r.StatusCode, r.Content.ReadAsStringAsync().GetAwaiter().GetResult());
+                    };
+                    Func<string, string, string, Tuple<int, string>> post = (path, body, type) =>
+                    {
+                        var m = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, root + path);
+                        m.Content = new System.Net.Http.StringContent(body, Encoding.UTF8, type);
+                        return send(m);
+                    };
+                    var page = send(new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, root));
+                    var status = send(new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, root + "api/status"));
+                    var ptt = post("api/ptt", "{\"on\":true}", "application/json");
+                    var power = post("api/power", "{\"db\":-8.5}", "application/json");
+                    var guide = post("api/guide", "{\"title\":\"Hi\",\"text\":\"%CALL%\"}", "application/json");
+                    var form = post("api/start", "{}", "text/plain");          // a page on another site could send this
+                    var unknown = post("api/format", "{}", "application/json");
+                    var evil = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, root + "api/status");
+                    evil.Headers.Host = "evil.example.com";                   // DNS rebinding
+                    var rebind = send(evil);
+                    var log2 = send(new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, root + "api/log?n=5"));
+                    w.Dispose();
+                    // with a token
+                    s.WebApiToken = "secret";
+                    w = new WebControl(s, () => Task.FromResult(new Newtonsoft.Json.Linq.JObject { { "version", "t" } }), (c, p) => Task.FromResult("x"), n => "", t => { });
+                    w.Start();
+                    root = "http://127.0.0.1:" + w.Port + "/";
+                    var noTok = send(new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, root + "api/status"));
+                    var good = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, root + "api/status");
+                    good.Headers.Add("X-Token", "secret");
+                    var withTok = send(good);
+                    var bearer = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, root + "api/status");
+                    bearer.Headers.Add("Authorization", "Bearer secret");
+                    var withBearer = send(bearer);
+                    var pageNoTok = send(new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, root));
+                    var cmds = string.Join(" ", said.ToArray());
+                    bool ok = page.Item1 == 200 && page.Item2.Contains("DATV-TX") && status.Item1 == 200 && status.Item2.Contains("\"version\":\"test\"")
+                              && ptt.Item1 == 200 && ptt.Item2.Contains("did ptt") && cmds.Contains("ptt=on") && cmds.Contains("power=-8.5") && cmds.Contains("guide=Hi|%CALL%")
+                              && form.Item1 == 415 && unknown.Item1 == 404 && rebind.Item1 == 403 && log2.Item2.Contains("line2") && !cmds.Contains("start")
+                              && noTok.Item1 == 401 && withTok.Item1 == 200 && withBearer.Item1 == 200 && pageNoTok.Item1 == 200
+                              && WebControl.Payload("pa", Newtonsoft.Json.Linq.JObject.Parse("{\"toggle\":true}")) == "toggle"
+                              && WebControl.Payload("memory", Newtonsoft.Json.Linq.JObject.Parse("{\"name\":\"QO 333\"}")) == "QO 333";
+                    notes.Add("commands " + cmds);
+                    notes.Add(string.Format("page {0} status {1} ptt {2} text/plain {3} unknown {4} foreign Host {5} token: none {6} X-Token {7} Bearer {8}",
+                        page.Item1, status.Item1, ptt.Item1, form.Item1, unknown.Item1, rebind.Item1, noTok.Item1, withTok.Item1, withBearer.Item1));
+                    // other computers without a token: refused
+                    var lan = new WebControl(new AppSettings { WebApiLan = true, WebApiToken = "", WebApiPort = 0 }, null, null, null, null);
+                    ok &= !lan.Start();
+                    lan.Dispose();
+                    log.AppendLine((ok ? "PASS" : "FAIL") + " web control: " + string.Join("; ", notes));
+                    return ok ? 0 : 1;
+                }
+            }
+            catch (Exception ex) { log.AppendLine("FAIL web control: " + ex.Message + " " + string.Join("; ", notes)); return 1; }
+            finally { w.Dispose(); }
+        }
+
+        /// <summary>PTT waits for a Tasmota output ticked for PTT to say ON; a device that stays off, or none, stops PTT.</summary>
+        private static int PttConfirmTest(System.Text.StringBuilder log)
+        {
+            var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            bool stop = false;
+            try
+            {
+                listener.Start();
+                int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+                var server = new System.Threading.Thread(() =>
+                {
+                    while (!stop)
+                    {
+                        try
+                        {
+                            using (var c = listener.AcceptTcpClient())
+                            using (var st = c.GetStream())
+                            {
+                                var buf = new byte[4096];
+                                int n = st.Read(buf, 0, buf.Length);
+                                string line = Uri.UnescapeDataString(Encoding.ASCII.GetString(buf, 0, n).Split('\n')[0]);
+                                // relay 1 obeys; relay 2 is "stuck" off
+                                string body = line.Contains("Power2") ? "{\"POWER2\":\"OFF\"}" : line.Contains("Off") ? "{\"POWER1\":\"OFF\"}" : "{\"POWER1\":\"ON\"}";
+                                byte[] resp = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + body.Length + "\r\nConnection: close\r\n\r\n" + body);
+                                st.Write(resp, 0, resp.Length);
+                            }
+                        }
+                        catch { if (stop) return; }
+                    }
+                }) { IsBackground = true };
+                server.Start();
+
+                Func<string, string> run = channels =>
+                {
+                    var s = new AppSettings(); s.Normalise();
+                    s.TasmotaDevices = "127.0.0.1:" + port + ":1, 127.0.0.1:" + port + ":2, 127.0.0.2:1";
+                    s.OutputRules = channels.Split(',').Select(c => new DatvTx.Core.Outputs.OutputRule { Channel = c.Trim(), Ptt = true }).ToList();
+                    using (var oc = new DatvTx.Core.Outputs.OutputController(s, l => { }))
+                    {
+                        oc.OnStart();
+                        string err = oc.PttTasmotaFirstAsync(1500).GetAwaiter().GetResult();
+                        oc.OnPtt(false);
+                        return err;
+                    }
+                };
+                string good = run("tas1"), stuck = run("tas1,tas2"), missing = run("tas4");
+                bool ok = good == null && stuck != null && stuck.Contains("Tasmota 2") && stuck.Contains("off") && missing != null;
+                log.AppendLine((ok ? "PASS" : "FAIL") + " PTT waits for Tasmota: confirmed " + (good ?? "null") + " | stuck: " + stuck + " | missing: " + missing);
+                return ok ? 0 : 1;
+            }
+            catch (Exception ex) { log.AppendLine("FAIL PTT waits for Tasmota: " + ex.Message); return 1; }
+            finally { stop = true; try { listener.Stop(); } catch { } }
         }
 
         /// <summary>PCR measurement on an FFmpeg stream at an exact, non-round muxrate (as from a Pluto).</summary>

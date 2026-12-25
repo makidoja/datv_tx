@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
@@ -234,6 +234,12 @@ namespace DatvTx.Core
         [Browsable(false)] public string TasmotaDevices { get; set; } = "";
         /// <summary>Which Tasmota device (1-4) the PA button in the TRANSMIT panel switches and reads power from; 0 = none.</summary>
         [Browsable(false)] public int PaTasmota { get; set; } = 0;
+        /// <summary>PTT waits for the Tasmota outputs ticked for PTT to report ON; no answer = no transmit (OUTPUTS tab). Idea from DG7NDV.</summary>
+        [Browsable(false)] public bool PttConfirmTasmota { get; set; } = true;
+        /// <summary>How long PTT waits for that confirmation (ms).</summary>
+        [Browsable(false)] public int PttConfirmTimeoutMs { get; set; } = 3000;
+        /// <summary>DG7NDV: "socket watts=transmit watts; ..." (1 to 3 pairs) for the guide variable %TXPOWER% (OUTPUTS tab).</summary>
+        [Browsable(false)] public string PaPowerTable { get; set; } = "";
 
         [Category("8 Remote control (MQTT)"), DisplayName("Tasmota user"), Description("Tasmota web password protection: the user name (usually admin). Blank password = none.")]
         public string TasmotaUser { get; set; } = "admin";
@@ -307,6 +313,9 @@ namespace DatvTx.Core
         [Category("6 Input"), DisplayName("Pictures: seconds each"), Description("Input Pictures: how long each picture shows before the next (a folder of pictures plays in name order, then repeats).")]
         public double PictureSeconds { get; set; } = 10;
 
+        [Category("6 Input"), DisplayName("Receive MER at beacon level (dB)"), Description("Narrow signals (DVB tab): the MER your receiver shows for your own signal at beacon level - DG7NDV measured about 7.3 dB at 19-20 KS on QO-100. The DVB tab compares it with the Es/N0 the chosen modulation and FEC need.")]
+        public double RxMerDb { get; set; } = 7.3;
+
         [Category("6 Input"), DisplayName("Pictures: scrolling banner"), Description("Input Pictures: show the scrolling banner (callsign, locator, time, transmission details) along the bottom.")]
         public bool PictureBanner { get; set; } = true;
 
@@ -317,6 +326,22 @@ namespace DatvTx.Core
         public int FileLoop { get; set; } = -1;
 
         // ---------------- Transport stream (advanced) ----------------
+        // ---------------- Web control (idea and first version DG7NDV) ----------------
+        [Category("8b Web control"), DisplayName("Enable web control"), Description("A small web page and JSON API to control DATV-TX from a browser, phone or script: START, STOP, PTT, power, PA, LEVEL, memories, guide. Off by default. See HELP → Web control.")]
+        public bool WebApiEnabled { get; set; } = false;
+
+        [Category("8b Web control"), DisplayName("Port"), Description("TCP port: open http://127.0.0.1:<port>/ on this PC.")]
+        public int WebApiPort { get; set; } = 8450;
+
+        [Category("8b Web control"), DisplayName("Allow other computers"), Description("Off = this PC only (127.0.0.1). On = phones and computers on your network can use it; a token is then required. Never open the port to the internet.")]
+        public bool WebApiLan { get; set; } = false;
+
+        [Category("8b Web control"), DisplayName("Token"), PasswordPropertyText(true), Description("Password for the web control (the page asks for it once). Required when other computers are allowed; blank on this-PC-only means no password.")]
+        public string WebApiToken { get; set; } = "";
+
+        [Category("8b Web control"), DisplayName("Allow transmit"), Description("Off: the web control can STOP, switch PTT OFF and show the status, but not START, PTT ON, change the power or switch the PA on.")]
+        public bool WebApiAllowTx { get; set; } = true;
+
         [Category("8 Remote control (MQTT)"), DisplayName("Enable remote control"), Description("Connect to an MQTT broker (e.g. Mosquitto) to publish DATV-TX's status and accept commands. See HELP → Remote control.")]
         public bool RemoteMqttEnabled { get; set; } = false;
 
@@ -557,6 +582,9 @@ namespace DatvTx.Core
             if (EitSaved == null) EitSaved = new List<string>();
             PresetHard = Codecs.ValidNvencPreset(PresetHard) ?? "";
             MonitorVolume = Math.Max(0, Math.Min(100, MonitorVolume));
+            if (WebApiPort < 1 || WebApiPort > 65535) WebApiPort = 8450;
+            PttConfirmTimeoutMs = Math.Max(500, Math.Min(10000, PttConfirmTimeoutMs));
+            if (LastRun.AudioMode < 0 || LastRun.AudioMode > 2) LastRun.AudioMode = 0;
             if (Profiles == null) Profiles = new List<TxParams>();
             while (Profiles.Count < 3) Profiles.Add(null);
             if (SettingsVersion < 2)
@@ -622,6 +650,8 @@ namespace DatvTx.Core
         public double Fps { get; set; } = 25;
         public int AudioChannels { get; set; } = 2;
         public int AudioBitrateK { get; set; } = 32;
+        /// <summary>DG7NDV: 0 = automatic (no sound on narrow signals), 1 = sound off, 2 = sound on.</summary>
+        public int AudioMode { get; set; } = 0;
 
         // Modulator
         public bool DvbS2 { get; set; } = true;

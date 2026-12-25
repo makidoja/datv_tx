@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -18,7 +18,12 @@ namespace DatvTx.Core
         private const int PidEit = 0x12, PidSdt = 0x11, PidTdt = 0x14, PidNull = 0x1FFF;
         /// <summary>Each guide entry covers this many minutes; a new one starts after it.</summary>
         public const int BlockMinutes = 15;
-        private static readonly TimeSpan Every = TimeSpan.FromSeconds(1), Patience = TimeSpan.FromSeconds(2);
+        private static readonly TimeSpan Patience = TimeSpan.FromSeconds(2);
+        /// <summary>How often the guide goes out (1 s; narrow signals 10 s).</summary>
+        public TimeSpan Every = TimeSpan.FromSeconds(1);
+        /// <summary>False: guide packets go only into null packets, never as extra (narrow signals, where an extra
+        /// packet would overfill the channel).</summary>
+        public bool AllowExtra = true;
         public const int MaxTitle = 80, MaxText = 1500;
 
         private readonly Func<DateTime> _now;
@@ -103,7 +108,7 @@ namespace DatvTx.Core
         /// <summary>Guide packets that found no null packet for 2 s, to send as an extra datagram (else null).</summary>
         public byte[] TakeOverdue()
         {
-            if (_pending.Count == 0 || _now() - _queuedAt < Patience) return null;
+            if (!AllowExtra || _pending.Count == 0 || _now() - _queuedAt < Patience) return null;
             var b = new byte[_pending.Count * Ts];
             int o = 0;
             while (_pending.Count > 0) { Buffer.BlockCopy(_pending.Dequeue(), 0, b, o, Ts); o += Ts; }

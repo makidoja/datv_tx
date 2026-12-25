@@ -618,7 +618,7 @@ namespace DatvTx.UI
             Theme.AddRow(g2, "Speed preset", _cmbPreset);
 
             _cmbSize = Theme.Combo(true);
-            _cmbSize.Items.AddRange(new object[] { "640x360", "960x540", "1280x720", "1920x1080", "2560x1440" });
+            _cmbSize.Items.AddRange(new object[] { "320x180", "640x360", "960x540", "1280x720", "1920x1080", "2560x1440" });
             Theme.AddRow(g2, "Image size", _cmbSize);
 
             _cmbFps = Theme.Combo(true);
@@ -628,7 +628,7 @@ namespace DatvTx.UI
             Theme.AddRow(g2, "", _chkSmooth);
 
             _cmbChannels = Theme.Combo();
-            _cmbChannels.Items.AddRange(new object[] { "Mono", "Stereo", "5.1" }); // 7.1 AAC can't be carried in a DVB TS
+            _cmbChannels.Items.AddRange(new object[] { "Mono", "Stereo", "5.1", "No sound" }); // 7.1 AAC can't be carried in a DVB TS
             Theme.AddRow(g2, "Audio", _cmbChannels);
 
             _cmbAbr = Theme.Combo();
@@ -642,6 +642,9 @@ namespace DatvTx.UI
             av.Controls.Add(GroupTitle("VIDEO / AUDIO"));
             page.Controls.Add(av, 1, 1);
 
+            _cmbSr.SelectedIndexChanged += (o, e) => NarrowProfile();
+            _cmbSr.Leave += (o, e) => NarrowProfile();
+            _cmbChannels.SelectedIndexChanged += (o, e) => { if (_cmbChannels.SelectedIndex >= 0 && _cmbChannels.SelectedIndex < 3) _channelsBeforeNoSound = new[] { 1, 2, 6 }[_cmbChannels.SelectedIndex]; };
             foreach (Control c in new Control[] { _cmbStandard, _cmbConst, _cmbSr, _cmbFec, _cmbFrame, _chkPilots, _chkSmooth, _cmbCodec, _cmbPreset, _cmbSize, _cmbFps, _cmbChannels, _cmbAbr })
                 HookRecalc(c);
             _lockWhileRunning.AddRange(new Control[] { _cmbStandard, _cmbConst, _cmbSr, _cmbFec, _cmbFrame, _chkPilots, _chkSmooth, _cmbCodec, _cmbPreset, _cmbSize, _cmbFps, _cmbChannels, _cmbAbr });
@@ -982,8 +985,10 @@ namespace DatvTx.UI
             var hint = new Label
             {
                 Dock = DockStyle.Top, Height = S(40), ForeColor = Theme.Muted, Font = Theme.Ui(8.5f), Padding = new Padding(0, S(6), 0, 0),
-                Text = "Variables (in % signs, refreshed every 10 s on air). The guide isn't in the picture: receivers show it (DATV-OT in its PIDs tab, OpenTuner as TELE, set-top boxes in their guide). It needs a radio fed over UDP (Pluto, Tezuka, Portsdown)."
+                Text = "Variables (in % signs, refreshed every 10 s on air) - click one to put it in the text. The guide isn't in the picture: receivers show it (DATV-OT in its PIDs tab, OpenTuner as TELE, set-top boxes in their guide). It needs a radio fed over UDP (Pluto, Tezuka, Portsdown)."
             };
+            _txtEitVars.Cursor = Cursors.Hand;
+            _txtEitVars.MouseUp += (o, e) => InsertEitVariable(e.Location);   // DG7NDV: click a variable to insert it
             page.Controls.Add(_txtEitVars);
             page.Controls.Add(hint);
             page.Controls.Add(t);
@@ -994,6 +999,19 @@ namespace DatvTx.UI
             _eitTimer.Start();
             UpdateEitPreview();
             return page;
+        }
+
+        /// <summary>Puts the variable on the clicked line of the list into the guide text, where the cursor was.</summary>
+        private void InsertEitVariable(Point at)
+        {
+            if (_txtEitVars.SelectionLength > 0) return;   // selecting text to copy
+            int line = _txtEitVars.GetLineFromCharIndex(_txtEitVars.GetCharIndexFromPosition(at));
+            if (line < 0 || line >= _txtEitVars.Lines.Length) return;
+            var m = System.Text.RegularExpressions.Regex.Match(_txtEitVars.Lines[line], @"^%[A-Z]+%");
+            if (!m.Success) return;
+            if (_txtEitText.TextLength + m.Value.Length > _txtEitText.MaxLength) return;
+            _txtEitText.SelectedText = m.Value;
+            _txtEitText.Focus();
         }
 
         private void FillEitSaved(string select)
@@ -1100,6 +1118,18 @@ namespace DatvTx.UI
             pa.SelectedIndexChanged += (o, e) => { _s.PaTasmota = pa.SelectedIndex; SaveSettings(); };
             new ToolTip().SetToolTip(pa, "Which Tasmota the PA button in the TRANSMIT panel switches; a plug with energy monitoring also shows power and voltage there.");
             Theme.AddRow(top, "PA button", pa);
+
+            var table = Theme.TextBox();
+            table.Text = _s.PaPowerTable ?? "";
+            new ToolTip().SetToolTip(table, "For the guide variable %TXPOWER% (idea from DG7NDV): 1 to 3 pairs \"PA plug watts=transmit watts\", e.g. 20=1.5; 45=8; 70=20. Blank: %TXPOWER% shows the plug's watts.");
+            table.Leave += (o, e) => { if ((_s.PaPowerTable ?? "") != table.Text.Trim()) { _s.PaPowerTable = table.Text.Trim(); SaveSettings(); } };
+            Theme.AddRow(top, "PA power table", table);
+
+            var confirm = Theme.Check("PTT waits for Tasmota outputs ticked for PTT to say ON (no answer = no transmit)");
+            confirm.Checked = _s.PttConfirmTasmota;
+            confirm.CheckedChanged += (o, e) => { _s.PttConfirmTasmota = confirm.Checked; SaveSettings(); };
+            new ToolTip().SetToolTip(confirm, "Idea from DG7NDV: a Tasmota relay or PA plug ticked under PTT is switched first, and the radio only goes on air once it reports ON (up to 3 s).");
+            Theme.AddRow(top, "", confirm);
 
             var hw = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Ui(9f), TextAlign = ContentAlignment.MiddleLeft,
                                  Text = "Press CHECK to look for a USB relay board." };
@@ -1510,6 +1540,33 @@ namespace DatvTx.UI
             return p;
         }
 
+        private int _channelsBeforeNoSound = 2;
+        private string[] _beforeNarrow;   // picture / sound settings to put back above 35 KS
+
+        /// <summary>DG7NDV: 35 KS and below carry only some 10-45 kbit/s, so the picture and sound are set for that
+        /// (320x180, 10 or 5 fps, mono 8 kbit/s); the former settings come back above 35 KS.</summary>
+        private void NarrowProfile()
+        {
+            if (_loading) return;
+            int sr = (int)FirstNumber(_cmbSr.Text, 0);
+            if (DvbCalc.IsNarrow(sr))
+            {
+                if (_beforeNarrow == null)
+                    _beforeNarrow = new[] { _cmbSize.Text, _cmbFps.Text, _cmbAbr.Text, _cmbChannels.SelectedIndex.ToString(Inv) };
+                string fps = sr <= 25 ? "5" : "10";
+                if (_cmbSize.Text == "320x180" && _cmbFps.Text == fps) return;
+                SelectOrText(_cmbSize, "320x180"); SelectOrText(_cmbFps, fps); SelectOrText(_cmbAbr, "8");
+                if (_cmbChannels.SelectedIndex != 3) _cmbChannels.SelectedIndex = 0;
+                AppendLog("Narrow signal " + sr + " KS: 320x180, " + fps + " fps" + (sr <= 25 ? ", no sound" : ", mono 8 kbit/s") + " (DG7NDV). The former settings come back above 35 KS.");
+            }
+            else if (sr > DvbCalc.NarrowKs && _beforeNarrow != null)
+            {
+                var b = _beforeNarrow; _beforeNarrow = null;
+                SelectOrText(_cmbSize, b[0]); SelectOrText(_cmbFps, b[1]); SelectOrText(_cmbAbr, b[2]);
+                _cmbChannels.SelectedIndex = int.Parse(b[3], Inv);
+            }
+        }
+
         private void HookRecalc(Control c)
         {
             var cb = c as ComboBox;
@@ -1629,7 +1686,8 @@ namespace DatvTx.UI
                 Preset = (_cmbPreset.SelectedItem as string) ?? "veryfast",
                 ImageSize = _cmbSize.Text.Trim(),
                 Fps = FirstNumber(_cmbFps.Text, 25),
-                AudioChannels = new[] { 1, 2, 6 }[Math.Min(2, Math.Max(0, _cmbChannels.SelectedIndex))],
+                AudioChannels = _cmbChannels.SelectedIndex == 3 ? _channelsBeforeNoSound : new[] { 1, 2, 6 }[Math.Min(2, Math.Max(0, _cmbChannels.SelectedIndex))],
+                AudioMode = _cmbChannels.SelectedIndex == 3 ? 1 : 0,
                 AudioBitrateK = (int)FirstNumber(_cmbAbr.Text, 32),
                 DvbS2 = DvbS2(),
                 Constellation = Constellation(),
@@ -1661,7 +1719,8 @@ namespace DatvTx.UI
                 SelectOrText(_cmbSize, p.ImageSize);
                 SelectOrText(_cmbFps, p.Fps.ToString("0.##", Inv));
                 int chIdx = Array.IndexOf(new[] { 1, 2, 6 }, p.AudioChannels);
-                _cmbChannels.SelectedIndex = chIdx >= 0 ? chIdx : 1; // anything else (old 7.1) -> stereo
+                _channelsBeforeNoSound = chIdx >= 0 ? p.AudioChannels : 2;
+                _cmbChannels.SelectedIndex = p.AudioMode == 1 ? 3 : chIdx >= 0 ? chIdx : 1; // anything else (old 7.1) -> stereo
                 SelectOrText(_cmbAbr, p.AudioBitrateK.ToString(Inv));
                 _cmbStandard.SelectedIndex = p.DvbS2 ? 0 : 1;
                 _cmbConst.SelectedIndex = Math.Max(0, Array.IndexOf(DvbCalc.Constellations, p.Constellation));
@@ -1756,6 +1815,8 @@ namespace DatvTx.UI
                 p.DvbS2 ? "DVB-S2" : "DVB-S", p.Constellation.ToUpperInvariant(), p.SymbolRateKs, p.Fec,
                 p.ShortFrames ? "short" : "long", p.Pilots ? ", pilots" : "",
                 p.Codec, p.ImageSize, p.Fps, p.AudioBitrateK, p.Preset);
+            string note = _c != null ? _c.PlanNote(p, plan) : null;
+            if (note != null) _lblSummary.Text += "\n" + note;
         }
 
         // ================================================================== transmitter

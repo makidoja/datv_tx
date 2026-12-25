@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -19,6 +19,8 @@ namespace DatvTx.Core
             public AppSettings S;
             public TxParams P;
             public double GainDb = double.NaN, Dbb = double.NaN;
+            /// <summary>The PA plug's power reading in W (Tasmota PA button), NaN if none.</summary>
+            public double PaWatt = double.NaN;
             public IDictionary<string, string> Telemetry;
             public DateTime? StartedUtc, PttOnUtc;
             public DateTime Now = DateTime.Now;
@@ -67,8 +69,43 @@ namespace DatvTx.Core
                 T("CPU", "PC CPU load", double.IsNaN(cpu) ? "-" : cpu.ToString("0", Inv) + "%"),
                 T("ONAIR", "time on air (since PTT), hh:mm", since(c.PttOnUtc)),
                 T("UPTIME", "time since START, hh:mm", since(c.StartedUtc)),
+                T("PAWATT", "PA plug power, W (Tasmota PA button)", double.IsNaN(c.PaWatt) ? "-" : Watt(c.PaWatt)),
+                T("TXPOWER", "transmit power from the PA power table (OUTPUTS tab); without a table the PA plug watts", TxPowerText(s, c.PaWatt)),
             };
             return list;
+        }
+
+        // DG7NDV: %PAWATT% and %TXPOWER%
+        private static string Watt(double w) { return (w < 10 ? w.ToString("0.0", Inv) : w.ToString("0", Inv)) + "W"; }
+        private static string TxPowerText(AppSettings s, double paW)
+        {
+            if (double.IsNaN(paW)) return "-";
+            double? o = PowerFromTable(s != null ? s.PaPowerTable : null, paW);
+            return Watt(o ?? paW);   // no (valid) table: only the PA watts
+        }
+
+        /// <summary>Table "socketWatt=outputWatt; ..." (1 to 3 pairs, e.g. "20=1.5; 45=8; 70=20"): linear in between,
+        /// along the nearest two points outside, proportional with one pair. Null if the table is empty or invalid.</summary>
+        public static double? PowerFromTable(string table, double w)
+        {
+            if (string.IsNullOrWhiteSpace(table)) return null;
+            var pts = new List<KeyValuePair<double, double>>();
+            foreach (var part in table.Split(new[] { ';', ',', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var kv = part.Split('=');
+                double a, b;
+                if (kv.Length != 2 || !double.TryParse(kv[0].Trim().Replace(',', '.'), NumberStyles.Float, Inv, out a)
+                    || !double.TryParse(kv[1].Trim().Replace(',', '.'), NumberStyles.Float, Inv, out b) || a <= 0) continue;
+                pts.Add(new KeyValuePair<double, double>(a, b));
+            }
+            if (pts.Count == 0) return null;
+            pts.Sort((x, y) => x.Key.CompareTo(y.Key));
+            if (pts.Count == 1) return Math.Max(0, w / pts[0].Key * pts[0].Value);
+            int i = 0;
+            while (i < pts.Count - 2 && w > pts[i + 1].Key) i++;
+            var p0 = pts[i]; var p1 = pts[i + 1];
+            if (p1.Key == p0.Key) return p0.Value;
+            return Math.Max(0, p0.Value + (w - p0.Key) * (p1.Value - p0.Value) / (p1.Key - p0.Key));
         }
 
         private static Tuple<string, string, string> T(string n, string what, string v) { return Tuple.Create(n, what, v ?? ""); }

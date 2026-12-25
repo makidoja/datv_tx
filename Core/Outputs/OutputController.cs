@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -36,6 +36,7 @@ namespace DatvTx.Core.Outputs
         private readonly Dictionary<string, bool> _state = new Dictionary<string, bool>();
         private readonly object _lock = new object();
         private bool _started, _delayedOn, _ptt;
+        private bool _pttTas;   // Tasmota PTT outputs switched (and confirmed) before the RF goes on
         private int _generation;
         private bool _toldNoRelay, _toldNoArduino;
 
@@ -101,7 +102,7 @@ namespace DatvTx.Core.Outputs
         public void OnPtt(bool on)
         {
             if (!InUse) return;
-            lock (_lock) _ptt = on;
+            lock (_lock) { _ptt = on; _pttTas = false; }
             if (on) EnsureDevices();
             Apply(on ? "PTT on" : "PTT off");
         }
@@ -110,7 +111,7 @@ namespace DatvTx.Core.Outputs
         {
             if (!InUse && _state.Count == 0) return;
             int gen;
-            lock (_lock) { _ptt = false; _delayedOn = false; gen = ++_generation; }
+            lock (_lock) { _ptt = false; _pttTas = false; _delayedOn = false; gen = ++_generation; }
             Apply("STOP");
             Task.Run(async () =>
             {
@@ -120,10 +121,47 @@ namespace DatvTx.Core.Outputs
             });
         }
 
+        /// <summary>Tasmota outputs ticked for PTT (they can be confirmed before transmitting).</summary>
+        public List<string> TasmotaPttChannels()
+        {
+            return Rules.Where(r => r.Ptt && r.Channel.StartsWith("tas", StringComparison.Ordinal)).Select(r => r.Channel).Distinct().ToList();
+        }
+
+        /// <summary>
+        /// PTT on, before the RF: switches the Tasmota outputs ticked for PTT on and waits for each to report ON
+        /// (idea from DG7NDV: no confirmation = no transmit). Returns null when all confirmed, else what failed -
+        /// the caller then calls OnPtt(false), which switches them off again.
+        /// </summary>
+        public async Task<string> PttTasmotaFirstAsync(int timeoutMs)
+        {
+            var chans = TasmotaPttChannels();
+            if (chans.Count == 0) return null;
+            lock (_lock) { _pttTas = true; foreach (var c in chans) _state[c] = true; }
+            var jobs = chans.Select(async ch =>
+            {
+                var d = Tasmota.Get(_s, int.Parse(ch.Substring(3)));
+                if (d == null) return Name(ch) + ": no Tasmota device " + ch.Substring(3) + " is set (OUTPUTS tab)";
+                try
+                {
+                    var t = Tasmota.SetAsync(_s, d, true);
+                    if (await Task.WhenAny(t, Task.Delay(timeoutMs)).ConfigureAwait(false) != t) return Name(ch) + " (" + d + ") didn't answer within " + (timeoutMs / 1000.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " s";
+                    bool? st = await t.ConfigureAwait(false);
+                    if (st != true) st = await Tasmota.GetAsync(_s, d).ConfigureAwait(false);   // ask again once
+                    if (st != true) return Name(ch) + " (" + d + ") reports " + (st == false ? "off" : "nothing clear");
+                    _log("Outputs: " + Name(ch) + " (" + d + ") ON - confirmed (PTT on)");
+                    return null;
+                }
+                catch (Exception ex) { return Name(ch) + " (" + d + "): " + ex.Message; }
+            }).ToList();
+            var res = await Task.WhenAll(jobs).ConfigureAwait(false);
+            var bad = res.Where(x => x != null).ToList();
+            return bad.Count == 0 ? null : string.Join("; ", bad);
+        }
+
         /// <summary>Everything off now (closing, or a crash handler).</summary>
         public void AllOff()
         {
-            lock (_lock) { _started = _delayedOn = _ptt = false; _generation++; }
+            lock (_lock) { _started = _delayedOn = _ptt = _pttTas = false; _generation++; }
             // If switching off fails the amplifier may still be on: say so loudly.
             try { if (_relay != null) _relay.AllOff(); } catch (Exception ex) { _log("WARNING: could not switch the relay board off (" + ex.Message + ") - check your amplifier is off."); }
             try { if (_arduino != null) _arduino.AllOff(); } catch (Exception ex) { _log("WARNING: could not switch the Arduino outputs off (" + ex.Message + ") - they go off by themselves after 5 s without DATV-TX."); }
@@ -150,7 +188,7 @@ namespace DatvTx.Core.Outputs
                 foreach (var ch in channels)
                 {
                     var r = Rules.FirstOrDefault(x => x.Channel == ch);
-                    bool want = r != null && ((r.Start && _started) || (r.Delayed && _delayedOn) || (r.Ptt && _ptt));
+                    bool want = r != null && ((r.Start && _started) || (r.Delayed && _delayedOn) || (r.Ptt && (_ptt || (_pttTas && ch.StartsWith("tas", StringComparison.Ordinal)))));
                     bool was;
                     _state.TryGetValue(ch, out was);
                     if (want != was) { _state[ch] = want; changes.Add(new KeyValuePair<string, bool>(ch, want)); }
