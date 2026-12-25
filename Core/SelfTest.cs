@@ -340,6 +340,7 @@ namespace DatvTx.Core
             failures += Pluto0303MockTest(log);
             failures += RelayTest(log);
             failures += TasmotaTest(log);
+            failures += PcrTest(s.FfmpegExe, tmp, log);
             failures += RemoteMqttTest(log);
             failures += SubStreamTest(s, log);
             failures += RadioProfilesTest(log);
@@ -976,6 +977,31 @@ namespace DatvTx.Core
             catch (Exception ex) { Check(false, "test crashed: " + ex.Message); }
             finally { try { server.StopAsync(new MQTTnet.Server.MqttServerStopOptions()).Wait(2000); } catch { } try { server.Dispose(); } catch { } }
             return fail;
+        }
+
+        /// <summary>PCR measurement on an FFmpeg stream at an exact, non-round muxrate (as from a Pluto).</summary>
+        private static int PcrTest(string ffmpeg, string tmp, System.Text.StringBuilder log)
+        {
+            try
+            {
+                const long rate = 437512;   // bit/s, like 437.512 kbit/s from a radio
+                string ts = Path.Combine(tmp, "pcr.ts");
+                string o;
+                int code = RunFfmpeg(ffmpeg, "-v error -y -f lavfi -i testsrc2=s=320x240:r=25 -t 7 -c:v libx264 -preset ultrafast -b:v 200k -maxrate 200k -bufsize 200k -g 25 -f mpegts -muxrate " + rate
+                                     + " -pcr_period 20 -max_delay 2000K " + FfmpegBuilder.Q(ts), 60000, out o);
+                if (code != 0 || !File.Exists(ts)) { log.AppendLine("FAIL PCR measurement: FFmpeg couldn't make the test stream: " + Tail(o, 3)); return 1; }
+                byte[] b = File.ReadAllBytes(ts);
+                int n = b.Length / 188 * 188;
+                var exact = new PcrMonitor(rate);
+                var rounded = new PcrMonitor(437000);   // what the old whole-kbit/s rounding assumed
+                for (int i = 0; i < n; i += 188 * 7) { int len = Math.Min(188 * 7, n - i); var chunk = new byte[len]; Buffer.BlockCopy(b, i, chunk, 0, len); exact.Feed(chunk, len); rounded.Feed(chunk, len); }
+                var e = exact.Snapshot(); var r = rounded.Snapshot();
+                bool ok = e.Count > 100 && e.IntervalMs > 10 && e.IntervalMaxMs <= 40 && e.AccuracyNs < 500 && !double.IsNaN(e.ClockPpm) && Math.Abs(e.ClockPpm) < 2
+                       && !double.IsNaN(r.ClockPpm) && Math.Abs(Math.Abs(r.ClockPpm) - 1171) < 30 && FfmpegBuilder.MuxrateBps(437.512) == rate;
+                log.AppendLine((ok ? "PASS" : "FAIL") + " PCR measurement: exact muxrate " + e.Line() + "  |  rounded to 437 kbit/s: clock " + r.ClockPpm.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " ppm");
+                return ok ? 0 : 1;
+            }
+            catch (Exception ex) { log.AppendLine("FAIL PCR measurement: " + ex.Message); return 1; }
         }
 
         /// <summary>A Tasmota output switched by the output controller, against a pretend Tasmota on localhost.</summary>

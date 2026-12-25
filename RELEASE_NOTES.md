@@ -1,3 +1,14 @@
+## DATV-TX v1.9.3
+
+### Fixed
+- **PCR clock accuracy**: the TS muxer now gets the channel's exact bitrate to the bit per second (e.g. 4626128 instead of
+  4626K). Rounding down to a whole kbit/s made the PCR clock run fast on air: 28 ppm at 4 MS and over 1000 ppm at narrow
+  symbol rates, against the 30 ppm MPEG allows. For every radio, LimeSDR and HackRF included.
+
+### New
+- **PCR measurement** at the top of the STATUS tab while transmitting (and in the log at STOP): PCR interval, accuracy,
+  clock error and how fast the PC makes the stream against the channel rate.
+
 ## DATV-TX v1.9.2
 
 ### Fixed

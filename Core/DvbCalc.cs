@@ -150,7 +150,9 @@ namespace DatvTx.Core
             bool tsByHand = expert != null && expert.TryTsBitrate(out handTs) && (tsK = handTs) > 0;
             var e = new EncodePlan
             {
-                TsBitrateK = Math.Floor(tsK), TsFromDevice = fromDevice && !tsByHand, TsSetByHand = tsByHand,
+                // to the bit per second, not the kbit/s: the TS muxer's PCR runs at exactly this rate, so rounding it
+                // down made the PCR clock run fast on air (28 ppm at 4 MS, over 1000 ppm at narrow symbol rates)
+                TsBitrateK = Math.Floor(tsK * 1000) / 1000, TsFromDevice = fromDevice && !tsByHand, TsSetByHand = tsByHand,
                 CalcTsBitrateK = Math.Floor(calcTsK), CalcVideoBitrateK = Math.Floor(DvbCalc.VideoBitrateK(p, calcTsK, audioK))
             };
             e.VideoBitrateK = Math.Floor(DvbCalc.VideoBitrateK(p, tsK, audioK));

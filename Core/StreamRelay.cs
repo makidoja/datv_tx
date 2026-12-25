@@ -30,6 +30,9 @@ namespace DatvTx.Core
         /// <summary>Puts the programme guide (EIT) and time into the stream on its way through, when set.</summary>
         public volatile EitInserter Eit;
 
+        /// <summary>Measures the PCR as the stream passes (interval, accuracy, clock, stream rate against the channel).</summary>
+        public volatile PcrMonitor Pcr;
+
         /// <summary>A free local UDP port for <see cref="CopyPort"/>.</summary>
         public static int FreeUdpPort()
         {
@@ -107,6 +110,8 @@ namespace DatvTx.Core
                 if (n <= 0) continue;
                 var eit = Eit;
                 if (eit != null) eit.Process(buf, n);
+                var pcr = Pcr;
+                if (pcr != null) pcr.Feed(buf, n);
 
                 try { _out.SendTo(buf, 0, n, SocketFlags.None, _target); }
                 catch (ObjectDisposedException) { break; }

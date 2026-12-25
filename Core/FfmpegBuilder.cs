@@ -174,7 +174,7 @@ namespace DatvTx.Core
             string shaping = s.StrictCbr
                 ? "-minrate " + N(e.VideoBitrateK) + "K -maxrate " + N(e.VideoBitrateK) + "K -bufsize " + N(e.BufSizeK) + "K"
                 : "-maxrate " + N(e.VideoBitrateK) + "K -bufsize " + N(e.BufSizeK) + "K";
-            string muxrate = "-muxrate " + N(e.TsBitrateK) + "K";
+            string muxrate = "-muxrate " + MuxrateBps(e.TsBitrateK).ToString(Inv);   // bit/s, exact
             bool cbr = !s.Vbr;
 
             switch (p.Codec)
@@ -309,6 +309,9 @@ namespace DatvTx.Core
         /// Receivers with small buffers, like a Portsdown's IPTS input on port 10000, lose the big keyframe bursts
         /// otherwise: audio gets through but the picture never starts.
         /// </summary>
+        /// <summary>The TS muxer rate in bit/s for a TS bitrate in kbit/s (to the bit, as the PCR clock depends on it).</summary>
+        public static long MuxrateBps(double tsK) { return (long)Math.Floor(tsK * 1000 + 1e-6); }
+
         public static string Paced(string url, double tsBitrateK)
         {
             if (string.IsNullOrEmpty(url) || !url.StartsWith("udp://", StringComparison.OrdinalIgnoreCase) || tsBitrateK <= 0) return url;

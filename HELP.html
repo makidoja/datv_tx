@@ -63,6 +63,7 @@
     <a href="#testcard">Test cards</a>
     <a href="#pictures">Pictures</a>
     <a href="#trouble">Troubleshooting</a>
+    <a href="#pcr">PCR clock</a>
     <a href="#logs">Log files</a>
     <a href="#bugs">Reporting a bug</a>
     <a href="#support">Support DATV-TX</a>
@@ -487,6 +488,21 @@ Name the files 01, 02, 03… to set the order.</p>
   <tr><td>Pictures: "No pictures found"</td><td>Choose a JPG, PNG or BMP file, or a folder with some in it, in <i>File / pictures</i> on the SOURCE tab.</td></tr>
   <tr><td>Linux: no menu entry after install</td><td>Log out and back in, or run <code>~/.local/bin/datvtx</code>.</td></tr>
 </table>
+
+<h2 id="pcr">PCR clock (stream timing)</h2>
+<p>Receivers set their clock from the PCR (programme clock reference) in the stream. DATV-TX tells FFmpeg the channel's exact
+TS bitrate, to the bit per second, as reported by the radio (Pluto, Tezuka, LimeSDR, HackRF) or calculated, so the PCR runs at the
+right speed on air. (Before v1.9.3 it was rounded down to a whole kbit/s, which made the PCR clock run fast: 28 ppm at 4 MS,
+over 1000 ppm at narrow symbol rates, against the 30 ppm MPEG allows.)</p>
+<p>While transmitting through the stream relay (radios fed over UDP: Pluto, Tezuka, LimeSDR, HackRF, Portsdown), the top of the
+<b>STATUS</b> tab measures the PCR, and the log gives the figures at STOP:</p>
+<ul>
+  <li><b>every … ms (max …)</b>: time between PCRs; DVB allows at most 40 ms, DATV-TX asks for 20.</li>
+  <li><b>accuracy</b>: how far PCRs stray from where they should be for their place in the stream (MPEG: ±500 ns).</li>
+  <li><b>clock</b>: the PCR clock against the channel's bitrate (MPEG: ±30 ppm). It should read about 0.</li>
+  <li><b>stream vs channel</b> (after 30 s): how fast the PC makes the stream against the channel rate. It follows the PC's own
+  clock: plus means the radio's queue slowly fills, minus that it slowly empties and the radio pads. A few tens of ppm is normal.</li>
+</ul>
 
 <h2 id="logs">Log files</h2>
 <p>Everything shown on the STATUS tab is also written to a daily log file. Press <b>OPEN LOG FOLDER</b> on the STATUS tab to find it.</p>

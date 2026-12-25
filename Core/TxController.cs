@@ -504,6 +504,7 @@ namespace DatvTx.Core
                 var ins = new EitInserter(S.ServiceId, S.StreamId, S.NetworkId);
                 ins.SetText(EitTitleOrCall(), EitWanted ? GuideTextNow() : "");
                 r.Eit = ins;
+                r.Pcr = new PcrMonitor(FfmpegBuilder.MuxrateBps(RunTsK));
                 r.Start();
                 if (eit) Log("Programme guide (EIT) in the stream: \"" + EitTitleOrCall() + "\"" + (string.IsNullOrWhiteSpace(S.EitText) ? "" : " + text") + ".");
                 Relay = r;
@@ -525,6 +526,7 @@ namespace DatvTx.Core
             Relay = null;
             if (r == null) return;
             r.Stop();
+            if (r.Pcr != null) { var pr = r.Pcr.Snapshot(); if (pr.Count >= 10) Log(pr.Line() + (pr.Good ? "" : "  (outside the MPEG limits)")); }
             Log("Relay passed " + r.Packets.ToString("N0", Inv) + " packets (" + (r.Bytes / 1048576.0).ToString("0.0", Inv) + " MB) to the radio.");
         }
 
@@ -855,6 +857,8 @@ namespace DatvTx.Core
             public bool OverRate;
             /// <summary>The radio's health line, or null; red while underflows / CC errors are rising.</summary>
             public string HealthText; public bool HealthBad;
+            /// <summary>PCR measurement line (relay), and whether it is inside the MPEG limits.</summary>
+            public string PcrText; public bool PcrGood = true;
             /// <summary>PA button (Tasmota): shown, on / off / unknown, power and voltage.</summary>
             public bool PaShown; public bool? PaOn; public string PaText;
             /// <summary>Bring-to-level is on.</summary>
@@ -867,6 +871,8 @@ namespace DatvTx.Core
 
         private DateTime? _slowSince;
         private DateTime? _overSince;
+        private DateTime _pcrNext = DateTime.MinValue;
+        private PcrMonitor.Result _pcrLast;
         private DateTime _pttOnAt;
         private bool _totFiring;
         private DateTime? _beaconOverSince;
@@ -1119,6 +1125,14 @@ namespace DatvTx.Core
                 r.StatusText = string.Join("\n", lines);
             }
             else r.StatusText = "No radio status yet.";
+            // PCR figures (stream relay), refreshed every 2 s
+            var rl = Relay;
+            if (Running && rl != null && rl.Pcr != null)
+            {
+                if (DateTime.UtcNow >= _pcrNext) { _pcrNext = DateTime.UtcNow.AddSeconds(2); _pcrLast = rl.Pcr.Snapshot(); }
+                if (_pcrLast != null) { r.PcrText = _pcrLast.Line(); r.PcrGood = _pcrLast.Count < 10 || _pcrLast.Good; r.StatusText = r.PcrText + "\n\n" + r.StatusText; }
+            }
+            else _pcrLast = null;
             return r;
         }
 
