@@ -315,9 +315,10 @@ anyone who can publish to it can key your transmitter.</p>
 
 <h2 id="guide">Programme guide (EIT)</h2>
 <p>DATV-TX can send a programme guide entry with the picture: a title and a longer text, plus the time. Receivers that read
-it show it: OpenTuner shows the text as <b>TELE</b>, and DATV-OT and set-top boxes in their programme guide. Set it in
-Settings → Station → <b>Guide title (EIT)</b> and <b>Guide text (EIT)</b> (up to 1500 characters); saving Settings while on air
-changes it live, and so does MQTT <code>cmd/guide</code>. With only a text, your callsign is the title. Leave both blank for no guide.</p>
+it show it: OpenTuner shows the text as <b>TELE</b>, and DATV-OT and set-top boxes in their programme guide. Set it with the
+<b>GUIDE</b> button at the top (title and text, up to 1500 characters): <b>SEND</b> changes it straight away, on air too
+(Settings is locked while transmitting), and GUIDE lights green while a guide is set. It is also in Settings → Station
+(<b>Guide title / Guide text</b>), and MQTT <code>cmd/guide</code> changes it live. With only a text, your callsign is the title. Leave both blank for no guide.</p>
 <ul>
   <li>The guide goes in the space of the stream's padding (null packets), so the bitrate doesn't change. If the encoder leaves no
   padding (e.g. AV1 filling the channel), it is sent as a few extra packets a second.</li>

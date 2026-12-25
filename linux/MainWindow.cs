@@ -80,7 +80,7 @@ namespace DatvTx.LinuxUi
 
         // header
         private TextBlock _lblHardware, _lblHelp, _lblCredit;
-        private Button _btnConnect, _btnSettings, _btnSpectrum, _btnHelp, _btnDonate, _lnkUpdate;
+        private Button _btnConnect, _btnSettings, _btnSpectrum, _btnHelp, _btnDonate, _lnkUpdate, _btnGuide;
         private string _updateUrl;
 
         // layout
@@ -284,7 +284,11 @@ namespace DatvTx.LinuxUi
             _btnConnect.Click += async (s, e) => await ToggleConnectionAsync();
             _btnSettings = LTheme.Button("SETTINGS"); _btnSettings.Width = 100; _btnSettings.Height = 38;
             _btnSettings.Click += async (s, e) => await OpenSettings();
-            right.Children.Add(_btnDonate); right.Children.Add(_btnHelp); right.Children.Add(_btnSpectrum); right.Children.Add(_btnConnect); right.Children.Add(_btnSettings);
+            // GUIDE: the programme guide (EIT), editable on air too (Settings is locked while transmitting).
+            _btnGuide = LTheme.Button("GUIDE"); _btnGuide.Width = 84; _btnGuide.Height = 38;
+            ToolTip.SetTip(_btnGuide, "Programme guide (EIT): the title and text receivers show. Works on air.");
+            _btnGuide.Click += async (s, e) => await EditGuide();
+            right.Children.Add(_btnDonate); right.Children.Add(_btnHelp); right.Children.Add(_btnGuide); right.Children.Add(_btnSpectrum); right.Children.Add(_btnConnect); right.Children.Add(_btnSettings);
             Grid.SetColumn(right, 2);
             g.Children.Add(right);
 
@@ -1431,6 +1435,7 @@ namespace DatvTx.LinuxUi
 
             foreach (var c in _lockWhileRunning) c.IsEnabled = !_running && !_busy;
             _btnSettings.IsEnabled = !_running && !_busy;
+            ShowGuideState();
             _btnMonitor.IsEnabled = _s.Hardware == HardwareType.LocalTest || (_running && _relay != null);
             UpdateInputVisibility();
         }
@@ -1692,6 +1697,26 @@ namespace DatvTx.LinuxUi
         string ITxHost.VersionText { get { return Program.Version; } }
 
         private void AppendLog(string line) { _c.Log(line); }
+
+        /// <summary>GUIDE: edit the programme guide; it goes into the stream at once (on air) and is saved.</summary>
+        private async Task EditGuide()
+        {
+            var w = new GuideWindow(_s.EitTitle, _s.EitText, (_s.Callsign ?? "").Trim().ToUpperInvariant());
+            await w.ShowDialog(this);
+            if (!w.Sent) return;
+            _c.SetGuide(w.GuideTitle, w.GuideText);
+            try { _c.SaveSettings(); } catch (Exception ex) { AppendLog("Could not save settings: " + ex.Message); }
+            AppendLog(_c.EitWanted ? "Programme guide set: \"" + (w.GuideTitle.Length > 0 ? w.GuideTitle : _s.Callsign) + "\"" + (_running ? " (on air now)." : " (sent from the next START).") : "Programme guide off.");
+            ShowGuideState();
+        }
+
+        /// <summary>GUIDE lights while a guide is set.</summary>
+        private void ShowGuideState()
+        {
+            if (_btnGuide == null) return;
+            bool on = _c.EitWanted;
+            LTheme.Paint(_btnGuide, on ? LTheme.GreenFill : LTheme.Surface2, on ? LTheme.GreenBorder : LTheme.Border);
+        }
 
         /// <summary>TEST beside the codec: try every codec briefly and report which work here.</summary>
         private async Task TestEncoders()

@@ -81,7 +81,7 @@ namespace DatvTx.UI
 
         // header
         private Label _lblHardware, _lblHelp;
-        private Button _btnConnect, _btnSettings, _btnSpectrum, _btnHelp, _btnDonate;
+        private Button _btnConnect, _btnSettings, _btnSpectrum, _btnHelp, _btnDonate, _btnGuide;
 
         // spectrum
         private QoSpectrum _spectrum;
@@ -333,6 +333,12 @@ namespace DatvTx.UI
             _btnSpectrum.Size = new Size(S(124), S(38));
             _btnSpectrum.Click += (s, e) => ShowSpectrum(!_s.ShowSpectrum);
 
+            // GUIDE: the programme guide (EIT), editable on air too (Settings is locked while transmitting).
+            _btnGuide = Theme.Button("GUIDE");
+            _btnGuide.Size = new Size(S(84), S(38));
+            _btnGuide.Click += (s, e) => EditGuide();
+            new ToolTip().SetToolTip(_btnGuide, "Programme guide (EIT): the title and text receivers show. Works on air.");
+
             _btnHelp = Theme.Button("HELP");
             _btnHelp.Size = new Size(S(70), S(38));
             _btnHelp.Click += (s, e) =>
@@ -362,13 +368,14 @@ namespace DatvTx.UI
             _lnkUpdate.Location = new Point(credit.Right + S(6), credit.Top);
             _lnkUpdate.VisibleChanged += (s, e) => { if (layout != null) layout(); };
             _lnkUpdate.SizeChanged += (s, e) => { if (layout != null) layout(); };
-            p.Controls.AddRange(new Control[] { title, credit, _lnkUpdate, _lblHardware, _lblHelp, _btnDonate, _btnHelp, _btnSpectrum, _btnConnect, _btnSettings });
+            p.Controls.AddRange(new Control[] { title, credit, _lnkUpdate, _lblHardware, _lblHelp, _btnDonate, _btnHelp, _btnGuide, _btnSpectrum, _btnConnect, _btnSettings });
             layout = () =>
             {
                 _btnSettings.Location = new Point(p.Width - _btnSettings.Width - S(14), S(15));
                 _btnConnect.Location = new Point(_btnSettings.Left - _btnConnect.Width - S(8), S(15));
                 _btnSpectrum.Location = new Point(_btnConnect.Left - _btnSpectrum.Width - S(8), S(15));
-                _btnHelp.Location = new Point(_btnSpectrum.Left - _btnHelp.Width - S(8), S(15));
+                _btnGuide.Location = new Point(_btnSpectrum.Left - _btnGuide.Width - S(8), S(15));
+                _btnHelp.Location = new Point(_btnGuide.Left - _btnHelp.Width - S(8), S(15));
                 _btnDonate.Location = new Point(_btnHelp.Left - _btnDonate.Width - S(8), S(15));
                 int left = Math.Max(title.Right, _lnkUpdate.Visible ? _lnkUpdate.Right : credit.Right) + S(24);
                 int width = Math.Max(S(60), _btnDonate.Left - left - S(12));
@@ -377,6 +384,28 @@ namespace DatvTx.UI
             };
             p.Resize += (s, e) => layout();
             return p;
+        }
+
+        /// <summary>GUIDE: edit the programme guide; it goes into the stream at once (on air) and is saved.</summary>
+        private void EditGuide()
+        {
+            using (var f = new GuideForm(_s.EitTitle, _s.EitText, (_s.Callsign ?? "").Trim().ToUpperInvariant()))
+            {
+                if (f.ShowDialog(this) != DialogResult.OK) return;
+                _c.SetGuide(f.GuideTitle, f.GuideText);
+                try { _c.SaveSettings(); } catch (Exception ex) { AppendLog("Could not save settings: " + ex.Message); }
+                AppendLog(_c.EitWanted ? "Programme guide set: \"" + (f.GuideTitle.Length > 0 ? f.GuideTitle : _s.Callsign) + "\"" + (_running ? " (on air now)." : " (sent from the next START).") : "Programme guide off.");
+                ShowGuideState();
+            }
+        }
+
+        /// <summary>GUIDE lights while a guide is set.</summary>
+        private void ShowGuideState()
+        {
+            if (_btnGuide == null) return;
+            bool on = _c.EitWanted;
+            _btnGuide.BackColor = on ? Theme.GreenFill : Theme.Surface2;
+            _btnGuide.FlatAppearance.BorderColor = on ? Theme.GreenBorder : Theme.Border;
         }
 
         // ------------------------------------------------------------------ tabs
@@ -1600,6 +1629,7 @@ namespace DatvTx.UI
 
             foreach (var c in _lockWhileRunning) c.Enabled = !_running && !_busy;
             _btnSettings.Enabled = !_running && !_busy;
+            ShowGuideState();
             _btnMonitor.Enabled = _s.Hardware == HardwareType.LocalTest || (_running && _relay != null);
             UpdateMonitorButton();
             UpdateInputVisibility();
