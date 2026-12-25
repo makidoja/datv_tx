@@ -1293,7 +1293,8 @@ namespace DatvTx.UI
             _lblDownlink = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Ui(9f), TextAlign = ContentAlignment.TopLeft };
             // Fine tune (kHz) beside the downlink: sent live, saved
             _numFine = Theme.Number(-(decimal)TxController.MaxFineTuneKHz, (decimal)TxController.MaxFineTuneKHz, 0.1m, 1);
-            _numFine.Width = S(84); _numFine.Dock = DockStyle.Right; _numFine.Font = Theme.Ui(10f);
+            // not docked: a docked NumericUpDown is stretched taller than its text box and the number gets cut off
+            _numFine.Dock = DockStyle.None; _numFine.Font = Theme.Ui(10f); _numFine.Margin = new Padding(0); _numFine.TextAlign = HorizontalAlignment.Right;
             _fineLoading = true; _numFine.Value = (decimal)Math.Max(-TxController.MaxFineTuneKHz, Math.Min(TxController.MaxFineTuneKHz, _s.FineTuneKHz)); _fineLoading = false;
             new ToolTip().SetToolTip(_numFine, "Fine tune in kHz, added to the TX frequency (live while transmitting). 0 = off.");
             _fineTimer = new System.Windows.Forms.Timer { Interval = 350 };
@@ -1302,9 +1303,14 @@ namespace DatvTx.UI
             add(_lblDownlink, S(22));
             var fineLbl = new Label { Text = "Fine tune (kHz)", Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Ui(8.5f), TextAlign = ContentAlignment.MiddleLeft };
             var fineRow = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Surface, Margin = new Padding(0) };
+            var fineBox = new Panel { Dock = DockStyle.Right, Width = S(90), BackColor = Theme.Surface, Margin = new Padding(0) };
+            fineBox.Controls.Add(_numFine);
+            EventHandler placeFine = (o, e) => { _numFine.Width = fineBox.ClientSize.Width; _numFine.Location = new Point(0, Math.Max(0, (fineBox.ClientSize.Height - _numFine.Height) / 2)); };
+            fineBox.Resize += placeFine;
+            _numFine.FontChanged += placeFine;
             fineRow.Controls.Add(fineLbl);
-            fineRow.Controls.Add(_numFine);
-            add(fineRow, S(30));
+            fineRow.Controls.Add(fineBox);
+            add(fineRow, S(32));
 
             _lblDbb = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = Theme.Semi(10f), TextAlign = ContentAlignment.MiddleLeft, BackColor = Theme.Surface2, Padding = new Padding(S(6), S(0), S(0), S(0)), Margin = new Padding(S(0), S(2), S(0), S(2)) };
             _btnLevel = Theme.Button("LEVEL");
