@@ -1,3 +1,8 @@
+## DATV-TX v1.9.1
+
+### Fixed
+- Windows: the Fine tune number is no longer cut off at the bottom of its box.
+
 ## DATV-TX v1.9.0
 
 A milestone release: everything since v1.8.0 in one version, tested on air.
