@@ -468,6 +468,7 @@ Name the files 01, 02, 03… to set the order.</p>
   <tr><td>Encoder stops straight away</td><td>Look at the last lines on the STATUS tab or in the log file. Try Stereo audio and H.264 to rule out the codec, then change one thing at a time.</td></tr>
   <tr><td>"Camera in use" / no picture</td><td>Close other programs using the camera (Teams, Zoom, the Windows Camera app, OBS's own preview of the same camera).</td></tr>
   <tr><td>NVENC (NVIDIA) errors</td><td>Update the NVIDIA driver. Older cards without H.265 B-frames still work; DATV-TX uses a compatible FFmpeg for them automatically.</td></tr>
+  <tr><td>NVENC: "Error setting option preset"</td><td>Settings → Encoder → <i>NVIDIA preset</i> held a value NVENC doesn't know. From v1.9.2 it is a list ((follow Speed preset) or p1–p7) and a bad value is cleared; choose (follow Speed preset) if unsure.</td></tr>
   <tr><td>COM port "not found" or "in use"</td><td>Check the port in Device Manager (Windows) or <code>ls /dev/ttyACM*</code> (Linux); close C3CAST or serial monitors; or leave the port blank to find the board.</td></tr>
   <tr><td>PTT shows N/A on a Pluto</td><td>Make sure the radio's Transmitter type (RADIOS → EDIT) matches the Pluto's firmware (F5OEO MQTT, 0303, or standard ADI).</td></tr>
   <tr><td>Signal not decoding at the receiver</td><td>Check frequency, symbol rate, FEC and DVB-S/S2 match the receiver; reduce the video bitrate (the TS must not overfill).</td></tr>
