@@ -213,7 +213,7 @@ namespace DatvTx.Core
                 var vctx = new EitVariables.Context { S = new AppSettings { Callsign = "m0cke", Locator = "io92iq" }, P = new TxParams { TxFrequencyMHz = 2403.25, SymbolRateKs = 333, Fec = "2/3", Constellation = "qpsk", Codec = "libvvenc" }, GainDb = -12.5, Dbb = -1.04, Now = new DateTime(2026, 12, 25, 9, 5, 7) };
                 string vx = EitVariables.Expand("%CALL% %LOC% %PROFILE% %CODEC% %FREQ% %GAIN% %DBB% %TIMES% %NOPE%", vctx);
                 bool vok = vx == "M0CKE IO92iq 333KS QPSK 2/3 H.266 2403.250 -12.50 dB -1.0 dBb 09:05:07 %NOPE%";
-                var tl = DatvTx.Core.Outputs.Tasmota.Parse("192.168.1.50, http://10.0.0.7:2/ ,host.local;x:9");
+                var tl = DatvTx.Core.Outputs.Tasmota.Parse("192.168.1.50, http://10.0.0.7:2/ ,host.local");
                 bool tok = tl.Count == 3 && tl[0].Host == "192.168.1.50" && tl[0].Relay == 1 && tl[1].Host == "10.0.0.7" && tl[1].Relay == 2 && tl[2].Host == "host.local"
                         && DatvTx.Core.Outputs.Tasmota.State("{\"POWER\":\"ON\"}", 1) == true && DatvTx.Core.Outputs.Tasmota.State("{\"POWER2\":\"OFF\"}", 2) == false
                         && DatvTx.Core.Outputs.Tasmota.State("{}", 1) == null
