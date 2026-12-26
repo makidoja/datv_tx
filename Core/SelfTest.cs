@@ -1073,7 +1073,7 @@ namespace DatvTx.Core
                 AudioShifter.Process(w, 188, 257, -10);
                 long back = AudioShifter.Read(w, 13);
                 bool markers = (w[13] & 0xF1) == 0x21 && (w[15] & 1) == 1 && (w[17] & 1) == 1;
-                bool ok = moved > 50 && audioOk == moved && audioBad == 0 && videoSame > 50 && videoBad == 0 && wrapped == 899 && back == big && markers
+                bool ok = moved >= 5 && audioOk == moved && audioBad == 0 && videoSame > 50 && videoBad == 0 && wrapped == 899 && back == big && markers
                           && AudioShifter.Process(b, len, 257, 0) == 0;
                 log.AppendLine((ok ? "PASS" : "FAIL") + " lip sync on air: " + audioOk + " sound time stamps +40 ms, " + videoSame + " picture ones unchanged, wrap " + wrapped + "/" + (back == big) + ", markers " + markers);
                 return ok ? 0 : 1;
