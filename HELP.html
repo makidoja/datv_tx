@@ -228,8 +228,9 @@ Use an attenuator if you need less power. The ends can be changed in the radio's
   -1.0 by default) against the QO-100 beacon and holds it there while on air: the power moves a step every 4 s (up to 1 dB at a time,
   then 0.25 dB), never above the radio's power limit, and the log says when the level is reached. The button lights while it's on;
   press again to stop. At 500 kS the BATC wideband monitor can show over power from about -0.8 dBb, so -1.0 is a safe target.
-  Narrow signals (125 KS and below) have their own target, <b>Level target at 125 KS and below</b>, 0.0 dBb (beacon level) by default,
-  since they need more against the beacon than wide ones. LEVEL picks the right one from the symbol rate.
+  Narrower signals need more against the beacon, so the target goes by symbol rate: <b>Level targets by symbol rate</b>
+  (Settings → Station) is <code>66=+1.0; 125=+0.5; 250=0; 333=0; 500=-0.8</code> as standard. A signal uses the first rate at or above its own
+  (e.g. 33 KS → +1.0, 100 KS → +0.5); above 500 KS, Level target is used.
   MQTT: <code>cmd/level on|off</code>. Idea from DG7NDV.</li>
 </ul>
 

@@ -993,7 +993,7 @@ namespace DatvTx.Core
         {
             if (on == LevelOn) return;
             LevelOn = on; _levelNext = DateTime.MinValue; _levelReachedSaid = false;
-            Log(on ? "Level: bringing the signal to " + LevelTargetDbb.ToString("0.0", Inv) + " dBb against the beacon (Settings → Station → Level target" + (LevelNarrow ? " at 125 KS and below" : "") + ")." : "Level: off.");
+            Log(on ? "Level: bringing the signal to " + LevelTargetDbb.ToString("0.0", Inv) + " dBb against the beacon for " + (Active != null ? Active.SymbolRateKs + " KS " : "") + "(Settings → Station → Level targets)." : "Level: off.");
         }
 
         /// <summary>The next power step towards the target (0 = hold), in 0.25 dB steps, at most 1 dB at a time.</summary>
@@ -1087,15 +1087,14 @@ namespace DatvTx.Core
         /// <summary>The channel's TS bitrate (kbit/s) of the current run, 0 when not running.</summary>
         public double RunTsK { get; private set; }
 
-        /// <summary>LEVEL's target for what is on air (or set up): narrow signals, 125 KS and below, have their own.</summary>
-        public double LevelTargetDbb { get { return LevelNarrow ? S.LevelTargetNarrowDbb : S.LevelTargetDbb; } }
-        private bool LevelNarrow
+        /// <summary>LEVEL's target for what is on air (or set up), from the symbol rate (Settings → Station → Level targets).</summary>
+        public double LevelTargetDbb
         {
             get
             {
                 var p = Active;
                 if (p == null) { try { p = _h.ReadParams(); } catch { } }
-                return p != null && p.SymbolRateKs > 0 && p.SymbolRateKs <= 125;
+                return S.LevelTargetFor(p != null ? p.SymbolRateKs : 0);
             }
         }
         /// <summary>The transmission running is a narrow signal (35 KS or less).</summary>

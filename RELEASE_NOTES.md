@@ -1,8 +1,8 @@
 ## DATV-TX v1.9.4
 
 ### New
-- **LEVEL target for narrow signals**: Settings → Station → *Level target at 125 KS and below* (0.0 dBb by default),
-  as narrow signals need more against the beacon. Wide signals keep *Level target* (-1.0 dBb).
+- **LEVEL targets by symbol rate**: narrower signals need more against the beacon. Settings → Station → *Level targets
+  by symbol rate*: 66 KS +1.0, 125 KS +0.5, 250 and 333 KS 0, 500 KS -0.8 dBb as standard; above 500 KS *Level target* (-1.0).
 
 ### Fixed
 - The PCR "stream vs channel" figure in the log at STOP read about +1 % (e.g. +10121 ppm) when nothing was wrong:
