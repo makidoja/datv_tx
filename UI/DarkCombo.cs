@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -29,6 +29,43 @@ namespace DatvTx.UI
 
         [DllImport("user32.dll")]
         private static extern bool GetComboBoxInfo(IntPtr hwnd, ref COMBOBOXINFO info);
+        [DllImport("user32.dll")] private static extern bool MoveWindow(IntPtr hwnd, int x, int y, int w, int h, bool repaint);
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT r);
+        [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
+
+        /// <summary>
+        /// Editable combos: Windows puts the text box at the top left of the item area, so its text sat higher and
+        /// further left than in the list combos (VK3IE). Move it to where a list combo draws its text: S(7) from the
+        /// left edge and centred top to bottom.
+        /// </summary>
+        private void PlaceEdit()
+        {
+            if (DropDownStyle != ComboBoxStyle.DropDown || !IsHandleCreated) return;
+            var info = new COMBOBOXINFO { cbSize = Marshal.SizeOf(typeof(COMBOBOXINFO)) };
+            if (!GetComboBoxInfo(Handle, ref info) || info.hwndItem == IntPtr.Zero) return;
+            const int EM_SETMARGINS = 0x00D3, EC_LEFTMARGIN = 1;
+            SendMessage(info.hwndItem, EM_SETMARGINS, (IntPtr)EC_LEFTMARGIN, IntPtr.Zero);
+            // list combos draw with TextRenderer, which adds its own small left padding: match it
+            int pad = Math.Max(0, (TextRenderer.MeasureText("Ag", Font).Width - TextRenderer.MeasureText("Ag", Font, Size.Empty, TextFormatFlags.NoPadding).Width) / 2);
+            int left = Theme.S(7) + pad, right = info.rcButton.Left > 0 ? info.rcButton.Left - Theme.S(2) : Width - Theme.S(24);
+            int h = TextRenderer.MeasureText("Ag", Font).Height;
+            int top = Math.Max(1, (ClientSize.Height - h + 1) / 2);
+            if (right - left < 10 || h >= ClientSize.Height) return;
+            RECT cur;
+            if (GetWindowRect(info.hwndItem, out cur))
+            {
+                var tl = PointToClient(new Point(cur.Left, cur.Top));
+                if (tl.X == left && tl.Y == top && cur.Right - cur.Left == right - left && cur.Bottom - cur.Top == h) return;
+            }
+            MoveWindow(info.hwndItem, left, top, right - left, h, true);
+            Invalidate();
+        }
+
+        private void PlaceEditLater()
+        {
+            if (DropDownStyle != ComboBoxStyle.DropDown || !IsHandleCreated) return;
+            try { BeginInvoke((Action)PlaceEdit); } catch { }
+        }
 
         private static readonly Color DisabledBack = Theme.Surface2; // same face as enabled; only the text greys out
 
@@ -122,8 +159,8 @@ namespace DatvTx.UI
         // Windows selects the whole text of an editable combo whenever it is resized or laid out
         // (and when its text is set from code), which shows as a blue highlight. Clear it whenever
         // nobody is typing in the box.
-        protected override void OnResize(EventArgs e) { base.OnResize(e); ClearSelectionNow(); ClearSelectionLater(); }
-        protected override void OnLayout(LayoutEventArgs e) { base.OnLayout(e); ClearSelectionNow(); ClearSelectionLater(); }
+        protected override void OnResize(EventArgs e) { base.OnResize(e); ClearSelectionNow(); ClearSelectionLater(); PlaceEditLater(); }
+        protected override void OnLayout(LayoutEventArgs e) { base.OnLayout(e); ClearSelectionNow(); ClearSelectionLater(); PlaceEditLater(); }
         protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); ClearSelectionLater(); }
         protected override void OnHandleCreated(EventArgs e)
         {
@@ -137,6 +174,7 @@ namespace DatvTx.UI
                     _edit = new EditGuard(this);
                     _edit.AssignHandle(info.hwndItem);
                 }
+                PlaceEditLater();
             }
             ClearSelectionLater();
         }
@@ -170,6 +208,7 @@ namespace DatvTx.UI
             }
         }
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); ClearSelectionLater(); }
+        protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); PlaceEditLater(); }
 
         // Scrolling the page over a dropdown must not change its value (that's how 7.1 audio got picked
         // by accident). The wheel only changes a dropdown you have clicked into.
@@ -238,8 +277,13 @@ namespace DatvTx.UI
                 {
                     // editable: keep the live edit box, paint the rounded frame and button round it
                     var info = new COMBOBOXINFO { cbSize = Marshal.SizeOf(typeof(COMBOBOXINFO)) };
-                    if (GetComboBoxInfo(Handle, ref info))
-                        item = Rectangle.FromLTRB(info.rcItem.Left, info.rcItem.Top, info.rcItem.Right, info.rcItem.Bottom);
+                    RECT er;
+                    if (GetComboBoxInfo(Handle, ref info) && info.hwndItem != IntPtr.Zero && GetWindowRect(info.hwndItem, out er))
+                    {
+                        // the edit box itself (it has been moved off the item area: see PlaceEdit)
+                        var tl = PointToClient(new Point(er.Left, er.Top));
+                        item = new Rectangle(tl.X, tl.Y, er.Right - er.Left, er.Bottom - er.Top);
+                    }
                     if (!item.IsEmpty) g.SetClip(item, System.Drawing.Drawing2D.CombineMode.Exclude);
                 }
                 g.FillRectangle(outside, r);
