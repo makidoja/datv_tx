@@ -1,3 +1,11 @@
+## DATV-TX v1.9.6
+
+### New
+- **Lip sync on air** (asked for by 2E0ILY): a *Lip sync* slider on the DVB tab moves the sound against the picture while
+  transmitting, in 1 ms steps up to ±500 ms, with − / + buttons, arrow keys, and double-click for 0. DATV-TX changes the sound's
+  time stamps as the stream passes through on its way to the radio, so FFmpeg keeps running and receivers follow at once.
+  The slider is also on the web control page, and MQTT `cmd/lipsync` takes a value too.
+
 ## DATV-TX v1.9.5
 
 ### Changed

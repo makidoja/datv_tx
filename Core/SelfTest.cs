@@ -346,6 +346,7 @@ namespace DatvTx.Core
             failures += WebControlTest(log);
             failures += PttConfirmTest(log);
             failures += Dg7ndvCalcTest(log);
+            failures += LipSyncTest(s.FfmpegExe, tmp, log);
             failures += RemoteMqttTest(log);
             failures += SubStreamTest(s, log);
             failures += RadioProfilesTest(log);
@@ -1037,6 +1038,58 @@ namespace DatvTx.Core
             }
             catch (Exception ex) { log.AppendLine("FAIL narrow signal: " + ex.Message); fails++; }
             return fails;
+        }
+
+        /// <summary>Lip sync on air: the relay moves only the sound's time stamps, by exactly the amount set, with the 33-bit wrap.</summary>
+        private static int LipSyncTest(string ffmpeg, string tmp, System.Text.StringBuilder log)
+        {
+            try
+            {
+                string ts = Path.Combine(tmp, "lipsync.ts");
+                string o;
+                int code = RunFfmpeg(ffmpeg, "-hide_banner -f lavfi -i testsrc2=size=320x180:rate=25 -f lavfi -i sine=frequency=1000:sample_rate=48000 -t 3 -c:v libx264 -preset ultrafast -c:a aac -b:a 64k "
+                    + "-f mpegts -streamid 0:256 -streamid 1:257 -y " + FfmpegBuilder.Q(ts), 60000, out o);
+                if (code != 0) { log.AppendLine("FAIL lip sync: ffmpeg exit " + code); log.AppendLine(Indent(Tail(o, 10))); return 1; }
+                byte[] a = File.ReadAllBytes(ts), b = (byte[])a.Clone();
+                int len = a.Length / 188 * 188;
+                int moved = AudioShifter.Process(b, len, 257, 40);
+                int audioOk = 0, audioBad = 0, videoSame = 0, videoBad = 0;
+                for (int i = 0; i < len; i += 188)
+                {
+                    long pa = PesPts(a, i), pb = PesPts(b, i);
+                    if (pa < 0) continue;
+                    int pid = ((a[i + 1] & 0x1F) << 8) | a[i + 2];
+                    if (pid == 257) { if (pb - pa == 3600) audioOk++; else audioBad++; }
+                    else { if (pb == pa) videoSame++; else videoBad++; }
+                }
+                // wrap: a PTS just below 2^33 moved 10 ms later comes round to 899; moved back it returns
+                var w = new byte[188]; w[0] = 0x47; w[1] = 0x41; w[2] = 0x01; w[3] = 0x10;
+                byte[] pes = { 0, 0, 1, 0xC0, 0, 0, 0x80, 0x80, 5 };
+                Buffer.BlockCopy(pes, 0, w, 4, pes.Length);
+                long big = 0x1FFFFFFFFL - 0;   // 2^33 - 1
+                w[13] = (byte)(0x21 | (int)((big >> 29) & 0x0E)); w[14] = (byte)(big >> 22); w[15] = (byte)(((big >> 14) & 0xFE) | 1); w[16] = (byte)(big >> 7); w[17] = (byte)(((big << 1) & 0xFE) | 1);
+                AudioShifter.Process(w, 188, 257, 10);
+                long wrapped = AudioShifter.Read(w, 13);
+                AudioShifter.Process(w, 188, 257, -10);
+                long back = AudioShifter.Read(w, 13);
+                bool markers = (w[13] & 0xF1) == 0x21 && (w[15] & 1) == 1 && (w[17] & 1) == 1;
+                bool ok = moved > 50 && audioOk == moved && audioBad == 0 && videoSame > 50 && videoBad == 0 && wrapped == 899 && back == big && markers
+                          && AudioShifter.Process(b, len, 257, 0) == 0;
+                log.AppendLine((ok ? "PASS" : "FAIL") + " lip sync on air: " + audioOk + " sound time stamps +40 ms, " + videoSame + " picture ones unchanged, wrap " + wrapped + "/" + (back == big) + ", markers " + markers);
+                return ok ? 0 : 1;
+            }
+            catch (Exception ex) { log.AppendLine("FAIL lip sync: " + ex.Message); return 1; }
+        }
+
+        /// <summary>PTS of a PES starting in the packet at <paramref name="i"/>, or -1.</summary>
+        private static long PesPts(byte[] b, int i)
+        {
+            if (b[i] != 0x47 || (b[i + 1] & 0x40) == 0) return -1;
+            int afc = (b[i + 3] >> 4) & 3;
+            if ((afc & 1) == 0) return -1;
+            int o = i + 4 + ((afc & 2) != 0 ? 1 + b[i + 4] : 0);
+            if (o + 14 > i + 188 || b[o] != 0 || b[o + 1] != 0 || b[o + 2] != 1 || (b[o + 7] & 0x80) == 0) return -1;
+            return AudioShifter.Read(b, o + 9);
         }
 
         /// <summary>DG7NDV's calculations: Es/N0 needed, the PA power table, no-sound rule, guide timing on narrow signals.</summary>

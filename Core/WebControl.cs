@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -26,7 +26,7 @@ namespace DatvTx.Core
     {
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         private const int MaxHeader = 16 * 1024, MaxBody = 64 * 1024;
-        public static readonly string[] Commands = { "start", "stop", "ptt", "power", "level", "pa", "memory", "radio", "guide", "monitor", "substream" };
+        public static readonly string[] Commands = { "start", "stop", "ptt", "power", "level", "pa", "memory", "radio", "guide", "monitor", "substream", "lipsync" };
 
         private readonly AppSettings _s;
         private readonly Func<Task<JObject>> _status;

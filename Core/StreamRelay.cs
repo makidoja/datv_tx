@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.Linq;
 using System.Net;
@@ -32,6 +32,9 @@ namespace DatvTx.Core
 
         /// <summary>Measures the PCR as the stream passes (interval, accuracy, clock, stream rate against the channel).</summary>
         public volatile PcrMonitor Pcr;
+        /// <summary>Lip sync: the sound's time stamps are moved by this much (ms, positive = later) on the way through.</summary>
+        public volatile int AudioShiftMs;
+        public int AudioPid = 257;
 
         /// <summary>A free local UDP port for <see cref="CopyPort"/>.</summary>
         public static int FreeUdpPort()
@@ -108,6 +111,8 @@ namespace DatvTx.Core
                 }
                 catch (ObjectDisposedException) { break; }
                 if (n <= 0) continue;
+                int shift = AudioShiftMs;
+                if (shift != 0) AudioShifter.Process(buf, n, AudioPid, shift);
                 var eit = Eit;
                 if (eit != null) eit.Process(buf, n);
                 var pcr = Pcr;

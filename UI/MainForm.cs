@@ -638,6 +638,7 @@ namespace DatvTx.UI
 
             _audioMeter = new AudioMeter { Font = Theme.Ui(8.5f) };
             Theme.AddRow(g2, "Audio peak", _audioMeter, 26);
+            Theme.AddRow(g2, "Lip sync", BuildLipSync(), 34);
 
             av.Controls.Add(g2);
             av.Controls.Add(GroupTitle("VIDEO / AUDIO"));
@@ -1541,6 +1542,56 @@ namespace DatvTx.UI
             return p;
         }
 
+        // ---- lip sync (2E0ILY): moves the sound against the picture, on air, in 1 ms steps
+        private TrackBar _trkLip;
+        private Label _lblLip;
+        private bool _lipFromCode;
+
+        private Control BuildLipSync()
+        {
+            var row = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Surface, Margin = new Padding(0, S(2), 0, S(2)) };
+            _lblLip = new Label { Dock = DockStyle.Right, Width = S(150), ForeColor = Theme.Text, Font = Theme.Semi(9f), TextAlign = ContentAlignment.MiddleLeft, Cursor = Cursors.Hand };
+            new ToolTip().SetToolTip(_lblLip, "Double-click: back to 0");
+            _lblLip.DoubleClick += (o, e) => LipSyncTo(0, true);
+            Func<string, int, Button> nudge = (t, d) =>
+            {
+                var b = Theme.Button(t);
+                b.Dock = d > 0 ? DockStyle.Right : DockStyle.Left; b.Width = S(30);
+                b.Click += (o, e) => LipSyncTo(_s.LipSyncMs + d, true);
+                new ToolTip().SetToolTip(b, (d > 0 ? "Sound " : "Sound ") + Math.Abs(d) + " ms " + (d > 0 ? "later" : "earlier"));
+                return b;
+            };
+            _trkLip = new TrackBar
+            {
+                Orientation = Orientation.Horizontal, Minimum = -AudioShifter.MaxMs, Maximum = AudioShifter.MaxMs, TickStyle = TickStyle.None,
+                SmallChange = 1, LargeChange = 10, Value = _s.LipSyncMs, AutoSize = false, Dock = DockStyle.Fill, BackColor = Theme.Surface
+            };
+            new ToolTip().SetToolTip(_trkLip, "Lip sync: right = sound later, left = sound earlier. Arrow keys move 1 ms. Changes on air at once.");
+            _trkLip.ValueChanged += (o, e) => { if (!_lipFromCode) LipSyncTo(_trkLip.Value, false); };
+            _trkLip.MouseUp += (o, e) => SaveSettings();
+            _trkLip.KeyUp += (o, e) => SaveSettings();
+            row.Controls.Add(_trkLip);
+            row.Controls.Add(nudge("+", 1));
+            row.Controls.Add(_lblLip);
+            row.Controls.Add(nudge("−", -1));
+            ShowLipSync();
+            return row;
+        }
+
+        private void LipSyncTo(int ms, bool save)
+        {
+            if (_c != null) _c.SetLipSync(ms); else _s.LipSyncMs = Math.Max(-AudioShifter.MaxMs, Math.Min(AudioShifter.MaxMs, ms));
+            ShowLipSync();
+            if (save) SaveSettings();
+        }
+
+        private void ShowLipSync()
+        {
+            if (_trkLip == null) return;
+            if (_trkLip.Value != _s.LipSyncMs) { _lipFromCode = true; _trkLip.Value = _s.LipSyncMs; _lipFromCode = false; }
+            _lblLip.Text = "  " + AudioShifter.Text(_s.LipSyncMs);
+        }
+
         private int _channelsBeforeNoSound = 2;
         private string[] _beforeNarrow;   // picture / sound settings to put back above 35 KS
 
@@ -2175,6 +2226,7 @@ namespace DatvTx.UI
         {
             var shown = _running ? null : new TxParams { TxFrequencyMHz = FirstNumber(_cmbFreq.Text, 0), SymbolRateKs = (int)FirstNumber(_cmbSr.Text, 0) };
             var r = _c.GetLiveStatus(_dbb, shown);
+            ShowLipSync();   // MQTT / web control can change it
             _light.State = (TxLight)(int)r.Light;
             _light.SetWarning(r.Warning != null, r.Warning);
             if (_lblWarn != null && _lblWarn.Text != (r.Warning ?? "")) _lblWarn.Text = r.Warning ?? "";

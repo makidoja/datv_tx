@@ -239,6 +239,21 @@ namespace DatvTx.Core
             return l.Count == 0 ? null : string.Join("\n", l);
         }
 
+        /// <summary>
+        /// Lip sync slider (DVB tab, MQTT / web "lipsync"): ms, positive = sound later. On air it takes effect at once
+        /// through the relay; otherwise at the next START.
+        /// </summary>
+        public void SetLipSync(int ms)
+        {
+            ms = Math.Max(-AudioShifter.MaxMs, Math.Min(AudioShifter.MaxMs, ms));
+            if (ms == S.LipSyncMs) return;
+            S.LipSyncMs = ms;
+            var r = Relay;
+            if (r != null) r.AudioShiftMs = ms;
+            else if (Running && !_lipSyncSaid) { _lipSyncSaid = true; Log("Lip sync: the stream isn't relayed this time, so the change applies at the next START."); }
+        }
+        private bool _lipSyncSaid;
+
         /// <summary>The lowest symbol rate the Pluto's F5OEO MQTT firmware really sends (DG7NDV).</summary>
         public const int F5oeoMinKs = 19;
 
@@ -334,6 +349,9 @@ namespace DatvTx.Core
                         url = FfmpegBuilder.Paced(url, plan.TsBitrateK);
                         Log("UDP output paced at " + plan.TsBitrateK.ToString("0", Inv) + " kbit/s. For a Portsdown (IPTS in, port 10000) set the DVB tab's mode, SR and FEC the same as the Portsdown; its Menu 2 → Info shows the TS bitrate it expects.");
                     }
+                    // lip sync: moved on air in the relay; without the relay it can only be set now
+                    plan.LipSyncS = Relay == null ? S.LipSyncMs / 1000.0 : 0;
+                    if (S.LipSyncMs != 0) Log("Lip sync " + AudioShifter.Text(S.LipSyncMs) + (Relay == null ? " (set at START: the stream isn't relayed, so it can't change on air)" : " - adjustable on air."));
                     string args = FfmpegBuilder.BuildArgs(p, es, plan, url);
                     string exe = S.FfmpegExeFor(p.Codec);
                     Log((exe != S.FfmpegExe ? "ffmpeg (NVENC compatibility build) " : "ffmpeg ") + args);
@@ -352,7 +370,7 @@ namespace DatvTx.Core
                 }
 
                 Active = p;
-                Running = true;
+                Running = true; _lipSyncSaid = false;
                 _startedUtc = DateTime.UtcNow;
                 Outputs.OnStart();
                 if (S.SubStreamEnabled) StartSubStream();
@@ -555,7 +573,7 @@ namespace DatvTx.Core
             StopRelay();
             string host; int port;
             bool eit = EitWanted;
-            if ((!S.MonitorRelay && !eit) || S.Hardware == HardwareType.LocalTest || !StreamRelay.TryParseUdp(radioUrl, out host, out port))
+            if ((!S.MonitorRelay && !eit && S.LipSyncMs == 0) || S.Hardware == HardwareType.LocalTest || !StreamRelay.TryParseUdp(radioUrl, out host, out port))
             {
                 if (eit) Log("Programme guide (EIT) not sent: it needs a radio that takes the stream over UDP.");
                 return radioUrl;
@@ -569,6 +587,7 @@ namespace DatvTx.Core
                 ins.SetText(EitTitleOrCall(), EitWanted ? GuideTextNow() : "");
                 r.Eit = ins;
                 r.Pcr = new PcrMonitor(FfmpegBuilder.MuxrateBps(RunTsK)) { MaxIntervalMs = FfmpegBuilder.PcrLimitMs(RunNarrow, RunTsK) };
+                r.AudioPid = S.AudioPid; r.AudioShiftMs = S.LipSyncMs;
                 r.Start();
                 if (eit) Log("Programme guide (EIT) in the stream: \"" + EitTitleOrCall() + "\"" + (string.IsNullOrWhiteSpace(S.EitText) ? "" : " + text") + ".");
                 Relay = r;
@@ -903,6 +922,15 @@ namespace DatvTx.Core
                     say("sub-stream " + (want ? "ON: " + (Sub != null ? Sub.ViewUrl : "failed") : "OFF"));
                     return;
                 }
+                case "lipsync":
+                {
+                    double v;
+                    if (!double.TryParse(p, System.Globalization.NumberStyles.Float, Inv, out v)) { say("lipsync needs a number of ms, e.g. 40 or -25."); return; }
+                    SetLipSync((int)Math.Round(v));
+                    _h.Post(() => _h.StateChanged());
+                    say("lip sync " + AudioShifter.Text(S.LipSyncMs));
+                    return;
+                }
                 case "pa":
                 {
                     if (S.PaTasmota <= 0) { say("pa ignored - no PA button is set (OUTPUTS tab)."); return; }
@@ -915,7 +943,7 @@ namespace DatvTx.Core
                     return;
                 }
                 default:
-                    say("unknown command \"" + cmd + "\" (start, stop, ptt, memory, radio, power, monitor, substream, guide, level, pa).");
+                    say("unknown command \"" + cmd + "\" (start, stop, ptt, memory, radio, power, monitor, substream, guide, level, pa, lipsync).");
                     return;
             }
         }
@@ -1268,6 +1296,7 @@ namespace DatvTx.Core
             o["power_min"] = lo; o["power_max"] = hi;
             o["dbb"] = num(_lastLiveDbb);
             o["level_on"] = LevelOn; o["level_target"] = LevelTargetDbb;
+            o["lipsync_ms"] = S.LipSyncMs; o["lipsync_live"] = Relay != null || !Running;
             o["pa_shown"] = S.PaTasmota > 0; o["pa_on"] = _paOn.HasValue ? (Newtonsoft.Json.Linq.JToken)_paOn.Value : null; o["pa_text"] = _paText ?? "";
             o["warning"] = lv != null ? lv.Warning : null;
             o["stats"] = lv != null ? lv.StatsText : null;

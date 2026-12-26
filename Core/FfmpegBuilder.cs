@@ -119,7 +119,7 @@ namespace DatvTx.Core
         {
             var a = new List<string>();
             a.Add("-hide_banner");
-            a.Add("-itsoffset " + N(s.AudioOffset));
+            a.Add("-itsoffset " + N(s.AudioOffset + e.LipSyncS));
             // ---- input
             // Current FFmpeg (7.x/8.x) no longer accepts -thread_queue_size on inputs, so only the
             // DirectShow real-time buffer is set here.

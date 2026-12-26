@@ -702,6 +702,7 @@ namespace DatvTx.LinuxUi
             g2.Add("Audio kbit/s", _cmbAbr);
             _audioMeter = new AudioMeterView();
             g2.Add("Audio peak", _audioMeter, 28);
+            g2.Add("Lip sync", BuildLipSync());
 
             var av = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
             av.Children.Add(GroupTitle("VIDEO / AUDIO"));
@@ -1457,6 +1458,55 @@ namespace DatvTx.LinuxUi
             await FrequencyCommitted();
         }
 
+        // ---- lip sync (2E0ILY): moves the sound against the picture, on air, in 1 ms steps
+        private Slider _sldLip;
+        private TextBlock _lblLip;
+        private bool _lipFromCode;
+
+        private Control BuildLipSync()
+        {
+            _lblLip = LTheme.Label("", 12, true, LTheme.Text);
+            _lblLip.Width = 150; _lblLip.VerticalAlignment = VerticalAlignment.Center; _lblLip.Margin = new Thickness(8, 0, 0, 0);
+            ToolTip.SetTip(_lblLip, "Double-click: back to 0");
+            _lblLip.DoubleTapped += (o, e) => LipSyncTo(0, true);
+            Func<string, int, Button> nudge = (t, d) =>
+            {
+                var b = LTheme.Button(t); b.Width = 30; b.Height = 26; b.Padding = new Thickness(0);
+                b.Click += (o, e) => LipSyncTo(_s.LipSyncMs + d, true);
+                ToolTip.SetTip(b, "Sound " + Math.Abs(d) + " ms " + (d > 0 ? "later" : "earlier"));
+                return b;
+            };
+            _sldLip = new Slider
+            {
+                Minimum = -AudioShifter.MaxMs, Maximum = AudioShifter.MaxMs, SmallChange = 1, LargeChange = 10, TickFrequency = 1, IsSnapToTickEnabled = true,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0), Value = _s.LipSyncMs
+            };
+            ToolTip.SetTip(_sldLip, "Lip sync: right = sound later, left = sound earlier. Arrow keys move 1 ms. Changes on air at once.");
+            _sldLip.ValueChanged += (o, e) => { if (!_lipFromCode) LipSyncTo((int)Math.Round(_sldLip.Value), false); };
+            _sldLip.AddHandler(InputElement.PointerReleasedEvent, (o, e) => SaveSettings(), Avalonia.Interactivity.RoutingStrategies.Bubble, true);
+            _sldLip.KeyUp += (o, e) => SaveSettings();
+            var minus = nudge("−", -1); var plus = nudge("+", 1);
+            var row = new DockPanel { LastChildFill = true };
+            DockPanel.SetDock(minus, Dock.Left); DockPanel.SetDock(_lblLip, Dock.Right); DockPanel.SetDock(plus, Dock.Right);
+            row.Children.Add(minus); row.Children.Add(_lblLip); row.Children.Add(plus); row.Children.Add(_sldLip);
+            ShowLipSync();
+            return row;
+        }
+
+        private void LipSyncTo(int ms, bool save)
+        {
+            if (_c != null) _c.SetLipSync(ms); else _s.LipSyncMs = Math.Max(-AudioShifter.MaxMs, Math.Min(AudioShifter.MaxMs, ms));
+            ShowLipSync();
+            if (save) SaveSettings();
+        }
+
+        private void ShowLipSync()
+        {
+            if (_sldLip == null) return;
+            if ((int)Math.Round(_sldLip.Value) != _s.LipSyncMs) { _lipFromCode = true; _sldLip.Value = _s.LipSyncMs; _lipFromCode = false; }
+            _lblLip.Text = AudioShifter.Text(_s.LipSyncMs);
+        }
+
         private int _channelsBeforeNoSound = 2;
         private string[] _beforeNarrow;   // picture / sound settings to put back above 35 KS
 
@@ -2026,6 +2076,7 @@ namespace DatvTx.LinuxUi
         {
             var shown = _running ? null : new TxParams { TxFrequencyMHz = FirstNumber(CText(_cmbFreq), 0), SymbolRateKs = (int)FirstNumber(CText(_cmbSr), 0) };
             var r = _c.GetLiveStatus(_dbb, shown);
+            ShowLipSync();   // MQTT / web control can change it
             // MONITOR tab open at START: play into it once the stream is there (one try per START)
             if (_monitorTab >= 0 && _tabPages[_monitorTab].IsVisible)
             {

@@ -357,6 +357,7 @@ To reach it from other PCs, Mosquitto 2 needs a <code>listener 1883</code> line 
   <tr><td><code>cmd/level</code></td><td><code>on</code>, <code>off</code> or <code>toggle</code>: bring to the level target</td><td>yes</td></tr>
   <tr><td><code>cmd/guide</code></td><td>the programme guide text, or <code>title|text</code>; empty = guide off. Live while on air</td><td>no</td></tr>
   <tr><td><code>cmd/power</code></td><td>dB, e.g. <code>-20</code></td><td>yes</td></tr>
+  <tr><td><code>cmd/lipsync</code></td><td>ms, e.g. <code>40</code> (sound later) or <code>-25</code></td><td>no</td></tr>
   <tr><td><code>cmd/pa</code></td><td><code>on</code>, <code>off</code> or <code>toggle</code>: the PA button's Tasmota</td><td>for on</td></tr>
 </table>
 <p>Example: <code>mosquitto_pub -t datvtx/M0CKE/cmd/memory -m "QO-100 333"</code>. Retained commands are ignored, so an old
@@ -382,6 +383,7 @@ the power slider with the dBb reading, LEVEL, the PA button, the transmission de
   <tr><td><code>POST /api/ptt</code>, <code>/api/level</code>, <code>/api/pa</code>, <code>/api/monitor</code>, <code>/api/substream</code></td><td><code>{"on":true}</code>, <code>{"on":false}</code> or <code>{"toggle":true}</code></td></tr>
   <tr><td><code>POST /api/power</code></td><td><code>{"db":-8.5}</code></td></tr>
   <tr><td><code>POST /api/memory</code>, <code>/api/radio</code></td><td><code>{"name":"QO-100 333"}</code> (while stopped)</td></tr>
+  <tr><td><code>POST /api/lipsync</code></td><td><code>{"value":40}</code> (ms, positive = sound later)</td></tr>
   <tr><td><code>POST /api/guide</code></td><td><code>{"title":"…","text":"…"}</code></td></tr>
 </table>
 <p>POST needs <code>Content-Type: application/json</code>; a token goes in the header <code>X-Token</code> (or <code>Authorization: Bearer</code>).
@@ -460,7 +462,14 @@ Keep the peaks in the green and amber, about -12 to -3 dB.</p>
 </ul>
 
 <h2 id="lipsync">Lip sync</h2>
-<p>If the sound and the picture don't line up, change Settings → Transport stream → <b>Audio sync offset (s)</b> (default −0.20),
+<p><b>On air:</b> the <b>Lip sync</b> slider on the DVB tab (under Audio peak) moves the sound against the picture while you transmit,
+in 1 ms steps, up to half a second either way: right = sound <i>later</i> (you hear it before the lips move), left = sound <i>earlier</i>.
+<b>−</b> / <b>+</b> and the arrow keys move 1 ms; double-click the figure for 0. Watch MONITOR STREAM or a receiver while you move it.
+It works by changing the sound's time stamps as the stream passes through DATV-TX on its way to the radio, so FFmpeg keeps running
+and receivers follow within a moment. It needs the stream relayed, as for UDP radios (Pluto, Tezuka, Portsdown, LimeSDR / HackRF and the others
+through DATV-TX's modulator). With Local test it is set at START. MQTT <code>cmd/lipsync</code> and the web control take a number of ms too. Idea from 2E0ILY.
+Moving the sound much earlier than about −200 ms can make receivers drop sound, as it then arrives too late to play.</p>
+<p>The slider adds to the offset below. If the sound and the picture don't line up, you can also change Settings → Transport stream → <b>Audio sync offset (s)</b> (default −0.20),
 then START again. More negative makes the sound later (use it when you hear the sound before you see the lips move);
 more positive makes it earlier. Adjust in 0.1 s steps, checking with MONITOR STREAM or the <a href="#synctest">sync test card</a>.
 It works when the picture and the sound come from separate devices (a camera and a microphone, OBS's virtual camera and an

@@ -424,8 +424,10 @@ namespace DatvTx.Core
         [Category("7 Transport stream"), DisplayName("Audio limiter"), Description("Hold loud peaks just below full scale (-1 dB). Off by default: on loud, bass-heavy music it can make the bass sound rough. Better to keep the source's peaks below about -3 dB on the audio meter.")]
         public bool AudioLimiter { get; set; } = false;
 
-        [Category("7 Transport stream"), DisplayName("Audio sync offset (s)")]
+        [Category("7 Transport stream"), DisplayName("Audio sync offset (s)"), Description("Set at START (FFmpeg's -itsoffset). For adjusting while on air, use Lip sync on the DVB tab, which adds to this.")]
         public double AudioOffset { get; set; } = -0.20;
+        /// <summary>Lip sync slider on the DVB tab (ms, positive = sound later), adjustable on air.</summary>
+        [Browsable(false)] public int LipSyncMs { get; set; } = 0;
         [Category("7 Transport stream"), DisplayName("Video PID")] public int VideoPid { get; set; } = 256;
         [Category("7 Transport stream"), DisplayName("Audio PID")] public int AudioPid { get; set; } = 257;
         [Category("7 Transport stream"), DisplayName("PMT PID")] public int PmtPid { get; set; } = 4095;
@@ -603,6 +605,7 @@ namespace DatvTx.Core
             if (EitSaved == null) EitSaved = new List<string>();
             PresetHard = Codecs.ValidNvencPreset(PresetHard) ?? "";
             MonitorVolume = Math.Max(0, Math.Min(100, MonitorVolume));
+            LipSyncMs = Math.Max(-AudioShifter.MaxMs, Math.Min(AudioShifter.MaxMs, LipSyncMs));
             if (WebApiPort < 1 || WebApiPort > 65535) WebApiPort = 8450;
             PttConfirmTimeoutMs = Math.Max(500, Math.Min(10000, PttConfirmTimeoutMs));
             if (LastRun.AudioMode < 0 || LastRun.AudioMode > 2) LastRun.AudioMode = 0;

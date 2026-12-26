@@ -181,6 +181,8 @@ namespace DatvTx.Core
     public class EncodePlan
     {
         public double TsBitrateK;
+        /// <summary>Lip sync put into -itsoffset at START, when the stream isn't relayed (so can't be moved on air).</summary>
+        public double LipSyncS;
         public double VideoBitrateK;
         public double BufSizeK;
         public long MaxBitrate;      // bit/s (VVC)

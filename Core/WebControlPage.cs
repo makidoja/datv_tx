@@ -49,6 +49,12 @@ small{color:var(--mut)}
  <div class=""row"" style=""margin-top:8px""><button id=""level"">LEVEL</button><button id=""pa"" style=""display:none"">PA</button><small id=""patext""></small></div>
 </div>
 
+<div class=""card"">
+ <div class=""row"" style=""justify-content:space-between""><span class=""title"" style=""margin:0"">LIP SYNC</span><span><b id=""lv"">0 ms</b> <button id=""l0"" style=""min-width:0;padding:4px 10px;font-size:12px"">0</button></span></div>
+ <input type=""range"" id=""lip"" min=""-500"" max=""500"" step=""1"">
+ <small>Positive = sound later. Changes on air at once.</small>
+</div>
+
 <div class=""card""><div class=""title"">TRANSMISSION</div><div class=""kv"" id=""kv""></div><pre id=""live"" style=""margin-top:8px""></pre></div>
 
 <div class=""card""><div class=""title"">MEMORIES</div><div class=""mem"" id=""mem""></div></div>
@@ -86,6 +92,11 @@ $('pa').onclick=()=>cmd('pa',{on:!(st&&st.pa_on)},'PA');
 const g=$('gain');
 g.oninput=()=>{drag=true;$('gv').textContent=(+g.value).toFixed(2)+' dB';};
 g.onchange=()=>{drag=false;cmd('power',{db:+g.value},'Power');};
+const lip=$('lip');let lipDrag=false;
+function lipText(v){v=+v;return v===0?'0 ms':(v>0?'+':'')+v+' ms (sound '+(v>0?'later':'earlier')+')';}
+lip.oninput=()=>{lipDrag=true;$('lv').textContent=lipText(lip.value);};
+lip.onchange=()=>{lipDrag=false;cmd('lipsync',{value:+lip.value},'Lip sync');};
+$('l0').onclick=()=>cmd('lipsync',{value:0},'Lip sync');
 $('gt').oninput=$('gx').oninput=()=>{guideTouched=true;};
 $('gset').onclick=()=>{guideTouched=false;cmd('guide',{title:$('gt').value,text:$('gx').value},'Guide');};
 function row(k,v){const b=document.createElement('b');b.textContent=k;const s=document.createElement('span');s.textContent=v==null||v===''?'–':v;return [b,s];}
@@ -108,6 +119,7 @@ function render(){
   const l=$('level');l.className=st.level_on?'on':'';l.textContent=st.level_on?'LEVEL '+st.level_target.toFixed(1)+' dBb':'LEVEL';l.disabled=busy||(!st.level_on&&!st.allow_tx);
   const pa=$('pa');pa.style.display=st.pa_shown?'':'none';pa.className=st.pa_on?'on':'';pa.textContent=st.pa_on==null?'PA ?':st.pa_on?'PA ON':'PA OFF';
   pa.disabled=busy||(!st.pa_on&&!st.allow_tx);$('patext').textContent=st.pa_shown?(st.pa_text||''):'';
+  if(!lipDrag&&st.lipsync_ms!=null){lip.value=st.lipsync_ms;$('lv').textContent=lipText(st.lipsync_ms);}
   const kv=$('kv');kv.innerHTML='';
   [['Frequency',st.freq_mhz.toFixed(2)+' MHz  (↓ '+st.downlink_mhz.toFixed(2)+')'],['Mode',st.mode+' '+st.constellation+'  '+st.symbol_rate_ks+' KS  FEC '+st.fec],
    ['Video',st.codec+'  '+st.size+' @ '+st.fps+' fps'],['Radio',st.radio],['Memory',st.memory]].forEach(x=>row(x[0],x[1]).forEach(e=>kv.appendChild(e)));
