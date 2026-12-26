@@ -53,8 +53,11 @@ namespace DatvTx.Core
         [Category("1 Station"), DisplayName("Time-out timer (minutes)"), Description("PTT goes off by itself after this many minutes on air, with a countdown under the traffic light in the last minute (press PTT again to carry on). A safety net if the station is left on air. 0 = off.")]
         public double TimeOutMinutes { get; set; } = 0;
 
-        [Category("1 Station"), DisplayName("Level target (dBb)"), Description("LEVEL in the TRANSMIT panel brings your signal to this level against the QO-100 beacon and holds it there. -1.0 is a safe start: at 500 kS the BATC wideband monitor can show over power from about -0.8 dBb.")]
+        [Category("1 Station"), DisplayName("Level target (dBb)"), Description("Above 125 KS: LEVEL in the TRANSMIT panel brings your signal to this level against the QO-100 beacon and holds it there. -1.0 is a safe start: at 500 kS the BATC wideband monitor can show over power from about -0.8 dBb.")]
         public double LevelTargetDbb { get; set; } = -1.0;
+
+        [Category("1 Station"), DisplayName("Level target at 125 KS and below (dBb)"), Description("LEVEL's target for narrow signals (125 KS and below), which need more against the beacon than wide ones. 0.0 = beacon level.")]
+        public double LevelTargetNarrowDbb { get; set; } = 0.0;
 
         [Category("1 Station"), DisplayName("Automatic power back-off"), Description("While on air on QO-100: if your signal stays at OVER POWER against the beacon (-0.5 dBb or more) for 5 s, the power is turned down 0.5 dB at a time (every 5 s) until it is back in the amber. Off by default.")]
         public bool AutoPowerBackOff { get; set; } = false;

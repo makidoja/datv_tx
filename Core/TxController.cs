@@ -384,6 +384,8 @@ namespace DatvTx.Core
             try
             {
                 if (Ptt && Tx.SupportsPtt) { try { await Tx.SetPttAsync(false); } catch (Exception e2) { Log("PTT OFF failed: " + e2.Message + " - check the radio is off air."); } }
+                // PCR figures now: when FFmpeg stops it flushes its buffers in one burst, which would read as the stream running fast
+                var rl = Relay; _pcrAtStop = rl != null && rl.Pcr != null ? rl.Pcr.Snapshot() : null;
                 await Ffmpeg.StopAsync();
                 _h.CloseMonitor();
                 StopRelay();
@@ -580,6 +582,8 @@ namespace DatvTx.Core
             }
         }
 
+        private PcrMonitor.Result _pcrAtStop;
+
         private void StopRelay()
         {
             _h.RelayStopping();
@@ -588,7 +592,7 @@ namespace DatvTx.Core
             Relay = null;
             if (r == null) return;
             r.Stop();
-            if (r.Pcr != null) { var pr = r.Pcr.Snapshot(); if (pr.Count >= 10) Log(pr.Line() + (pr.Good ? "" : "  (outside the MPEG limits)")); }
+            if (r.Pcr != null) { var pr = _pcrAtStop ?? r.Pcr.Snapshot(); _pcrAtStop = null; if (pr.Count >= 10) Log(pr.Line() + (pr.Good ? "" : "  (outside the MPEG limits)")); }
             Log("Relay passed " + r.Packets.ToString("N0", Inv) + " packets (" + (r.Bytes / 1048576.0).ToString("0.0", Inv) + " MB) to the radio.");
         }
 
@@ -876,7 +880,7 @@ namespace DatvTx.Core
                     bool want = wanted(LevelOn);
                     if (want && !allowTx) { say("level ignored" + off); return; }
                     SetLevel(want);
-                    say("level " + (want ? "ON (" + S.LevelTargetDbb.ToString("0.0", Inv) + " dBb)" : "OFF"));
+                    say("level " + (want ? "ON (" + LevelTargetDbb.ToString("0.0", Inv) + " dBb)" : "OFF"));
                     return;
                 }
                 case "guide":
@@ -989,7 +993,7 @@ namespace DatvTx.Core
         {
             if (on == LevelOn) return;
             LevelOn = on; _levelNext = DateTime.MinValue; _levelReachedSaid = false;
-            Log(on ? "Level: bringing the signal to " + S.LevelTargetDbb.ToString("0.0", Inv) + " dBb against the beacon (Settings → Station → Level target)." : "Level: off.");
+            Log(on ? "Level: bringing the signal to " + LevelTargetDbb.ToString("0.0", Inv) + " dBb against the beacon (Settings → Station → Level target" + (LevelNarrow ? " at 125 KS and below" : "") + ")." : "Level: off.");
         }
 
         /// <summary>The next power step towards the target (0 = hold), in 0.25 dB steps, at most 1 dB at a time.</summary>
@@ -1009,7 +1013,7 @@ namespace DatvTx.Core
             var now = DateTime.UtcNow;
             if (now < _levelNext) return;
             _levelNext = now.AddSeconds(LevelEverySeconds);
-            double step = LevelStepDb(dbb, S.LevelTargetDbb);
+            double step = LevelStepDb(dbb, LevelTargetDbb);
             if (step == 0)
             {
                 if (!_levelReachedSaid) { Log("Level: " + dbb.ToString("0.0", Inv) + " dBb at " + _h.SliderGainDb().ToString("0.00", Inv) + " dB - holding."); _levelReachedSaid = true; }
@@ -1082,6 +1086,18 @@ namespace DatvTx.Core
 
         /// <summary>The channel's TS bitrate (kbit/s) of the current run, 0 when not running.</summary>
         public double RunTsK { get; private set; }
+
+        /// <summary>LEVEL's target for what is on air (or set up): narrow signals, 125 KS and below, have their own.</summary>
+        public double LevelTargetDbb { get { return LevelNarrow ? S.LevelTargetNarrowDbb : S.LevelTargetDbb; } }
+        private bool LevelNarrow
+        {
+            get
+            {
+                var p = Active;
+                if (p == null) { try { p = _h.ReadParams(); } catch { } }
+                return p != null && p.SymbolRateKs > 0 && p.SymbolRateKs <= 125;
+            }
+        }
         /// <summary>The transmission running is a narrow signal (35 KS or less).</summary>
         public bool RunNarrow { get; private set; }
 
@@ -1252,7 +1268,7 @@ namespace DatvTx.Core
             double hi = Math.Min(S.PowerLimitDb, Tx != null ? Tx.MaxGainDb : 0), lo = Math.Max(S.PowerSliderMinDb, Tx != null ? Tx.MinGainDb : -90);
             o["power_min"] = lo; o["power_max"] = hi;
             o["dbb"] = num(_lastLiveDbb);
-            o["level_on"] = LevelOn; o["level_target"] = S.LevelTargetDbb;
+            o["level_on"] = LevelOn; o["level_target"] = LevelTargetDbb;
             o["pa_shown"] = S.PaTasmota > 0; o["pa_on"] = _paOn.HasValue ? (Newtonsoft.Json.Linq.JToken)_paOn.Value : null; o["pa_text"] = _paText ?? "";
             o["warning"] = lv != null ? lv.Warning : null;
             o["stats"] = lv != null ? lv.StatsText : null;

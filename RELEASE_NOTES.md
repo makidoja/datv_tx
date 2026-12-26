@@ -1,3 +1,15 @@
+## DATV-TX v1.9.4
+
+### New
+- **LEVEL target for narrow signals**: Settings → Station → *Level target at 125 KS and below* (0.0 dBb by default),
+  as narrow signals need more against the beacon. Wide signals keep *Level target* (-1.0 dBb).
+
+### Fixed
+- The PCR "stream vs channel" figure in the log at STOP read about +1 % (e.g. +10121 ppm) when nothing was wrong:
+  FFmpeg sends what it still holds in one burst as it stops, and its first half-second comes fast too. The figure is now
+  taken before STOP and leaves out the first 5 s.
+- Windows: the text in the drop-downs you can type into (Symbol rate, Image size, Frame rate) now lines up with the others (VK3IE).
+
 ## DATV-TX v1.9.3
 
 ### Fixed

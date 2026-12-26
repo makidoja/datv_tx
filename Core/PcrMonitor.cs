@@ -19,6 +19,7 @@ namespace DatvTx.Core
     public sealed class PcrMonitor
     {
         private const int Ts = 188;
+        private const double StartSkipS = 5;
         private const int Window = 3000;              // PCRs kept for the fit (about 60 s at 20 ms)
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -140,10 +141,15 @@ namespace DatvTx.Core
                 // stream rate against the channel: position time against arrival time (needs 30 s to settle)
                 if (r.Seconds >= 30)
                 {
-                    double wx = 0, wy = 0, wxx = 0, wxy = 0;
-                    for (int i = 0; i < _n; i++) { wx += _wall[i]; wy += _x[i]; wxx += _wall[i] * _wall[i]; wxy += _wall[i] * _x[i]; }
-                    double wd = _n * wxx - wx * wx;
-                    if (wd != 0) r.StreamPpm = ((_n * wxy - wx * wy) / wd - 1) * 1e6;
+                    // FFmpeg starts with a burst (it reads ahead about half a second): leave out the first 5 s
+                    double wx = 0, wy = 0, wxx = 0, wxy = 0; int m = 0;
+                    for (int i = 0; i < _n; i++)
+                    {
+                        if (_wall[i] < StartSkipS) continue;
+                        m++; wx += _wall[i]; wy += _x[i]; wxx += _wall[i] * _wall[i]; wxy += _wall[i] * _x[i];
+                    }
+                    double wd = m * wxx - wx * wx;
+                    if (m >= 10 && wd != 0) r.StreamPpm = ((m * wxy - wx * wy) / wd - 1) * 1e6;
                 }
                 return r;
             }
