@@ -1067,6 +1067,10 @@ namespace DatvTx.Core
             var lt = new AppSettings();
             bool level = lt.LevelTargetFor(33) == 1.0 && lt.LevelTargetFor(66) == 1.0 && lt.LevelTargetFor(100) == 0.5 && lt.LevelTargetFor(250) == 0
                          && lt.LevelTargetFor(333) == 0 && lt.LevelTargetFor(500) == -0.8 && lt.LevelTargetFor(1000) == -1.0;
+            bool labels = Codecs.PresetFromLabel(Codecs.PresetLabel("slow")) == "slow" && Codecs.PresetLabel("slow").StartsWith("1 ") && Codecs.PresetLabel("ultrafast").StartsWith("7 ")
+                          && Codecs.PresetFromLabel(Codecs.PresetLabel("veryfast")) == "veryfast" && Codecs.PresetFromLabel("medium") == "medium" && Codecs.PresetFromLabel("junk") == "veryfast"
+                          && Codecs.QualityChoices()[0].StartsWith("1 ");
+            level &= labels;
             bool ok = es && table && vars && sound && guide && level;
             log.AppendLine((ok ? "PASS" : "FAIL") + " DG7NDV calculations: Es/N0 " + es + ", PA table " + table + " (" + ex + "), no-sound rule " + sound + ", narrow guide " + guide + ", LEVEL targets by rate " + level);
             return ok ? 0 : 1;

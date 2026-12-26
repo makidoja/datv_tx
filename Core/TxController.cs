@@ -1136,7 +1136,7 @@ namespace DatvTx.Core
             }
             else _slowSince = null;
             if (_slowSince.HasValue && (DateTime.Now - _slowSince.Value).TotalSeconds >= 5)
-                r.Warning = "Encoder too slow (" + stw.Speed + ") - try a GPU codec or faster preset";
+                r.Warning = "Encoder too slow (" + stw.Speed + ") - choose a higher Picture quality number (DVB tab) or a GPU codec";
             string ur; long underruns;
             if (Running && Telemetry.TryGetValue("mod/underruns", out ur) && long.TryParse(ur, out underruns))
             {

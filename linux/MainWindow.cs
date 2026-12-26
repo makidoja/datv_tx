@@ -683,8 +683,9 @@ namespace DatvTx.LinuxUi
             _btnTestEnc.Click += async (s, e) => await TestEncoders();
             g2.Add("Codec", Inline(_cmbCodec, _btnTestEnc));
             _cmbPreset = LTheme.Combo();
-            foreach (var x in Codecs.Presets) _cmbPreset.Items.Add(x);
-            g2.Add("Speed preset", _cmbPreset);
+            foreach (var x in Codecs.QualityChoices()) _cmbPreset.Items.Add(x);
+            g2.Add("Picture quality", _cmbPreset);
+            ToolTip.SetTip(_cmbPreset, "1 = best picture, but the encoder needs the most CPU. If the log shows fewer frames a second than set, choose a higher number.");
             _cmbSize = LTheme.Edit();
             foreach (var x in new[] { "320x180", "640x360", "960x540", "1280x720", "1920x1080", "2560x1440" }) _cmbSize.Items.Add(x);
             g2.Add("Image size", _cmbSize);
@@ -1614,7 +1615,7 @@ namespace DatvTx.LinuxUi
                 InputFile = (_txtFile.Text ?? "").Trim(),
                 PictureAudioFile = (_txtPicAudio.Text ?? "").Trim(),
                 Codec = _cmbCodec.SelectedItem is Codecs.CodecChoice ? ((Codecs.CodecChoice)_cmbCodec.SelectedItem).Value : "libx265",
-                Preset = (_cmbPreset.SelectedItem as string) ?? "veryfast",
+                Preset = Codecs.PresetFromLabel(_cmbPreset.SelectedItem as string),
                 ImageSize = CText(_cmbSize).Trim(),
                 Fps = FirstNumber(CText(_cmbFps), 25),
                 AudioChannels = _cmbChannels.SelectedIndex == 3 ? _channelsBeforeNoSound : new[] { 1, 2, 6 }[Math.Min(2, Math.Max(0, _cmbChannels.SelectedIndex))],
@@ -1645,7 +1646,7 @@ namespace DatvTx.LinuxUi
                 _txtFile.Text = p.InputFile ?? "";
                 _txtPicAudio.Text = p.PictureAudioFile ?? "";
                 RefillCodecs(p.Codec);
-                SelectOrText(_cmbPreset, string.IsNullOrEmpty(p.Preset) ? "veryfast" : p.Preset);
+                SelectOrText(_cmbPreset, Codecs.PresetLabel(string.IsNullOrEmpty(p.Preset) ? "veryfast" : p.Preset));
                 SelectOrText(_cmbSize, p.ImageSize);
                 SelectOrText(_cmbFps, p.Fps.ToString("0.##", Inv));
                 int chIdx = Array.IndexOf(new[] { 1, 2, 6 }, p.AudioChannels);

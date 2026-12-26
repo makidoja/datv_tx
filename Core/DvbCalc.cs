@@ -277,6 +277,33 @@ namespace DatvTx.Core
         public static readonly string[] Presets = { "ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow" };
 
         /// <summary>
+        /// What the DVB tab shows for each encoder preset. The encoder's own names ("veryfast", "slow") read as if fast
+        /// were better, when a slower preset gives the better picture; these say what you get, best first.
+        /// </summary>
+        public static readonly string[] PresetLabels =
+        {
+            "7  Lowest quality (least CPU)", "6  Low quality", "5  Fair quality (standard)", "4  Good quality",
+            "3  Better quality", "2  Very good quality (more CPU)", "1  Best quality (most CPU)"
+        };
+
+        /// <summary>The DVB tab's quality choices, best picture first.</summary>
+        public static string[] QualityChoices() { var a = (string[])PresetLabels.Clone(); Array.Reverse(a); return a; }
+
+        public static string PresetLabel(string preset)
+        {
+            int i = Array.IndexOf(Presets, (preset ?? "").Trim().ToLowerInvariant());
+            return i >= 0 ? PresetLabels[i] : PresetLabels[2];
+        }
+
+        /// <summary>The encoder preset for a label (an encoder name typed in is kept as it is).</summary>
+        public static string PresetFromLabel(string label)
+        {
+            int i = Array.IndexOf(PresetLabels, label ?? "");
+            if (i >= 0) return Presets[i];
+            return Array.IndexOf(Presets, (label ?? "").Trim().ToLowerInvariant()) >= 0 ? label.Trim().ToLowerInvariant() : "veryfast";
+        }
+
+        /// <summary>
         /// Advice when the video bit rate is too low for the picture size and frame rate (bits per pixel
         /// per frame below about 0.03 for H.265/AV1/VVC, 0.045 for H.264), or null. VMAF tests showed
         /// a lower frame rate is the most effective fix for blocking on motion.

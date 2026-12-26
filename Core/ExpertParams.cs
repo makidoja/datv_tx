@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.Globalization;
 using Newtonsoft.Json;
@@ -25,7 +25,7 @@ namespace DatvTx.Core
         [Category("1 Video"), DisplayName("Keyframe interval (s)"), Description("Blank = 5 s (10 s for AV1). Shorter = faster picture after a dropout, but fewer bits for detail.")]
         public string KeyframeSeconds { get; set; } = "";
 
-        [Category("1 Video"), DisplayName("Encoder preset"), Description("Blank = the Speed preset on the SOURCE tab. E.g. ultrafast ... veryslow (x264/x265), p1 ... p7 (NVIDIA).")]
+        [Category("1 Video"), DisplayName("Encoder preset"), Description("Blank = Picture quality on the DVB tab. Or an encoder preset name: ultrafast ... veryslow (x264/x265; slower = better picture), p1 ... p7 (NVIDIA; p7 = best).")]
         public string Preset { get; set; } = "";
 
         [Category("1 Video"), DisplayName("Encoder tune"), Description("Blank = none. E.g. zerolatency, film, animation (x264/x265).")]

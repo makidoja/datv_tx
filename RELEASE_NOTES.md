@@ -1,3 +1,10 @@
+## DATV-TX v1.9.5
+
+### Changed
+- **Speed preset is now Picture quality** (DVB tab), from **1 Best quality (most CPU)** to **7 Lowest quality (least CPU)**,
+  with **5 Fair quality** as the standard. The encoder's names (veryfast, slow) made fast look better, when a slower preset gives
+  the better picture. Saved settings and memories carry over unchanged.
+
 ## DATV-TX v1.9.4
 
 ### New

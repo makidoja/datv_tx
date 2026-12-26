@@ -614,8 +614,9 @@ namespace DatvTx.UI
             Theme.AddRow(g2, "Codec", Inline(_cmbCodec, _btnTestEnc));
 
             _cmbPreset = Theme.Combo();
-            _cmbPreset.Items.AddRange(Codecs.Presets.Cast<object>().ToArray());
-            Theme.AddRow(g2, "Speed preset", _cmbPreset);
+            _cmbPreset.Items.AddRange(Codecs.QualityChoices().Cast<object>().ToArray());
+            Theme.AddRow(g2, "Picture quality", _cmbPreset);
+            new ToolTip().SetToolTip(_cmbPreset, "1 = best picture, but the encoder needs the most CPU. If the log shows fewer frames a second than set, choose a higher number.");
 
             _cmbSize = Theme.Combo(true);
             _cmbSize.Items.AddRange(new object[] { "320x180", "640x360", "960x540", "1280x720", "1920x1080", "2560x1440" });
@@ -1683,7 +1684,7 @@ namespace DatvTx.UI
                 InputFile = _txtFile.Text.Trim(),
                 PictureAudioFile = _txtPicAudio.Text.Trim(),
                 Codec = _cmbCodec.SelectedItem is Codecs.CodecChoice ? ((Codecs.CodecChoice)_cmbCodec.SelectedItem).Value : "libx265",
-                Preset = (_cmbPreset.SelectedItem as string) ?? "veryfast",
+                Preset = Codecs.PresetFromLabel(_cmbPreset.SelectedItem as string),
                 ImageSize = _cmbSize.Text.Trim(),
                 Fps = FirstNumber(_cmbFps.Text, 25),
                 AudioChannels = _cmbChannels.SelectedIndex == 3 ? _channelsBeforeNoSound : new[] { 1, 2, 6 }[Math.Min(2, Math.Max(0, _cmbChannels.SelectedIndex))],
@@ -1715,7 +1716,7 @@ namespace DatvTx.UI
                 _txtFile.Text = p.InputFile ?? "";
                 _txtPicAudio.Text = p.PictureAudioFile ?? "";
                 RefillCodecs(p.Codec);
-                SelectOrText(_cmbPreset, string.IsNullOrEmpty(p.Preset) ? "veryfast" : p.Preset);
+                SelectOrText(_cmbPreset, Codecs.PresetLabel(string.IsNullOrEmpty(p.Preset) ? "veryfast" : p.Preset));
                 SelectOrText(_cmbSize, p.ImageSize);
                 SelectOrText(_cmbFps, p.Fps.ToString("0.##", Inv));
                 int chIdx = Array.IndexOf(new[] { 1, 2, 6 }, p.AudioChannels);
