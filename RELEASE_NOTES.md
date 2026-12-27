@@ -1,3 +1,10 @@
+## DATV-TX v1.9.7
+
+### Changed
+- Help (PCR clock): explains the "stream vs channel" figure more fully. It covers the last minute before STOP; a camera, capture card
+  or sound card can put it 50-200 ppm out with its own clock; and with a file, the test card or pictures, short pauses in FFmpeg can
+  leave the stream a few milliseconds behind, reading as minus a few hundred ppm (VK3IE). All of these are harmless.
+
 ## DATV-TX v1.9.6
 
 ### New
