@@ -1,3 +1,10 @@
+## DATV-TX v1.9.7
+
+### Fixed
+- A video file, the test card or pictures could fall a little behind the channel over time (VK3IE: -186 ppm). With `-re`, FFmpeg
+  never made up time lost to a short pause (a slow frame, the disk, Windows busy). With FFmpeg 7.1 or later (as supplied) it now
+  reads up to 5 % faster for a moment until it has caught up (`-readrate_catchup`). Older FFmpegs are detected and run as before.
+
 ## DATV-TX v1.9.6
 
 ### New

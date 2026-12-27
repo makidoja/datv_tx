@@ -347,6 +347,7 @@ namespace DatvTx.Core
             failures += PttConfirmTest(log);
             failures += Dg7ndvCalcTest(log);
             failures += LipSyncTest(s.FfmpegExe, tmp, log);
+            failures += CatchUpTest(s.FfmpegExe, tmp, log);
             failures += RemoteMqttTest(log);
             failures += SubStreamTest(s, log);
             failures += RadioProfilesTest(log);
@@ -1038,6 +1039,50 @@ namespace DatvTx.Core
             }
             catch (Exception ex) { log.AppendLine("FAIL narrow signal: " + ex.Message); fails++; }
             return fails;
+        }
+
+        /// <summary>-re with -readrate_catchup (VK3IE's -186 ppm): a 300 ms pause in the input is made up instead of
+        /// leaving the stream that much behind for good. The input comes through a pipe that is held back for 300 ms.</summary>
+        private static int CatchUpTest(string ffmpeg, string tmp, System.Text.StringBuilder log)
+        {
+            try
+            {
+                bool has = FfmpegCaps.Supports(ffmpeg, "readrate_catchup");
+                string args = FfmpegCaps.WithCatchUp("-re -i x");
+                bool rewrite = args == "-re -readrate_catchup " + FfmpegCaps.CatchUp + " -i x" && FfmpegCaps.WithCatchUp("-stream_loop -1 -i a-re.ts") == "-stream_loop -1 -i a-re.ts";
+                if (!has) { log.AppendLine((rewrite ? "PASS" : "FAIL") + " FFmpeg catch-up after a pause: this FFmpeg has no -readrate_catchup (before 7.1), so it isn't used"); return rewrite ? 0 : 1; }
+                string ts = Path.Combine(tmp, "catchup.ts");
+                string o;
+                if (RunFfmpeg(ffmpeg, "-hide_banner -f lavfi -i testsrc2=size=160x90:rate=25 -t 14 -c:v libx264 -preset ultrafast -f mpegts -y " + FfmpegBuilder.Q(ts), 60000, out o) != 0)
+                { log.AppendLine("FAIL FFmpeg catch-up: couldn't make the test file"); return 1; }
+                byte[] data = File.ReadAllBytes(ts);
+                Func<bool, double> run = catchUp =>
+                {
+                    var psi = new System.Diagnostics.ProcessStartInfo(ffmpeg, "-hide_banner -loglevel error -re " + (catchUp ? "-readrate_catchup " + FfmpegCaps.CatchUp + " " : "") + "-f mpegts -i pipe:0 -f null -")
+                    { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardError = true, CreateNoWindow = true };
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    using (var p = System.Diagnostics.Process.Start(psi))
+                    {
+                        var err = p.StandardError.ReadToEndAsync();
+                        var st = p.StandardInput.BaseStream;
+                        int third = data.Length / 7 / 188 * 188;   // hold back after about 2 s of the 14
+                        st.Write(data, 0, third); st.Flush();
+                        // ffmpeg reads ahead only as fast as real time: wait until it wants more, then hold back 300 ms
+                        System.Threading.Thread.Sleep(2300);
+                        st.Write(data, third, data.Length - third); st.Flush();
+                        p.StandardInput.Close();
+                        p.WaitForExit(60000);
+                        var e = err.Result;
+                    }
+                    return sw.Elapsed.TotalSeconds;
+                };
+                double plain = run(false), caught = run(true);
+                bool ok = rewrite && caught < plain - 0.15 && caught > 12;
+                log.AppendLine((ok ? "PASS" : "FAIL") + string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    " FFmpeg catch-up after a pause: 14 s file with the input held back, -re alone {0:0.00} s, with -readrate_catchup {1:0.00} s", plain, caught));
+                return ok ? 0 : 1;
+            }
+            catch (Exception ex) { log.AppendLine("FAIL FFmpeg catch-up: " + ex.Message); return 1; }
         }
 
         /// <summary>Lip sync on air: the relay moves only the sound's time stamps, by exactly the amount set, with the 33-bit wrap.</summary>
