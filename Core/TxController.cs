@@ -354,8 +354,6 @@ namespace DatvTx.Core
                     if (S.LipSyncMs != 0) Log("Lip sync " + AudioShifter.Text(S.LipSyncMs) + (Relay == null ? " (set at START: the stream isn't relayed, so it can't change on air)" : " - adjustable on air."));
                     string args = FfmpegBuilder.BuildArgs(p, es, plan, url);
                     string exe = S.FfmpegExeFor(p.Codec);
-                    // FFmpeg 7.1+: make up time lost to a pause, so the stream keeps pace with the channel
-                    if (args.Contains("-re ") && FfmpegCaps.Supports(exe, "readrate_catchup")) args = FfmpegCaps.WithCatchUp(args);
                     Log((exe != S.FfmpegExe ? "ffmpeg (NVENC compatibility build) " : "ffmpeg ") + args);
                     Ffmpeg.Start(exe, args);
                     // Most ffmpeg problems (device busy, bad option) make it exit straight away.

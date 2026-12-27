@@ -579,9 +579,9 @@ over 1000 ppm at narrow symbol rates, against the 30 ppm MPEG allows.)</p>
   <li><b>stream vs channel</b> (after 30 s): how fast the PC makes the stream against the channel rate. It follows the PC's own
   clock: plus means the radio's queue slowly fills, minus that it slowly empties and the radio pads. It covers the last minute
   (leaving out the first 5 s); in the log at STOP it is taken just before FFmpeg stops. A few tens of ppm is normal; a camera,
-  capture card or sound card can add 50–200 ppm, as each has its own clock. With FFmpeg 7.1 or later (as supplied), FFmpeg makes up
-  short pauses (a slow frame, the disk, Windows busy) by reading up to 5 % faster for a moment, so a file, the test card or pictures
-  stay in step with the channel.</li>
+  capture card or sound card can add 50–200 ppm, as each has its own clock. With a file, the test card or pictures, short pauses in
+  FFmpeg (a slow frame, the disk, Windows busy) can leave the stream a few milliseconds behind, which reads as a minus figure of up
+  to a few hundred ppm. All of these are harmless: the radio's buffer absorbs them.</li>
 </ul>
 
 <h2 id="logs">Log files</h2>
