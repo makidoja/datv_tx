@@ -1,5 +1,10 @@
 ## DATV-TX v1.9.8
 
+### Fixed
+- With no sound (Audio → No sound, or a narrow signal), the capture sound device was still opened but never read. Windows then
+  filled FFmpeg's buffer, and the log showed "real-time buffer [OBS-Audio] ... too full ... frame dropped!" about 200,000 times a
+  second, costing CPU. With no sound, the device is now not opened at all.
+
 ### New
 - **Pass-through, no second encode (OBS)**: a new SOURCE tab option for the network inputs. OBS encodes once and sends its stream
   to DATV-TX over UDP (Recording → Custom Output (FFmpeg)), and DATV-TX only re-packs it to the channel rate with its PIDs,

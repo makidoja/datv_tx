@@ -1031,6 +1031,16 @@ namespace DatvTx.Core
                 log.AppendLine((ok2 ? "PASS" : "FAIL") + " narrow signal 33 KS camera: callsign over the picture, " + (sound ? "mono sound" : "no sound") + string.Format(inv, " ({0:0.0} kbit/s)", plan2.TsBitrateK) + "  exit=" + code2);
                 if (!ok2) { fails++; log.AppendLine("  ffmpeg " + args2); log.AppendLine(Indent(Tail(o, 15))); }
 
+                // no sound: the capture card's sound device is not opened (it filled up and flooded the log, VK3IE/M0CKE)
+                var cap = new TxParams { Codec = "libx264", SymbolRateKs = 333, Fec = "2/3", Fps = 25, ImageSize = "960x540", Input = InputType.Capture,
+                                         VideoDevice = "OBS Virtual Camera", AudioDevice = "OBS-Audio", AudioMode = 1 };
+                string capArgs = FfmpegBuilder.BuildArgs(cap, st, EncodePlan.Build(cap, st, DvbCalc.TsBitrateK(cap), false), "x.ts");
+                cap.AudioMode = 0;
+                string capArgs2 = FfmpegBuilder.BuildArgs(cap, st, EncodePlan.Build(cap, st, DvbCalc.TsBitrateK(cap), false), "x.ts");
+                bool okDev = !capArgs.Contains("OBS-Audio") && capArgs.Contains(" -an") && capArgs2.Contains("OBS-Audio");
+                log.AppendLine((okDev ? "PASS" : "FAIL") + " no sound: the sound device isn't opened");
+                if (!okDev) { fails++; log.AppendLine("  " + capArgs); }
+
                 var wide = new TxParams { Codec = "libx264", SymbolRateKs = 333, Fec = "2/3", Fps = 25, ImageSize = "1280x720" };
                 string wa = FfmpegBuilder.BuildArgs(wide, st, EncodePlan.Build(wide, st, DvbCalc.TsBitrateK(wide), false), "x.ts");
                 bool ok3 = wa.Contains("-pcr_period 20") && wa.Contains("-acodec") && !wa.Contains("sdt_period");

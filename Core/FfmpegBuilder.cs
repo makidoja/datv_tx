@@ -124,6 +124,9 @@ namespace DatvTx.Core
             // Current FFmpeg (7.x/8.x) no longer accepts -thread_queue_size on inputs, so only the
             // DirectShow real-time buffer is set here.
             string rtbuf = "-rtbufsize " + s.RtBufMb + "M";
+            // No sound (DVB tab, or a narrow signal): the sound device isn't opened at all. Opened and never read, Windows
+            // filled its buffer and FFmpeg logged "real-time buffer ... too full ... frame dropped!" ~200,000 times a second.
+            bool skipAudioDevice = DvbCalc.NoSound(p, e.TsBitrateK);
             if (inputOverride != null)
             {
                 a.Add(inputOverride);
@@ -136,14 +139,14 @@ namespace DatvTx.Core
                         if (Platform.IsWindows)
                         {
                             a.Add("-f dshow " + rtbuf + " -i " + Q("video=" + p.VideoDevice));
-                            if (!string.IsNullOrWhiteSpace(p.AudioDevice))
+                            if (!string.IsNullOrWhiteSpace(p.AudioDevice) && !skipAudioDevice)
                                 a.Add("-f dshow " + rtbuf + " -i " + Q("audio=" + p.AudioDevice));
                         }
                         else
                         {
                             // Linux: V4L2 camera (incl. OBS Virtual Camera via v4l2loopback), PulseAudio/PipeWire audio
                             a.Add("-f v4l2 -i " + Q(Platform.DeviceId(p.VideoDevice)));
-                            if (!string.IsNullOrWhiteSpace(p.AudioDevice))
+                            if (!string.IsNullOrWhiteSpace(p.AudioDevice) && !skipAudioDevice)
                                 a.Add("-f pulse -i " + Q(Platform.DeviceId(p.AudioDevice)));
                         }
                         break;
