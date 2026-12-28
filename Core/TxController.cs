@@ -226,6 +226,9 @@ namespace DatvTx.Core
             if (DvbCalc.IsNarrow(p.SymbolRateKs))
                 l.Add("Narrow signal: " + (DvbCalc.NoSound(p, plan != null ? plan.TsBitrateK : DvbCalc.TsBitrateK(p)) ? "no sound, " : "")
                     + "still test card, PCR every " + FfmpegBuilder.NarrowPcrMs + " ms, tables every 2-5 s (DG7NDV).");
+            if (FfmpegBuilder.IsPassThrough(p) && plan != null)
+                l.Add(string.Format(Inv, "Pass-through: the sender must keep its video under {0:0} kbit/s (OBS: {1:0} Kbps, keyframe every {2:0} frames, audio {3} Kbps). HELP → OBS.",
+                    plan.VideoBitrateK, Math.Floor(plan.VideoBitrateK * 0.9), Math.Max(1, p.Fps) * 5, p.AudioBitrateK));
             if (p.SymbolRateKs <= 66)
             {
                 double? need = DvbCalc.RequiredEsN0(p);
@@ -353,6 +356,12 @@ namespace DatvTx.Core
                     plan.LipSyncS = Relay == null ? S.LipSyncMs / 1000.0 : 0;
                     if (S.LipSyncMs != 0) Log("Lip sync " + AudioShifter.Text(S.LipSyncMs) + (Relay == null ? " (set at START: the stream isn't relayed, so it can't change on air)" : " - adjustable on air."));
                     string args = FfmpegBuilder.BuildArgs(p, es, plan, url);
+                    if (FfmpegBuilder.IsPassThrough(p))
+                    {
+                        Log("Pass-through: the stream from " + NetworkSource.Get(S, p.Input) + " goes out as it comes (no second encode). It must fit "
+                            + plan.VideoBitrateK.ToString("0", Inv) + " kbit/s of video. For OBS:");
+                        foreach (var line in FfmpegBuilder.ObsAdvice(p, S, plan).Split('\n')) Log("  " + line.Trim());
+                    }
                     string exe = S.FfmpegExeFor(p.Codec);
                     Log((exe != S.FfmpegExe ? "ffmpeg (NVENC compatibility build) " : "ffmpeg ") + args);
                     Ffmpeg.Start(exe, args);

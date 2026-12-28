@@ -56,6 +56,7 @@
     <a href="#outputs">Outputs</a>
     <a href="#remote">Remote</a>
     <a href="#web">Web control</a>
+    <a href="#obs">OBS</a>
     <a href="#guide">Guide (EIT)</a>
     <a href="#substream">Sub-stream</a>
     <a href="#av1">AV1</a>
@@ -388,6 +389,29 @@ the power slider with the dBb reading, LEVEL, the PA button, the transmission de
 </table>
 <p>POST needs <code>Content-Type: application/json</code>; a token goes in the header <code>X-Token</code> (or <code>Authorization: Bearer</code>).
 Example: <code>curl -X POST -H "Content-Type: application/json" -d "{\"on\":true}" http://127.0.0.1:8450/api/ptt</code></p>
+
+<h2 id="obs">OBS: controls in OBS, and no second encode</h2>
+<p><b>DATV-TX's controls inside OBS.</b> Turn on Settings → <a href="#web">Web control</a> in DATV-TX. In OBS choose
+<b>Docks → Custom Browser Docks</b>, give it a name (DATV-TX) and the address <code>http://127.0.0.1:8450/</code>, and press Apply.
+START / STOP, PTT, power, LEVEL, the PA, lip sync, memories and the guide then sit in a panel beside your scenes. DATV-TX still runs,
+and does the radio. In a narrow dock the sections fold up; click a heading to open it (it is remembered). Some Linux builds of OBS
+have no browser docks.</p>
+<p><b>No second encode (pass-through).</b> Normally OBS → Virtual Camera → DATV-TX encodes the picture twice. Instead, OBS can
+encode it once and send it straight to DATV-TX, which only re-packs it to the channel rate with its PIDs, service name, PCR
+timing, guide and lip sync: a better picture, less delay, much less CPU, and the sound comes with it (no virtual audio cable).</p>
+<ol>
+  <li>DATV-TX, SOURCE tab: Input <b>Network UDP</b>, Network address <code>udp://127.0.0.1:10000</code>, and tick
+  <b>Pass-through: send as it comes, no second encode</b>. Set the DVB tab as usual: picture size and frame rate are what OBS sends.</li>
+  <li>The DVB summary then says what to set in OBS, and START puts the full list in the log. In OBS: <b>Settings → Output</b>, Output Mode
+  <b>Advanced</b>, <b>Recording</b> tab, Type <b>Custom Output (FFmpeg)</b>, FFmpeg Output Type <b>Output to URL</b>,
+  URL <code>udp://127.0.0.1:10000?pkt_size=1316</code>, Container Format <b>mpegts</b>, Video Bitrate as given, Keyframe interval as given (5 s),
+  Video Encoder Settings <code>maxrate=…k bufsize=…k</code> as given, Audio Bitrate as on the DVB tab, Audio Encoder aac. Settings → Video: the same
+  frame rate and output size.</li>
+  <li>Press START in DATV-TX and <b>Start Recording</b> in OBS (in either order). OBS's Recording button now transmits through DATV-TX.</li>
+</ol>
+<p>OBS's bitrate must stay inside the channel: DATV-TX can't change it. The numbers given leave 10 % spare. If the log shows
+"dts &lt; pcr" or the over-rate warning, lower OBS's video bitrate. A GPU encoder in OBS (NVENC, AMF, Quick Sync) keeps the PC load low.
+Pass-through works with the other network inputs (SRT, RTMP, URL) too.</p>
 
 <h2 id="guide">Programme guide (EIT)</h2>
 <p>DATV-TX can send a programme guide entry with the picture: a title and a longer text, plus the time. Receivers that read

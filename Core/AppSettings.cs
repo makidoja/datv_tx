@@ -661,6 +661,9 @@ namespace DatvTx.Core
         // Source
         [JsonConverter(typeof(StringEnumConverter))]
         public InputType Input { get; set; } = InputType.Capture;
+        /// <summary>Network inputs: send the stream as it comes, without decoding and encoding again (e.g. OBS's own
+        /// encoder through its Custom Output (FFmpeg) to UDP). DATV-TX only re-packs it to the channel rate.</summary>
+        public bool PassThrough { get; set; } = false;
         public string VideoDevice { get; set; } = "OBS Virtual Camera";
         public string AudioDevice { get; set; } = "";
         public string InputFile { get; set; } = "";

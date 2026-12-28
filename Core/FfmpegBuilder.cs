@@ -174,6 +174,9 @@ namespace DatvTx.Core
                 }
             }
 
+            if (IsPassThrough(p, inputOverride))
+                return PassThroughTail(a, p, s, e, !s.Vbr, "-muxrate " + MuxrateBps(e.TsBitrateK).ToString(Inv), outputUrl, outputPrefix);
+
             bool noSound = DvbCalc.NoSound(p, e.TsBitrateK);
             if (!noSound) a.Add("-ar " + AudioRate(p, s));
             a.Add("-vcodec " + p.Codec);
@@ -297,6 +300,56 @@ namespace DatvTx.Core
             var sb = new StringBuilder();
             foreach (var part in a) { if (sb.Length > 0) sb.Append(' '); sb.Append(part); }
             return sb.ToString();
+        }
+
+        /// <summary>Pass-through applies to the network inputs only (UDP, SRT, RTMP, URL).</summary>
+        public static bool IsPassThrough(TxParams p, string inputOverride = null)
+        {
+            return inputOverride == null && p != null && p.PassThrough && NetworkSource.IsNetwork(p.Input);
+        }
+
+        /// <summary>
+        /// Pass-through: the first picture and sound of the input are copied as they are (no decoding, no second
+        /// encode, so no second loss of quality and less delay) and re-packed into a transport stream at the channel
+        /// rate, with DATV-TX's PIDs, service name, tables and PCR timing. The sender must keep its bitrate inside the
+        /// channel: see <see cref="ObsAdvice"/>.
+        /// </summary>
+        private static string PassThroughTail(List<string> a, TxParams p, AppSettings s, EncodePlan e, bool cbr, string muxrate, string outputUrl, string outputPrefix)
+        {
+            a.Add("-map 0:v:0 -map 0:a:0? -c copy");
+            a.Add("-f mpegts");
+            if (cbr) a.Add(muxrate);
+            a.Add("-streamid 0:" + s.VideoPid + " -streamid 1:" + s.AudioPid);
+            a.Add("-max_delay " + e.MaxDelayMs + "K");
+            a.Add("-max_interleave_delta " + e.MaxInterleaveS + "M");
+            a.Add(TableTiming(p, s));
+            a.Add("-mpegts_original_network_id " + s.NetworkId + " -mpegts_transport_stream_id " + s.StreamId + " -mpegts_service_id " + s.ServiceId);
+            a.Add("-mpegts_pmt_start_pid " + s.PmtPid + " -mpegts_start_pid " + s.StartPid);
+            a.Add("-metadata service_provider=" + Q(s.ServiceProvider));
+            a.Add("-metadata service_name=" + Q(s.Callsign));
+            if (outputPrefix != null) a.Add(outputPrefix);
+            a.Add(Q(outputUrl));
+            return string.Join(" ", a);
+        }
+
+        /// <summary>What to set in OBS (Settings → Output → Recording, Type: Custom Output (FFmpeg)) so its stream fits the
+        /// channel: video a little under DATV-TX's video budget, capped, a keyframe every 5 s, and the audio.</summary>
+        public static string ObsAdvice(TxParams p, AppSettings s, EncodePlan e)
+        {
+            int v = (int)Math.Max(10, Math.Floor(e.VideoBitrateK * 0.9));
+            int gop = (int)Math.Round(Math.Max(1, p.Fps) * 5);
+            string url = (s.InputUdp ?? "").Trim();
+            if (!url.StartsWith("udp://", StringComparison.OrdinalIgnoreCase)) url = "udp://127.0.0.1:10000";
+            int q = url.IndexOf('?');
+            string send = (q > 0 ? url.Substring(0, q) : url).Replace("@", "") + "?pkt_size=1316";
+            bool hevc = p.Codec.Contains("265") || p.Codec.Contains("hevc");
+            return "OBS → Settings → Output → Output Mode: Advanced → Recording → Type: Custom Output (FFmpeg)\n"
+                 + "  FFmpeg Output Type: Output to URL     File path or URL: " + send + "     Container Format: mpegts\n"
+                 + "  Video Bitrate: " + v + " Kbps     Keyframe interval: " + gop + " frames     Rescale Output: " + p.ImageSize + "\n"
+                 + "  Video Encoder: " + (hevc ? "hevc_nvenc (NVIDIA) or libx265" : "h264_nvenc (NVIDIA) or libx264")
+                 + "     Video Encoder Settings: maxrate=" + v + "k bufsize=" + v + "k" + (hevc ? "" : " bf=0") + "\n"
+                 + "  Audio Bitrate: " + p.AudioBitrateK + " Kbps     Audio Encoder: aac\n"
+                 + "  OBS → Settings → Video: FPS " + N(p.Fps) + ".  Then press Start Recording in OBS (any order with START here).";
         }
 
         /// <summary>

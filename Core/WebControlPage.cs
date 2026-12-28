@@ -33,8 +33,24 @@ pre{margin:0;max-height:220px;overflow:auto;font:12px ui-monospace,Consolas,mono
 #msg{min-height:1.3em;font-size:13.5px;margin-top:8px;color:var(--mut)}
 .mem{display:flex;flex-wrap:wrap;gap:6px}.mem button{min-width:0;padding:7px 10px;font-size:13px;font-weight:600}
 small{color:var(--mut)}
+details>summary{cursor:pointer;list-style:none}details>summary::-webkit-details-marker{display:none}
+details>summary .title:after{content:' ▸'}details[open]>summary .title:after{content:' ▾'}
+#tokbox{display:none}#tokbox input{margin:6px 0}
+/* narrow: an OBS browser dock */
+@media (max-width:480px){
+ main{padding:6px}body{font-size:13.5px}header{margin-bottom:6px}h1{font-size:15px}
+ .card{padding:8px;margin-bottom:6px;border-radius:8px}
+ button{padding:8px 10px;font-size:13.5px;min-width:70px}
+ #ptt{min-height:56px;font-size:18px}#state{font-size:15px}
+ .kv{font-size:12.5px;gap:2px 8px}pre{font-size:11px}
+}
 </style></head><body><main>
 <header><div class=""light"" id=""lt""></div><div><h1 id=""call"">DATV-TX</h1><div class=""sub"" id=""hw"">connecting…</div></div></header>
+
+<div class=""card"" id=""tokbox""><div class=""title"">TOKEN</div>
+ <small>DATV-TX asks for the web control token (Settings → Web control).</small>
+ <input type=""text"" id=""tok"" autocomplete=""off""><button id=""tokok"">OK</button>
+</div>
 
 <div class=""card"">
  <div class=""row"" style=""justify-content:space-between;margin-bottom:10px""><span id=""state"">…</span><small id=""tsk""></small></div>
@@ -55,27 +71,34 @@ small{color:var(--mut)}
  <small>Positive = sound later. Changes on air at once.</small>
 </div>
 
-<div class=""card""><div class=""title"">TRANSMISSION</div><div class=""kv"" id=""kv""></div><pre id=""live"" style=""margin-top:8px""></pre></div>
+<details class=""card"" id=""dtx"" open><summary><div class=""title"">TRANSMISSION</div></summary><div class=""kv"" id=""kv""></div><pre id=""live"" style=""margin-top:8px""></pre></details>
 
-<div class=""card""><div class=""title"">MEMORIES</div><div class=""mem"" id=""mem""></div></div>
+<details class=""card"" id=""dmem"" open><summary><div class=""title"">MEMORIES</div></summary><div class=""mem"" id=""mem""></div></details>
 
-<div class=""card""><div class=""title"">PROGRAMME GUIDE</div>
+<details class=""card"" id=""dguide"" open><summary><div class=""title"">PROGRAMME GUIDE</div></summary>
  <input type=""text"" id=""gt"" placeholder=""Title (blank = callsign)"" maxlength=""80"" style=""margin-bottom:6px"">
  <textarea id=""gx"" placeholder=""Text, e.g. %CALL% %LOC% %TIME%"" maxlength=""1500""></textarea>
  <div class=""row"" style=""margin-top:6px""><button id=""gset"">SET GUIDE</button><small id=""gnow""></small></div>
-</div>
+</details>
 
-<div class=""card""><div class=""title"">LOG</div><pre id=""log""></pre></div>
+<details class=""card"" id=""dlog"" open><summary><div class=""title"">LOG</div></summary><pre id=""log""></pre></details>
 <div class=""sub"" style=""text-align:center"">DATV-TX web control · idea DG7NDV</div>
 
 <script>
 const $=id=>document.getElementById(id);
-let token=localStorage.getItem('datvtx_token')||'',st=null,busy=false,drag=false,guideTouched=false;
+function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){return null;}}
+let token=store('datvtx_token')||'',st=null,busy=false,drag=false,guideTouched=false;
+$('tokok').onclick=()=>{token=$('tok').value.trim();store('datvtx_token',token);$('tokbox').style.display='none';};
+// narrow (an OBS dock): start with the details folded, and remember what was opened
+const narrow=window.innerWidth<=480;
+['dtx','dmem','dguide','dlog'].forEach(id=>{const d=$(id),k='datvtx_open_'+id,v=store(k);
+  if(v!==null)d.open=v==='1';else if(narrow)d.open=false;d.addEventListener('toggle',()=>store(k,d.open?'1':'0'));});
 async function api(path,body){
   const o={headers:{}};if(token)o.headers['X-Token']=token;
   if(body!==undefined){o.method='POST';o.headers['Content-Type']='application/json';o.body=JSON.stringify(body);}
   const r=await fetch(path,o);
-  if(r.status===401){const t=prompt('DATV-TX web control token:');if(t){token=t;localStorage.setItem('datvtx_token',t);return api(path,body);}throw new Error('token needed');}
+  if(r.status===401){$('tokbox').style.display='block';throw new Error('token needed');}
+  $('tokbox').style.display='none';
   const ct=r.headers.get('content-type')||'';return ct.includes('json')?r.json():r.text();
 }
 function say(t,bad){const m=$('msg');m.textContent=t;m.className=bad?'bad':'';}

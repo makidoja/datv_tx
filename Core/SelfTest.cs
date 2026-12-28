@@ -347,6 +347,7 @@ namespace DatvTx.Core
             failures += PttConfirmTest(log);
             failures += Dg7ndvCalcTest(log);
             failures += LipSyncTest(s.FfmpegExe, tmp, log);
+            failures += PassThroughTest(s.FfmpegExe, tmp, log);
             failures += RemoteMqttTest(log);
             failures += SubStreamTest(s, log);
             failures += RadioProfilesTest(log);
@@ -1038,6 +1039,57 @@ namespace DatvTx.Core
             }
             catch (Exception ex) { log.AppendLine("FAIL narrow signal: " + ex.Message); fails++; }
             return fails;
+        }
+
+        /// <summary>Pass-through (OBS): a stream made elsewhere is copied, not encoded again, and re-packed at the channel
+        /// rate with DATV-TX's PIDs and PCR timing.</summary>
+        private static int PassThroughTest(string ffmpeg, string tmp, System.Text.StringBuilder log)
+        {
+            try
+            {
+                string src = Path.Combine(tmp, "obs-like.ts"), dst = Path.Combine(tmp, "passthrough.ts");
+                string o;
+                // what OBS's Custom Output (FFmpeg) sends: H.264 capped at 270 kbit/s + AAC, keyframe every 5 s, own PIDs
+                if (RunFfmpeg(ffmpeg, "-hide_banner -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=frequency=800:sample_rate=48000 -t 8 "
+                    + "-c:v libx264 -preset veryfast -b:v 270k -maxrate 270k -bufsize 270k -g 125 -bf 0 -c:a aac -b:a 32k -f mpegts -y " + FfmpegBuilder.Q(src), 60000, out o) != 0)
+                { log.AppendLine("FAIL pass-through: couldn't make the source stream"); return 1; }
+                var st = new AppSettings(); st.Normalise(); st.Callsign = "M0CKE"; st.InputUdp = src;
+                var p = new TxParams { Input = InputType.NetworkUdp, PassThrough = true, Codec = "libx264", SymbolRateKs = 333, Fec = "2/3", Fps = 25, ImageSize = "640x360", AudioBitrateK = 32 };
+                var plan = EncodePlan.Build(p, st, DvbCalc.TsBitrateK(p), false);
+                string args = FfmpegBuilder.BuildArgs(p, st, plan, dst, null, "-y");
+                int code = RunFfmpeg(ffmpeg, args, 60000, out o);
+                bool argsOk = args.Contains("-c copy") && !args.Contains("-vcodec") && !args.Contains("-acodec") && args.Contains("-muxrate") && args.Contains("-streamid 0:256");
+                var pids = new Dictionary<int, int>();
+                PcrMonitor.Result r = null;
+                double secs = 0;
+                if (code == 0 && File.Exists(dst))
+                {
+                    byte[] b = File.ReadAllBytes(dst);
+                    int n = b.Length / 188 * 188;
+                    var mon = new PcrMonitor(FfmpegBuilder.MuxrateBps(plan.TsBitrateK));
+                    for (int i = 0; i < n; i += 188)
+                    {
+                        int pid = ((b[i + 1] & 0x1F) << 8) | b[i + 2];
+                        int c; pids.TryGetValue(pid, out c); pids[pid] = c + 1;
+                    }
+                    for (int i = 0; i < n; i += 188 * 7) { int len = Math.Min(188 * 7, n - i); var ch = new byte[len]; Buffer.BlockCopy(b, i, ch, 0, len); mon.Feed(ch, len); }
+                    r = mon.Snapshot();
+                    secs = n * 8.0 / FfmpegBuilder.MuxrateBps(plan.TsBitrateK);
+                }
+                bool overfill = (o ?? "").Contains("dts < pcr");
+                string advice = FfmpegBuilder.ObsAdvice(p, st, plan);
+                bool adviceOk = advice.Contains("Custom Output (FFmpeg)") && advice.Contains("Keyframe interval: 125 frames") && advice.Contains("mpegts")
+                                && advice.Contains("Video Bitrate: " + (int)Math.Floor(plan.VideoBitrateK * 0.9) + " Kbps");
+                bool notPass = !FfmpegBuilder.BuildArgs(new TxParams { Input = InputType.File, PassThrough = true, Codec = "libx264", SymbolRateKs = 333, Fec = "2/3", InputFile = src }, st, plan, dst).Contains("-c copy");
+                bool ok = code == 0 && argsOk && pids.ContainsKey(256) && pids.ContainsKey(257) && r != null && r.Good && secs > 7 && secs < 9.5 && !overfill && adviceOk && notPass;
+                log.AppendLine((ok ? "PASS" : "FAIL") + string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    " pass-through (OBS): copied, not encoded again; {0:0.0} s at {1:0} kbit/s, video PID 256 {2} packets, sound PID 257 {3}; {4}",
+                    secs, plan.TsBitrateK, pids.ContainsKey(256) ? pids[256] : 0, pids.ContainsKey(257) ? pids[257] : 0, r != null ? r.Line() : "no stream")
+                    + (argsOk ? "" : " (arguments wrong)") + (adviceOk ? "" : " (OBS advice wrong)") + (notPass ? "" : " (applied to a file)") + (overfill ? " (overfilled)" : ""));
+                if (!ok) { log.AppendLine("  ffmpeg " + args); log.AppendLine(Indent(Tail(o, 12))); }
+                return ok ? 0 : 1;
+            }
+            catch (Exception ex) { log.AppendLine("FAIL pass-through: " + ex.Message); return 1; }
         }
 
         /// <summary>Lip sync on air: the relay moves only the sound's time stamps, by exactly the amount set, with the 33-bit wrap.</summary>

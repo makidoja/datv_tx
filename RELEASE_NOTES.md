@@ -1,3 +1,13 @@
+## DATV-TX v1.9.8
+
+### New
+- **Pass-through, no second encode (OBS)**: a new SOURCE tab option for the network inputs. OBS encodes once and sends its stream
+  to DATV-TX over UDP (Recording → Custom Output (FFmpeg)), and DATV-TX only re-packs it to the channel rate with its PIDs,
+  service name, PCR timing, guide and lip sync. That means a better picture, less delay, much less CPU, and the sound comes
+  with it. The DVB summary and the log at START give the exact OBS settings. HELP → OBS.
+- **DATV-TX's controls inside OBS**: the web control page works as an OBS Custom Browser Dock. In a narrow dock it lays out
+  smaller and folds its sections, and asks for the token on the page.
+
 ## DATV-TX v1.9.7
 
 ### Changed

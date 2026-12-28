@@ -118,6 +118,7 @@ namespace DatvTx.LinuxUi
         // memories
         private ListBox _lstMem;
         private TextBox _txtNetUrl;
+        private CheckBox _chkPass;
         private TextBlock _lblNetHint;
         private string _defaultSourceHint;
         private ListBox _lstRadio;
@@ -749,6 +750,10 @@ namespace DatvTx.LinuxUi
             };
             _txtNetUrl.LostFocus += (s, e) => SaveSettings();
             grid.Add("Network address", _txtNetUrl);
+            _chkPass = LTheme.Check("Pass-through: send as it comes, no second encode (OBS)");
+            ToolTip.SetTip(_chkPass, "Copies the picture and sound as the sender made them, with no second encode: better picture, less delay, much less CPU. DATV-TX only re-packs the stream to the channel rate. The sender must keep its bitrate inside the channel: the DVB summary and the log at START say what to set in OBS (HELP → OBS).");
+            grid.Add("", _chkPass);
+            HookRecalc(_chkPass);
 
             _cmbVideo = LTheme.Edit();
             _btnRefresh = LTheme.Button("↻"); _btnRefresh.Width = 34;
@@ -781,7 +786,7 @@ namespace DatvTx.LinuxUi
             page.Children.Add(GroupTitle("INPUT"));
             page.Children.Add(grid.Grid);
             page.Children.Add(hint);
-            _lockWhileRunning.AddRange(new Control[] { _cmbInput, _cmbVideo, _cmbAudio, _btnRefresh, _txtFile, _btnBrowse, _txtNetUrl, _txtPicAudio, _btnPicAudio });
+            _lockWhileRunning.AddRange(new Control[] { _cmbInput, _cmbVideo, _cmbAudio, _btnRefresh, _txtFile, _btnBrowse, _txtNetUrl, _chkPass, _txtPicAudio, _btnPicAudio });
             return page;
         }
 
@@ -1660,6 +1665,7 @@ namespace DatvTx.LinuxUi
             return new TxParams
             {
                 Input = (InputType)Math.Max(0, _cmbInput.SelectedIndex),
+                PassThrough = _chkPass != null && _chkPass.IsChecked == true,
                 VideoDevice = CText(_cmbVideo).Trim(),
                 AudioDevice = CText(_cmbAudio).Trim(),
                 InputFile = (_txtFile.Text ?? "").Trim(),
@@ -1691,6 +1697,7 @@ namespace DatvTx.LinuxUi
             try
             {
                 _cmbInput.SelectedIndex = (int)p.Input;
+                if (_chkPass != null) _chkPass.IsChecked = p.PassThrough;
                 _cmbVideo.Text = p.VideoDevice ?? "";
                 _cmbAudio.Text = p.AudioDevice ?? "";
                 _txtFile.Text = p.InputFile ?? "";
@@ -1754,6 +1761,7 @@ namespace DatvTx.LinuxUi
             if (_txtNetUrl == null) return;
             bool net = NetworkSource.IsNetwork(t);
             _txtNetUrl.IsEnabled = net && idle;
+            _chkPass.IsEnabled = net && idle;
             bool was = _loading; _loading = true;
             _txtNetUrl.Text = net ? NetworkSource.Get(_s, t) : "";
             _loading = was;
