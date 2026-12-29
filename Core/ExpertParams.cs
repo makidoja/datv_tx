@@ -90,6 +90,44 @@ namespace DatvTx.Core
         [Category("3 Transport stream"), DisplayName("Extra output options"), Description("Added just before the output, e.g. -mpegts_flags +resend_headers. For experiments: a wrong option stops FFmpeg.")]
         public string ExtraOutputArgs { get; set; } = "";
 
+        /// <summary>
+        /// FILL FROM CURRENT (asked for by VK3IE): every value DATV-TX uses for these parameters now, so it can be seen and
+        /// changed. The two bitrates stay blank on purpose: typed in, they would stop following the symbol rate, FEC and the
+        /// radio's own figure, and a later change could overfill the channel. The DVB tab shows both. Tune, profile and the
+        /// extra options stay blank too, as DATV-TX sets none.
+        /// </summary>
+        public static ExpertParams FromCurrent(TxParams p, AppSettings s)
+        {
+            var x = new ExpertParams();
+            if (p == null || s == null) return x;
+            var plain = p.Clone(); plain.Expert = null;
+            var plan = EncodePlan.Build(plain, s, DvbCalc.TsBitrateK(plain), false);
+            double fps = plain.Fps > 0 ? plain.Fps : 25;
+            x.KeyframeSeconds = (plan.Keyframe / fps).ToString("0.###", Inv);
+            x.Preset = string.IsNullOrEmpty(plain.Preset) ? (s.PresetSoft ?? "") : plain.Preset;
+            x.ConstantRate = s.StrictCbr ? "yes" : "no";
+            x.BufferFactor = s.BufFactor.ToString("0.###", Inv);
+            x.AudioCodec = s.AudioCodec ?? "";
+            if (s.AudioSampleRate >= 8000) x.AudioSampleRate = s.AudioSampleRate.ToString(Inv);
+            x.AudioOffset = s.AudioOffset.ToString("0.###", Inv);
+            x.ServiceName = s.Callsign ?? "";
+            x.ServiceProvider = s.ServiceProvider ?? "";
+            x.VideoPid = s.VideoPid.ToString(Inv);
+            x.AudioPid = s.AudioPid.ToString(Inv);
+            x.ServiceId = s.ServiceId.ToString(Inv);
+            x.TransportStreamId = s.StreamId.ToString(Inv);
+            x.NetworkId = s.NetworkId.ToString(Inv);
+            x.PmtPid = s.PmtPid.ToString(Inv);
+            x.PcrPeriodMs = s.PcrPeriod.ToString(Inv);
+            x.PatPeriodS = s.PatPeriod.ToString("0.###", Inv);
+            x.MaxDelayMs = s.MaxDelayMs.ToString(Inv);
+            // values already typed in stay as they are
+            if (p.Expert != null)
+                foreach (var f in typeof(ExpertParams).GetProperties())
+                    if (f.PropertyType == typeof(string) && f.CanWrite && Has((string)f.GetValue(p.Expert))) f.SetValue(x, f.GetValue(p.Expert));
+            return x;
+        }
+
         public ExpertParams Clone() { return JsonConvert.DeserializeObject<ExpertParams>(JsonConvert.SerializeObject(this)) ?? new ExpertParams(); }
 
         /// <summary>True when every field is blank (nothing overridden).</summary>

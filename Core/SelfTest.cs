@@ -348,6 +348,7 @@ namespace DatvTx.Core
             failures += Dg7ndvCalcTest(log);
             failures += LipSyncTest(s.FfmpegExe, tmp, log);
             failures += PassThroughTest(s.FfmpegExe, tmp, log);
+            failures += ExpertFillTest(log);
             failures += RemoteMqttTest(log);
             failures += SubStreamTest(s, log);
             failures += RadioProfilesTest(log);
@@ -1049,6 +1050,40 @@ namespace DatvTx.Core
             }
             catch (Exception ex) { log.AppendLine("FAIL narrow signal: " + ex.Message); fails++; }
             return fails;
+        }
+
+        /// <summary>EXPERT FILL FROM CURRENT (VK3IE): the filled values are valid and give exactly the same FFmpeg command as
+        /// leaving them blank; values already typed in are kept.</summary>
+        private static int ExpertFillTest(System.Text.StringBuilder log)
+        {
+            try
+            {
+                int checkedCases = 0, same = 0;
+                var notes = new List<string>();
+                foreach (var sr in new[] { 25, 125, 333, 1500 })
+                foreach (var codec in new[] { "libx264", "libx265", "hevc_nvenc" })
+                {
+                    var st = new AppSettings(); st.Normalise(); st.Callsign = "VK3IE"; st.ExpertMode = true;
+                    var p = new TxParams { Codec = codec, SymbolRateKs = sr, Fec = "2/3", Fps = sr <= 35 ? 5 : 25, ImageSize = "960x540", Input = InputType.TestCard, Preset = "fast" };
+                    string plain = FfmpegBuilder.BuildArgs(p, st, EncodePlan.Build(p, st, DvbCalc.TsBitrateK(p), false), "x.ts");
+                    var x = ExpertParams.FromCurrent(p, st);
+                    var p2 = p.Clone(); p2.Expert = x;
+                    var es = ExpertParams.Effective(p2, st);
+                    var plan2 = EncodePlan.Build(p2, es, DvbCalc.TsBitrateK(p2), false);
+                    string filled = FfmpegBuilder.BuildArgs(p2, es, plan2, "x.ts");
+                    checkedCases++;
+                    if (x.Validate() == null && filled == plain && string.IsNullOrEmpty(x.TsBitrateK) && string.IsNullOrEmpty(x.VideoBitrateK) && x.Preset == "fast") same++;
+                    else if (notes.Count < 2) notes.Add(sr + " KS " + codec + ": " + (x.Validate() ?? "") + "\n    blank : " + plain + "\n    filled: " + filled);
+                }
+                var typed = new TxParams { Codec = "libx265", SymbolRateKs = 333, Fec = "2/3", Fps = 25, Expert = new ExpertParams { Tune = "zerolatency", PcrPeriodMs = "30" } };
+                var t = ExpertParams.FromCurrent(typed, new AppSettings());
+                bool kept = t.Tune == "zerolatency" && t.PcrPeriodMs == "30" && t.VideoPid == "256";
+                bool ok = same == checkedCases && kept;
+                log.AppendLine((ok ? "PASS" : "FAIL") + " expert FILL FROM CURRENT: " + same + "/" + checkedCases + " give the same FFmpeg command as blank; typed values kept " + kept);
+                foreach (var n in notes) log.AppendLine("  " + n);
+                return ok ? 0 : 1;
+            }
+            catch (Exception ex) { log.AppendLine("FAIL expert fill: " + ex.Message); return 1; }
         }
 
         /// <summary>Pass-through (OBS): a stream made elsewhere is copied, not encoded again, and re-packed at the channel

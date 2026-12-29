@@ -486,18 +486,29 @@ namespace DatvTx.UI
         private Control BuildExpertPage()
         {
             var page = new Panel { BackColor = Theme.Surface, Padding = new Padding(S(10)) };
-            var top = new Panel { Dock = DockStyle.Top, Height = S(46), BackColor = Theme.Surface };
+            var top = new Panel { Dock = DockStyle.Top, Height = S(92), BackColor = Theme.Surface };
             var note = new Label
             {
-                Text = "Blank = as in Settings or calculated. These values are saved with each memory (SAVE on MEMORIES) and used while Expert Mode is on.",
+                Text = "Blank = as in Settings or calculated. Saved with each memory (SAVE on MEMORIES) and used while Expert Mode is on. FILL FROM CURRENT shows what DATV-TX uses now; the two bitrates stay blank so they keep following the symbol rate (the DVB tab shows them).",
                 ForeColor = Theme.Muted, AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft
             };
-            var clear = Theme.Button("CLEAR ALL");
-            clear.Size = new Size(S(110), S(32));
-            clear.Dock = DockStyle.Right;
-            clear.Click += (s, e) => { _expert = new ExpertParams(); _expertGrid.SelectedObject = _expert; Recalc(); };
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Top, Height = S(40), BackColor = Theme.Surface, WrapContents = false };
+            Func<string, string, Action, Button> add = (t, tip, act) =>
+            {
+                var b = Theme.Button(t);
+                b.AutoSize = true; b.Height = S(32); b.Margin = new Padding(0, 0, S(6), 0); b.Padding = new Padding(S(8), 0, S(8), 0);
+                new ToolTip().SetToolTip(b, tip);
+                b.Click += (s, e) => act();
+                buttons.Controls.Add(b);
+                return b;
+            };
+            add("FILL FROM CURRENT", "Fill every field with what DATV-TX uses now, to see and change it (not the two bitrates).", () => ExpertSet(ExpertParams.FromCurrent(ReadParams(), _s), "filled with the values in use now"));
+            add("SAVE AS DEFAULT", "Keep these values as your default (the default they replace is kept: LOAD PREVIOUS).", ExpertSaveDefault);
+            add("LOAD DEFAULT", "Load your saved default.", () => ExpertSet(_s.ExpertDefault, "your default loaded"));
+            add("LOAD PREVIOUS", "Load the default you had before the last SAVE AS DEFAULT.", () => ExpertSet(_s.ExpertDefaultPrevious, "the previous default loaded"));
+            add("CLEAR ALL", "Blank every field: DATV-TX's own settings and calculations.", () => ExpertSet(new ExpertParams(), "cleared: DATV-TX's own settings"));
             top.Controls.Add(note);
-            top.Controls.Add(clear);
+            top.Controls.Add(buttons);
             _expertGrid = new PropertyGrid
             {
                 Dock = DockStyle.Fill,
@@ -520,6 +531,26 @@ namespace DatvTx.UI
             Theme.DarkPropertyGrid(_expertGrid);
             page.Controls.Add(top);
             return page;
+        }
+
+        private void ExpertSet(ExpertParams x, string what)
+        {
+            if (x == null) { AppendLog("Expert: no default saved yet (SAVE AS DEFAULT)."); return; }
+            _expert = x.Clone();
+            _expertGrid.SelectedObject = _expert;
+            Recalc();
+            SaveSettings();
+            AppendLog("Expert: " + what + ".");
+        }
+
+        private void ExpertSaveDefault()
+        {
+            string bad = _expert.Validate();
+            if (bad != null) { AppendLog(bad + " Not saved."); return; }
+            if (_s.ExpertDefault != null) _s.ExpertDefaultPrevious = _s.ExpertDefault;
+            _s.ExpertDefault = _expert.Clone();
+            SaveSettings();
+            AppendLog("Expert: saved as your default" + (_s.ExpertDefaultPrevious != null ? " (the one before: LOAD PREVIOUS)." : "."));
         }
 
         /// <summary>The EXPERT tab shows only with Expert Mode on (Settings).</summary>

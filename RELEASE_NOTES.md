@@ -1,3 +1,13 @@
+## DATV-TX v1.9.9
+
+### New
+- **EXPERT tab buttons** (asked for by VK3IE):
+  - **FILL FROM CURRENT** fills every field with what DATV-TX uses now, so the values can be seen and changed one at a time.
+    It gives exactly the same transmission as leaving them blank. The two bitrates stay blank so they keep following the
+    symbol rate; the DVB tab shows both.
+  - **SAVE AS DEFAULT** and **LOAD DEFAULT** keep a known-good set. **LOAD PREVIOUS** goes back to the default before the
+    last save.
+
 ## DATV-TX v1.9.8
 
 ### Fixed

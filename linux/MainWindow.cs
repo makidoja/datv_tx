@@ -560,15 +560,25 @@ namespace DatvTx.LinuxUi
         private Control BuildExpertPage()
         {
             var list = new StackPanel { Spacing = 2, Margin = new Thickness(4, 0, 4, 6) };
-            var top = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
-            var clear = LTheme.Button("CLEAR ALL"); clear.Width = 110; clear.Height = 30;
-            DockPanel.SetDock(clear, Dock.Right);
-            top.Children.Add(clear);
-            var note = LTheme.Label("Blank = as in Settings or calculated. Saved with each memory (SAVE on MEMORIES) and used while Expert Mode is on.", 11.5);
+            var buttons = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+            Func<string, string, Action, Button> add = (t, tip, act) =>
+            {
+                var b = LTheme.Button(t); b.Height = 30; b.Padding = new Thickness(10, 0); b.Margin = new Thickness(0, 0, 6, 4);
+                ToolTip.SetTip(b, tip);
+                b.Click += (s, e) => act();
+                buttons.Children.Add(b);
+                return b;
+            };
+            add("FILL FROM CURRENT", "Fill every field with what DATV-TX uses now, to see and change it (not the two bitrates).", () => ExpertSet(ExpertParams.FromCurrent(ReadParams(), _s), "filled with the values in use now"));
+            add("SAVE AS DEFAULT", "Keep these values as your default (the default they replace is kept: LOAD PREVIOUS).", ExpertSaveDefault);
+            add("LOAD DEFAULT", "Load your saved default.", () => ExpertSet(_s.ExpertDefault, "your default loaded"));
+            add("LOAD PREVIOUS", "Load the default you had before the last SAVE AS DEFAULT.", () => ExpertSet(_s.ExpertDefaultPrevious, "the previous default loaded"));
+            add("CLEAR ALL", "Blank every field: DATV-TX's own settings and calculations.", () => ExpertSet(new ExpertParams(), "cleared: DATV-TX's own settings"));
+            list.Children.Add(buttons);
+            var note = LTheme.Label("Blank = as in Settings or calculated. Saved with each memory (SAVE on MEMORIES) and used while Expert Mode is on. FILL FROM CURRENT shows what DATV-TX uses now; the two bitrates stay blank so they keep following the symbol rate (the DVB tab shows them).", 11.5);
             note.TextWrapping = TextWrapping.Wrap;
-            note.VerticalAlignment = VerticalAlignment.Center;
-            top.Children.Add(note);
-            list.Children.Add(top);
+            note.Margin = new Thickness(0, 0, 0, 6);
+            list.Children.Add(note);
 
             string lastCat = null;
             foreach (var p in typeof(ExpertParams).GetProperties())
@@ -598,8 +608,27 @@ namespace DatvTx.LinuxUi
                 box.TextChanged += (s, e) => { if (_expertFilling) return; prop.SetValue(_expert, box.Text ?? ""); Recalc(); };
                 _expertBoxes[p] = box;
             }
-            clear.Click += (s, e) => { _expert = new ExpertParams(); FillExpert(); Recalc(); };
             return new ScrollViewer { Content = list };
+        }
+
+        private void ExpertSet(ExpertParams x, string what)
+        {
+            if (x == null) { AppendLog("Expert: no default saved yet (SAVE AS DEFAULT)."); return; }
+            _expert = x.Clone();
+            FillExpert();
+            Recalc();
+            SaveSettings();
+            AppendLog("Expert: " + what + ".");
+        }
+
+        private void ExpertSaveDefault()
+        {
+            string bad = _expert.Validate();
+            if (bad != null) { AppendLog(bad + " Not saved."); return; }
+            if (_s.ExpertDefault != null) _s.ExpertDefaultPrevious = _s.ExpertDefault;
+            _s.ExpertDefault = _expert.Clone();
+            SaveSettings();
+            AppendLog("Expert: saved as your default" + (_s.ExpertDefaultPrevious != null ? " (the one before: LOAD PREVIOUS)." : "."));
         }
 
         private void FillExpert()

@@ -428,6 +428,9 @@ namespace DatvTx.Core
         public double AudioOffset { get; set; } = -0.20;
         /// <summary>Lip sync slider on the DVB tab (ms, positive = sound later), adjustable on air.</summary>
         [Browsable(false)] public int LipSyncMs { get; set; } = 0;
+        /// <summary>EXPERT tab: the values saved with SAVE AS DEFAULT, and the ones they replaced (LOAD PREVIOUS DEFAULT).</summary>
+        [Browsable(false)] public ExpertParams ExpertDefault { get; set; }
+        [Browsable(false)] public ExpertParams ExpertDefaultPrevious { get; set; }
         [Category("7 Transport stream"), DisplayName("Video PID")] public int VideoPid { get; set; } = 256;
         [Category("7 Transport stream"), DisplayName("Audio PID")] public int AudioPid { get; set; } = 257;
         [Category("7 Transport stream"), DisplayName("PMT PID")] public int PmtPid { get; set; } = 4095;

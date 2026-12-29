@@ -504,6 +504,16 @@ audio device); with a file or network stream both come in together. In Expert Mo
 <b>blank = automatic</b> (the normal calculated or Settings value); fill in only what you want to change. The values are saved with
 each memory, so recalling a memory brings its whole setup back, and <b>CLEAR ALL</b> on the tab returns to automatic.
 Turning Expert Mode off ignores them all.</p>
+<p>The buttons at the top (asked for by VK3IE):</p>
+<ul>
+  <li><b>FILL FROM CURRENT</b> fills every field with what DATV-TX uses now (keeping anything you have already typed), so you can see
+  the values and change one at a time. Filled in, they give exactly the same transmission as blank. The two bitrates stay blank on
+  purpose: typed in, they would stop following the symbol rate, FEC and the radio's own figure, and a later change could overfill the
+  channel. The DVB tab shows both.</li>
+  <li><b>SAVE AS DEFAULT</b> keeps the values as your known-good set; <b>LOAD DEFAULT</b> brings them back.</li>
+  <li><b>LOAD PREVIOUS</b> loads the default you had before the last SAVE AS DEFAULT, in case the new one turned out worse.</li>
+  <li><b>CLEAR ALL</b> blanks everything: DATV-TX's own settings and calculations.</li>
+</ul>
 <ul>
   <li><b>Bitrates:</b> <i>Target TS bitrate</i> (FFmpeg's TS rate) and <i>Video bitrate</i>. The DVB tab then shows your value with
   the calculated one as a guide, e.g. "Target TS bitrate • expert (calculated 495)". If you set only the TS bitrate, the video
