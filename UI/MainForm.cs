@@ -1304,6 +1304,10 @@ namespace DatvTx.UI
             title.Dock = DockStyle.Fill;
             bar.Controls.Add(title);
             page.Controls.Add(bar);
+            // lip sync under the picture (2E0ILY): move it while watching, without the DVB tab
+            var lip = new Panel { Dock = DockStyle.Bottom, Height = S(36), BackColor = Theme.Surface, Padding = new Padding(0, S(4), 0, 0) };
+            lip.Controls.Add(BuildLipSync(true));
+            page.Controls.Add(lip);
             return page;
         }
 
@@ -1579,37 +1583,44 @@ namespace DatvTx.UI
         }
 
         // ---- lip sync (2E0ILY): moves the sound against the picture, on air, in 1 ms steps
-        private TrackBar _trkLip;
-        private Label _lblLip;
+        // the same control is on the DVB tab and the MONITOR tab (2E0ILY), so it can be moved while watching the picture
+        private readonly List<TrackBar> _trkLips = new List<TrackBar>();
+        private readonly List<Label> _lblLips = new List<Label>();
         private bool _lipFromCode;
 
-        private Control BuildLipSync()
+        private Control BuildLipSync(bool compact = false)
         {
             var row = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Surface, Margin = new Padding(0, S(2), 0, S(2)) };
-            _lblLip = new Label { Dock = DockStyle.Right, Width = S(150), ForeColor = Theme.Text, Font = Theme.Semi(9f), TextAlign = ContentAlignment.MiddleLeft, Cursor = Cursors.Hand };
-            new ToolTip().SetToolTip(_lblLip, "Double-click: back to 0");
-            _lblLip.DoubleClick += (o, e) => LipSyncTo(0, true);
+            var lbl = new Label { Dock = DockStyle.Right, Width = S(compact ? 140 : 150), ForeColor = Theme.Text, Font = Theme.Semi(9f), TextAlign = ContentAlignment.MiddleLeft, Cursor = Cursors.Hand };
+            new ToolTip().SetToolTip(lbl, "Double-click: back to 0");
+            lbl.DoubleClick += (o, e) => LipSyncTo(0, true);
             Func<string, int, Button> nudge = (t, d) =>
             {
-                var b = Theme.Button(t);
-                b.Dock = d > 0 ? DockStyle.Right : DockStyle.Left; b.Width = S(30);
-                b.Click += (o, e) => LipSyncTo(_s.LipSyncMs + d, true);
-                new ToolTip().SetToolTip(b, (d > 0 ? "Sound " : "Sound ") + Math.Abs(d) + " ms " + (d > 0 ? "later" : "earlier"));
-                return b;
+                var bt = Theme.Button(t);
+                bt.Dock = d > 0 ? DockStyle.Right : DockStyle.Left; bt.Width = S(30);
+                bt.Click += (o, e) => LipSyncTo(_s.LipSyncMs + d, true);
+                new ToolTip().SetToolTip(bt, "Sound " + Math.Abs(d) + " ms " + (d > 0 ? "later" : "earlier"));
+                return bt;
             };
-            _trkLip = new TrackBar
+            var trk = new TrackBar
             {
                 Orientation = Orientation.Horizontal, Minimum = -AudioShifter.MaxMs, Maximum = AudioShifter.MaxMs, TickStyle = TickStyle.None,
                 SmallChange = 1, LargeChange = 10, Value = _s.LipSyncMs, AutoSize = false, Dock = DockStyle.Fill, BackColor = Theme.Surface
             };
-            new ToolTip().SetToolTip(_trkLip, "Lip sync: right = sound later, left = sound earlier. Arrow keys move 1 ms. Changes on air at once.");
-            _trkLip.ValueChanged += (o, e) => { if (!_lipFromCode) LipSyncTo(_trkLip.Value, false); };
-            _trkLip.MouseUp += (o, e) => SaveSettings();
-            _trkLip.KeyUp += (o, e) => SaveSettings();
-            row.Controls.Add(_trkLip);
+            new ToolTip().SetToolTip(trk, "Lip sync: right = sound later, left = sound earlier. Arrow keys move 1 ms. Changes on air at once.");
+            trk.ValueChanged += (o, e) => { if (!_lipFromCode) LipSyncTo(trk.Value, false); };
+            trk.MouseUp += (o, e) => SaveSettings();
+            trk.KeyUp += (o, e) => SaveSettings();
+            row.Controls.Add(trk);
             row.Controls.Add(nudge("+", 1));
-            row.Controls.Add(_lblLip);
+            row.Controls.Add(lbl);
             row.Controls.Add(nudge("−", -1));
+            if (compact)
+            {
+                var name = new Label { Dock = DockStyle.Left, Width = S(70), Text = "LIP SYNC", ForeColor = Theme.Muted, Font = Theme.Semi(8.5f), TextAlign = ContentAlignment.MiddleLeft };
+                row.Controls.Add(name);
+            }
+            _trkLips.Add(trk); _lblLips.Add(lbl);
             ShowLipSync();
             return row;
         }
@@ -1623,9 +1634,10 @@ namespace DatvTx.UI
 
         private void ShowLipSync()
         {
-            if (_trkLip == null) return;
-            if (_trkLip.Value != _s.LipSyncMs) { _lipFromCode = true; _trkLip.Value = _s.LipSyncMs; _lipFromCode = false; }
-            _lblLip.Text = "  " + AudioShifter.Text(_s.LipSyncMs);
+            _lipFromCode = true;
+            try { foreach (var t in _trkLips) if (t.Value != _s.LipSyncMs) t.Value = _s.LipSyncMs; }
+            finally { _lipFromCode = false; }
+            foreach (var l in _lblLips) l.Text = "  " + AudioShifter.Text(_s.LipSyncMs);
         }
 
         private int _channelsBeforeNoSound = 2;

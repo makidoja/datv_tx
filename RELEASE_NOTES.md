@@ -1,3 +1,10 @@
+## DATV-TX v1.9.10
+
+### New
+- **Lip sync on the MONITOR tab** (suggested by 2E0ILY): the lip sync slider is now also under the picture on the MONITOR tab,
+  so you can watch the lips while you adjust it, with no POP OUT window and no switching to the DVB tab. It stays in step with
+  the DVB tab's slider.
+
 ## DATV-TX v1.9.9
 
 ### New

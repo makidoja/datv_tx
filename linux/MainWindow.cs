@@ -489,6 +489,10 @@ namespace DatvTx.LinuxUi
             var dock = new DockPanel();
             DockPanel.SetDock(bar, Dock.Top);
             dock.Children.Add(bar);
+            // lip sync under the picture (2E0ILY): move it while watching, without the DVB tab
+            var lip = BuildLipSync(true); lip.Margin = new Thickness(0, 6, 0, 0);
+            DockPanel.SetDock(lip, Dock.Bottom);
+            dock.Children.Add(lip);
             dock.Children.Add(area);
             ShowMonitorVolume();
             UpdateMonitorHint();
@@ -1493,36 +1497,44 @@ namespace DatvTx.LinuxUi
         }
 
         // ---- lip sync (2E0ILY): moves the sound against the picture, on air, in 1 ms steps
-        private Slider _sldLip;
-        private TextBlock _lblLip;
+        // the same control is on the DVB tab and the MONITOR tab (2E0ILY), so it can be moved while watching the picture
+        private readonly List<Slider> _sldLips = new List<Slider>();
+        private readonly List<TextBlock> _lblLips = new List<TextBlock>();
         private bool _lipFromCode;
 
-        private Control BuildLipSync()
+        private Control BuildLipSync(bool compact = false)
         {
-            _lblLip = LTheme.Label("", 12, true, LTheme.Text);
-            _lblLip.Width = 150; _lblLip.VerticalAlignment = VerticalAlignment.Center; _lblLip.Margin = new Thickness(8, 0, 0, 0);
-            ToolTip.SetTip(_lblLip, "Double-click: back to 0");
-            _lblLip.DoubleTapped += (o, e) => LipSyncTo(0, true);
+            var lbl = LTheme.Label("", 12, true, LTheme.Text);
+            lbl.Width = 150; lbl.VerticalAlignment = VerticalAlignment.Center; lbl.Margin = new Thickness(8, 0, 0, 0);
+            ToolTip.SetTip(lbl, "Double-click: back to 0");
+            lbl.DoubleTapped += (o, e) => LipSyncTo(0, true);
             Func<string, int, Button> nudge = (t, d) =>
             {
-                var b = LTheme.Button(t); b.Width = 30; b.Height = 26; b.Padding = new Thickness(0);
-                b.Click += (o, e) => LipSyncTo(_s.LipSyncMs + d, true);
-                ToolTip.SetTip(b, "Sound " + Math.Abs(d) + " ms " + (d > 0 ? "later" : "earlier"));
-                return b;
+                var bt = LTheme.Button(t); bt.Width = 30; bt.Height = 26; bt.Padding = new Thickness(0);
+                bt.Click += (o, e) => LipSyncTo(_s.LipSyncMs + d, true);
+                ToolTip.SetTip(bt, "Sound " + Math.Abs(d) + " ms " + (d > 0 ? "later" : "earlier"));
+                return bt;
             };
-            _sldLip = new Slider
+            var sld = new Slider
             {
                 Minimum = -AudioShifter.MaxMs, Maximum = AudioShifter.MaxMs, SmallChange = 1, LargeChange = 10, TickFrequency = 1, IsSnapToTickEnabled = true,
                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0), Value = _s.LipSyncMs
             };
-            ToolTip.SetTip(_sldLip, "Lip sync: right = sound later, left = sound earlier. Arrow keys move 1 ms. Changes on air at once.");
-            _sldLip.ValueChanged += (o, e) => { if (!_lipFromCode) LipSyncTo((int)Math.Round(_sldLip.Value), false); };
-            _sldLip.AddHandler(InputElement.PointerReleasedEvent, (o, e) => SaveSettings(), Avalonia.Interactivity.RoutingStrategies.Bubble, true);
-            _sldLip.KeyUp += (o, e) => SaveSettings();
+            ToolTip.SetTip(sld, "Lip sync: right = sound later, left = sound earlier. Arrow keys move 1 ms. Changes on air at once.");
+            sld.ValueChanged += (o, e) => { if (!_lipFromCode) LipSyncTo((int)Math.Round(sld.Value), false); };
+            sld.AddHandler(InputElement.PointerReleasedEvent, (o, e) => SaveSettings(), Avalonia.Interactivity.RoutingStrategies.Bubble, true);
+            sld.KeyUp += (o, e) => SaveSettings();
             var minus = nudge("−", -1); var plus = nudge("+", 1);
             var row = new DockPanel { LastChildFill = true };
-            DockPanel.SetDock(minus, Dock.Left); DockPanel.SetDock(_lblLip, Dock.Right); DockPanel.SetDock(plus, Dock.Right);
-            row.Children.Add(minus); row.Children.Add(_lblLip); row.Children.Add(plus); row.Children.Add(_sldLip);
+            if (compact)
+            {
+                var name = LTheme.Label("LIP SYNC", 11, true, LTheme.Muted);
+                name.VerticalAlignment = VerticalAlignment.Center; name.Margin = new Thickness(0, 0, 8, 0);
+                DockPanel.SetDock(name, Dock.Left); row.Children.Add(name);
+            }
+            DockPanel.SetDock(minus, Dock.Left); DockPanel.SetDock(lbl, Dock.Right); DockPanel.SetDock(plus, Dock.Right);
+            row.Children.Add(minus); row.Children.Add(lbl); row.Children.Add(plus); row.Children.Add(sld);
+            _sldLips.Add(sld); _lblLips.Add(lbl);
             ShowLipSync();
             return row;
         }
@@ -1536,9 +1548,10 @@ namespace DatvTx.LinuxUi
 
         private void ShowLipSync()
         {
-            if (_sldLip == null) return;
-            if ((int)Math.Round(_sldLip.Value) != _s.LipSyncMs) { _lipFromCode = true; _sldLip.Value = _s.LipSyncMs; _lipFromCode = false; }
-            _lblLip.Text = AudioShifter.Text(_s.LipSyncMs);
+            _lipFromCode = true;
+            try { foreach (var x in _sldLips) if ((int)Math.Round(x.Value) != _s.LipSyncMs) x.Value = _s.LipSyncMs; }
+            finally { _lipFromCode = false; }
+            foreach (var l in _lblLips) l.Text = AudioShifter.Text(_s.LipSyncMs);
         }
 
         private int _channelsBeforeNoSound = 2;

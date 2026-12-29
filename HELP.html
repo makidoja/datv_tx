@@ -488,7 +488,8 @@ Keep the peaks in the green and amber, about -12 to -3 dB.</p>
 <h2 id="lipsync">Lip sync</h2>
 <p><b>On air:</b> the <b>Lip sync</b> slider on the DVB tab (under Audio peak) moves the sound against the picture while you transmit,
 in 1 ms steps, up to half a second either way: right = sound <i>later</i> (you hear it before the lips move), left = sound <i>earlier</i>.
-<b>−</b> / <b>+</b> and the arrow keys move 1 ms; double-click the figure for 0. Watch MONITOR STREAM or a receiver while you move it.
+<b>−</b> / <b>+</b> and the arrow keys move 1 ms; double-click the figure for 0. The same slider is under the picture on the
+<b>MONITOR</b> tab, so you can watch the lips while you move it; the two always show the same value.
 It works by changing the sound's time stamps as the stream passes through DATV-TX on its way to the radio, so FFmpeg keeps running
 and receivers follow within a moment. It needs the stream relayed, as for UDP radios (Pluto, Tezuka, Portsdown, LimeSDR / HackRF and the others
 through DATV-TX's modulator). With Local test it is set at START. MQTT <code>cmd/lipsync</code> and the web control take a number of ms too. Idea from 2E0ILY.
