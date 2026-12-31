@@ -33,6 +33,10 @@ namespace DatvTx.UI
         /// </summary>
         public event Action<double> LevelUpdated;
 
+        /// <summary>Each frame of the live feed, on the feed thread (the PTT lock looks at it).</summary>
+        public event Action<ushort[]> FrameReceived;
+        public bool Started { get { return _cts != null; } }
+
         // BATC feed scaling: 3276.8 FFT units per dB (as used by the BATC/OpenTuner detector).
         private const double UnitsPerDb = 3276.8;
         private double _beaconLevel = double.NaN, _txLevel = double.NaN, _dbb = double.NaN;
@@ -136,6 +140,8 @@ namespace DatvTx.UI
                                 for (int i = 0; i < data.Length; i++)
                                     data[i] = (ushort)(frame[2 * i] | (frame[2 * i + 1] << 8));
                                 lock (_sync) { _fft = data; _lastFrame = DateTime.Now; }
+                                var fr = FrameReceived;
+                                if (fr != null) try { fr(data); } catch { }
                                 Measure(data);
                                 SafeInvalidate();
                             }

@@ -345,6 +345,8 @@ namespace DatvTx.Core
             failures += NarrowTest(s.FfmpegExe, tmp, log);
             failures += WebControlTest(log);
             failures += PttConfirmTest(log);
+            failures += ChannelGuardTest(log);
+            failures += PttLockTest(log);
             failures += Dg7ndvCalcTest(log);
             failures += LipSyncTest(s.FfmpegExe, tmp, log);
             failures += PassThroughTest(s.FfmpegExe, tmp, log);
@@ -776,6 +778,142 @@ namespace DatvTx.Core
                 listening = false;
                 try { rx.Close(); } catch { }
             }
+            if (fail > 0) foreach (var l in host.Lines) log.AppendLine("    | " + l);
+            return fail;
+        }
+
+        /// <summary>A spectrum frame: noise, the beacon, and signals given as (downlink MHz, KS, dB over the noise).</summary>
+        private static ushort[] GuardFrame(Random rnd, params double[][] signals)
+        {
+            var d = new ushort[918];
+            for (int i = 0; i < d.Length; i++)
+            {
+                double f = ChannelGuard.StartMHz + i * ChannelGuard.SpanMHz / (d.Length - 1);
+                double p = Math.Abs(f - 10491.5) < 0.75 ? Math.Pow(10, 1.5) : 1;
+                foreach (var s in signals)
+                {
+                    // power against frequency of a root raised cosine signal, 35 % roll-off (the widest)
+                    double x = Math.Abs(f - s[0]) / (s[1] / 1000.0), shape = x <= 0.325 ? 1 : x >= 0.675 ? 0 : 0.5 * (1 + Math.Cos(Math.PI / 0.35 * (x - 0.325)));
+                    p += (Math.Pow(10, s[2] / 10) - 1) * shape;
+                }
+                double db = 10 * Math.Log10(p) + (rnd.NextDouble() + rnd.NextDouble() - 1) * 1.0;
+                d[i] = (ushort)Math.Max(0, Math.Min(65535, 13000 + db * ChannelGuard.UnitsPerDb));
+            }
+            return d;
+        }
+
+        /// <summary>Channel in use or free, on made-up spectra; and the band plan's narrow section warning.</summary>
+        private static int ChannelGuardTest(System.Text.StringBuilder log)
+        {
+            int fail = 0;
+            void Check(bool ok, string what) { log.AppendLine((ok ? "PASS " : "FAIL ") + "Channel guard " + what); if (!ok) fail++; }
+            var rnd = new Random(5);
+            DateTime t = new DateTime(2026, 12, 31, 18, 0, 0, DateTimeKind.Utc);
+            Func<double, int, double[][], ChannelGuard.Result> look = (mhz, ks, sig) =>
+            {
+                var g = new ChannelGuard();
+                for (int i = 0; i < 10; i++) g.Feed(GuardFrame(rnd, sig), t.AddSeconds(i * 0.3));
+                return g.Check(mhz, ks, 2.5, t.AddSeconds(3));
+            };
+            Func<double, double, double, double[]> sg = (mhz, ks, db) => new[] { mhz, ks, db };
+            var none = new double[0][];
+            bool empty = true;
+            foreach (int ks in new[] { 25, 33, 66, 125, 250, 333, 500, 1000 })
+                for (double f = 10492.75; f <= 10499.25; f += 0.25) empty &= look(f, ks, none).State == ChannelGuard.State.Clear;
+            Check(empty, "empty band: every channel free at every symbol rate");
+            var strong = look(10498.75, 333, new[] { sg(10498.75, 333, 10) });
+            Check(strong.State == ChannelGuard.State.Busy && strong.OverNoiseDb > 9 && strong.OverNoiseDb < 12, "same channel in use (" + strong.OverNoiseDb.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " dB)");
+            Check(look(10498.75, 333, new[] { sg(10498.75, 333, 3.5) }).State == ChannelGuard.State.Busy, "weak station (3.5 dB) found");
+            Check(look(10494.75, 1000, new[] { sg(10494.50, 33, 10) }).State == ChannelGuard.State.Busy, "33 KS station inside a 1 MS channel found");
+            Check(look(10498.75, 33, new[] { sg(10498.75, 333, 8) }).State == ChannelGuard.State.Busy, "33 KS on top of a 333 KS station refused");
+            Check(look(10498.75, 333, new[] { sg(10498.60, 125, 8) }).State == ChannelGuard.State.Busy, "station overlapping one side found");
+            bool side = true;
+            foreach (double db in new[] { 6.0, 10, 14 })
+            {
+                side &= look(10498.75, 333, new[] { sg(10498.25, 333, db), sg(10499.25, 333, db) }).State == ChannelGuard.State.Clear;
+                side &= look(10498.75, 125, new[] { sg(10498.50, 125, db), sg(10499.00, 125, db) }).State == ChannelGuard.State.Clear;
+                side &= look(10494.75, 500, new[] { sg(10494.25, 500, db), sg(10495.25, 500, db) }).State == ChannelGuard.State.Clear;
+            }
+            Check(side, "neighbours on their own channels don't lock this one");
+            var full = new List<double[]>();
+            for (double f = 10492.75; f <= 10499.25; f += 0.5) if (f != 10498.75) full.Add(sg(f, 333, 10));
+            Check(look(10498.75, 333, full.ToArray()).State == ChannelGuard.State.Clear && look(10497.25, 333, full.ToArray()).State == ChannelGuard.State.Busy, "busy evening: the one free channel is free, the rest are not");
+            var old = new ChannelGuard();
+            bool noData = old.Check(10498.75, 333, 2.5, t).State == ChannelGuard.State.NoData;
+            old.Feed(GuardFrame(rnd), t);
+            noData &= old.Check(10498.75, 333, 2.5, t.AddSeconds(2)).State == ChannelGuard.State.Clear && old.Check(10498.75, 333, 2.5, t.AddSeconds(6)).State == ChannelGuard.State.NoData;
+            Check(noData, "no spectrum, or an old one: no answer");
+            Check(look(437 + 8089.5, 333, none).State == ChannelGuard.State.NotQo100, "70 cm: not checked");
+            Check(ChannelGuard.WideWarning(10498.25, 500) != null && ChannelGuard.WideWarning(10496.75, 1000) != null && ChannelGuard.WideWarning(10496.75, 500) == null && ChannelGuard.WideWarning(10496.25, 1000) == null
+                  && ChannelGuard.WideWarning(10498.25, 333) == null && ChannelGuard.WideWarning(8526.5, 1000) == null, "wide signal warning above 10497 MHz only");
+            return fail;
+        }
+
+        /// <summary>PTT on a channel in use: refused, second press, double-click, remote control, own signal, no spectrum.</summary>
+        private static int PttLockTest(System.Text.StringBuilder log)
+        {
+            int fail = 0;
+            void Check(bool ok, string what) { log.AppendLine((ok ? "PASS " : "FAIL ") + "PTT lock " + what); if (!ok) fail++; }
+            var rnd = new Random(6);
+            var host = new FakeHost();
+            var s = new AppSettings { Callsign = "M0CKE", Hardware = HardwareType.PlutoF5oeoMqtt, Mode = RunMode.ControlOnly };
+            s.Normalise();
+            FakeRadio radio = null;
+            var c = new TxController(s, host) { WriteLogFiles = false, TransmitterFactory = st => radio = new FakeRadio(st, 9) };
+            Action<double> spectrum = mhz => { for (int i = 0; i < 12; i++) c.Guard.Feed(mhz > 0 ? GuardFrame(rnd, new[] { mhz, 333, 10 }) : GuardFrame(rnd), DateTime.UtcNow); };
+            Action<bool?> ptt = w => c.TogglePttAsync(w).GetAwaiter().GetResult();
+            Func<string, string> remote = p => { var said = new List<string>(); c.RunCommandAsync("ptt", p, said.Add, true, "").GetAwaiter().GetResult(); return string.Join(" ", said); };
+            Action clearFrames = () => System.Threading.Thread.Sleep((int)(ChannelGuard.StaleSeconds * 1000) + 200);
+            try
+            {
+                c.CreateTransmitter();
+                c.DemoState(host.ReadParams(), null);          // running, on air on 10498.75 with 333 KS
+                ptt(false);
+                spectrum(10498.75);
+                ptt(true);
+                Check(c.Ptt, "our own signal, still on the spectrum just after PTT off, doesn't refuse PTT");
+                ptt(false);
+                c.ForgetOffAirForTest();
+                int before = radio.Calls.Count(x => x == "ptt on");
+                ptt(null);
+                Check(!c.Ptt && c.PttRefused && radio.Calls.Count(x => x == "ptt on") == before && (c.GetLiveStatus(double.NaN, null).Warning ?? "").StartsWith("Channel in use", StringComparison.Ordinal), "channel in use: PTT refused, the radio not keyed, warning shown");
+                ptt(null);
+                Check(!c.Ptt && c.PttRefused, "a double-click doesn't override");
+                System.Threading.Thread.Sleep(900);
+                Check(remote("on").Contains("refused") && !c.Ptt, "remote PTT is not taken as the second press, and says why");
+                ptt(null);
+                Check(!c.Ptt, "nor does a remote refusal arm the button");
+                System.Threading.Thread.Sleep(900);
+                ptt(null);
+                Check(c.Ptt && host.Lines.Any(l => l.StartsWith("PTT lock overridden", StringComparison.Ordinal)), "second press transmits, and is logged");
+                ptt(false); c.ForgetOffAirForTest();
+                remote("force");
+                Check(c.Ptt, "remote \"force\" transmits");
+                ptt(false); c.ForgetOffAirForTest();
+                ptt(true);
+                System.Threading.Thread.Sleep((int)(TxController.OverrideToSeconds * 1000) + 200);
+                spectrum(10498.75);
+                ptt(true);
+                Check(!c.Ptt, "a press after the 5 s is refused again");
+                s.PttLockBusy = false;
+                System.Threading.Thread.Sleep(900); ptt(true);
+                Check(c.Ptt, "setting off: no check");
+                s.PttLockBusy = true;
+                ptt(false); c.ForgetOffAirForTest();
+                clearFrames();
+                ptt(true);
+                Check(c.Ptt && host.Lines.Any(l => l.StartsWith("PTT lock: no BATC spectrum", StringComparison.Ordinal)), "no spectrum: PTT works, with a note");
+                spectrum(10494.25);
+                c.FrequencyCommitted(2404.75).GetAwaiter().GetResult();
+                Check(host.Lines.Any(l => l.StartsWith("WARNING: on air on 10494.25", StringComparison.Ordinal)), "changing channel on air onto a station warns");
+                ptt(false); c.ForgetOffAirForTest();
+                clearFrames(); spectrum(0);
+                ptt(true);
+                Check(c.Ptt && !c.PttRefused, "free channel: PTT on");
+                ptt(false);
+            }
+            catch (Exception ex) { Check(false, "test crashed: " + ex); }
+            finally { try { c.Shutdown(); } catch { } }
             if (fail > 0) foreach (var l in host.Lines) log.AppendLine("    | " + l);
             return fail;
         }
@@ -1284,6 +1422,7 @@ namespace DatvTx.Core
                               && form.Item1 == 415 && unknown.Item1 == 404 && rebind.Item1 == 403 && log2.Item2.Contains("line2") && !cmds.Contains("start")
                               && noTok.Item1 == 401 && withTok.Item1 == 200 && withBearer.Item1 == 200 && pageNoTok.Item1 == 200
                               && WebControl.Payload("pa", Newtonsoft.Json.Linq.JObject.Parse("{\"toggle\":true}")) == "toggle"
+                              && WebControl.Payload("ptt", Newtonsoft.Json.Linq.JObject.Parse("{\"force\":true}")) == "force"
                               && WebControl.Payload("memory", Newtonsoft.Json.Linq.JObject.Parse("{\"name\":\"QO 333\"}")) == "QO 333";
                     notes.Add("commands " + cmds);
                     notes.Add(string.Format("page {0} status {1} ptt {2} text/plain {3} unknown {4} foreign Host {5} token: none {6} X-Token {7} Bearer {8}",

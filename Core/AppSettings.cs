@@ -53,6 +53,12 @@ namespace DatvTx.Core
         [Category("1 Station"), DisplayName("Time-out timer (minutes)"), Description("PTT goes off by itself after this many minutes on air, with a countdown under the traffic light in the last minute (press PTT again to carry on). A safety net if the station is left on air. 0 = off.")]
         public double TimeOutMinutes { get; set; } = 0;
 
+        [Category("1 Station"), DisplayName("PTT lock: channel in use"), Description("On QO-100, PTT is refused when the BATC spectrum shows another signal on your channel. Press PTT again within 5 seconds to transmit anyway. Without the spectrum (no internet) PTT works as usual, with a note in the log. Keeps the spectrum feed running even while SPECTRUM is hidden.")]
+        public bool PttLockBusy { get; set; } = true;
+
+        [Category("1 Station"), DisplayName("PTT lock: signal level (dB)"), Description("How far over the noise something on your channel must be to count as a signal, 1 to 10 dB. Lower finds weaker stations but may refuse an empty channel.")]
+        public double PttLockDb { get; set; } = 2.5;
+
         [Category("1 Station"), DisplayName("Level target (dBb)"), Description("Above the rates in Level targets by symbol rate (over 500 KS as standard): LEVEL in the TRANSMIT panel brings your signal to this level against the QO-100 beacon and holds it there. -1.0 is a safe start: at 500 kS the BATC wideband monitor can show over power from about -0.8 dBb.")]
         public double LevelTargetDbb { get; set; } = -1.0;
 
@@ -610,6 +616,7 @@ namespace DatvTx.Core
             MonitorVolume = Math.Max(0, Math.Min(100, MonitorVolume));
             LipSyncMs = Math.Max(-AudioShifter.MaxMs, Math.Min(AudioShifter.MaxMs, LipSyncMs));
             if (WebApiPort < 1 || WebApiPort > 65535) WebApiPort = 8450;
+            PttLockDb = double.IsNaN(PttLockDb) ? 2.5 : Math.Max(1, Math.Min(10, PttLockDb));
             PttConfirmTimeoutMs = Math.Max(500, Math.Min(10000, PttConfirmTimeoutMs));
             if (LastRun.AudioMode < 0 || LastRun.AudioMode > 2) LastRun.AudioMode = 0;
             if (Profiles == null) Profiles = new List<TxParams>();

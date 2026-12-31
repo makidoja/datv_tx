@@ -109,7 +109,7 @@ async function cmd(name,body,label){
   busy=false;render();
 }
 $('start').onclick=()=>cmd(st&&st.running?'stop':'start',{},st&&st.running?'STOP':'START');
-$('ptt').onclick=()=>cmd('ptt',{on:!(st&&st.ptt)},'PTT');
+$('ptt').onclick=()=>cmd('ptt',st&&st.ptt_refused&&!st.ptt?{force:true}:{on:!(st&&st.ptt)},'PTT');
 $('level').onclick=()=>cmd('level',{on:!(st&&st.level_on)},'LEVEL');
 $('pa').onclick=()=>cmd('pa',{on:!(st&&st.pa_on)},'PA');
 const g=$('gain');
@@ -132,7 +132,7 @@ function render(){
   $('tsk').textContent=st.ts_kbps?st.ts_kbps+' kbit/s TS':'';
   const s=$('start');s.textContent=st.running?'STOP':'START';s.className=st.running?'stop':'go';
   s.disabled=busy||st.busy||(!st.running&&!st.allow_tx);
-  const p=$('ptt');p.textContent=st.ptt?'PTT OFF':'PTT ON';p.className=st.ptt?'air':'';
+  const p=$('ptt');p.textContent=st.ptt?'PTT OFF':st.ptt_refused?'IN USE - PRESS AGAIN':'PTT ON';p.className=st.ptt?'air':'';
   p.disabled=busy||!st.running||!st.supports_ptt||(!st.ptt&&!st.allow_tx);
   $('wait').textContent=st.ptt_wait||'';$('warn').textContent=st.warning||'';
   if(st.power_min!=null){g.min=st.power_min;g.max=st.power_max;}

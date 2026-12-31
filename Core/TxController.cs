@@ -380,6 +380,11 @@ namespace DatvTx.Core
 
                 Active = p;
                 Running = true; _lipSyncSaid = false;
+                _refusedAt = _movedOntoAt = DateTime.MinValue;
+                string wide = WideWarning();
+                if (wide != null) Log("WARNING: " + wide + ".");
+                if (!Tx.SupportsPtt && S.PttLockBusy && Guard.Check(OnAirMHz(p.TxFrequencyMHz) + ChannelGuard.UplinkOffsetMHz, p.SymbolRateKs, S.PttLockDb, DateTime.UtcNow).State == ChannelGuard.State.Busy)
+                    Log("WARNING: the BATC spectrum shows a signal on this channel. This radio has no PTT in DATV-TX, so the PTT lock can't hold it off air.");
                 _startedUtc = DateTime.UtcNow;
                 Outputs.OnStart();
                 if (S.SubStreamEnabled) StartSubStream();
@@ -410,6 +415,7 @@ namespace DatvTx.Core
             var repeated = _ffRepeat.Flush(); if (repeated != null) Log(repeated);
             try
             {
+                if (Ptt) NoteOffAir();
                 if (Ptt && Tx.SupportsPtt) { try { await Tx.SetPttAsync(false); } catch (Exception e2) { Log("PTT OFF failed: " + e2.Message + " - check the radio is off air."); } }
                 // PCR figures now: when FFmpeg stops it flushes its buffers in one burst, which would read as the stream running fast
                 var rl = Relay; _pcrAtStop = rl != null && rl.Pcr != null ? rl.Pcr.Snapshot() : null;
@@ -439,6 +445,68 @@ namespace DatvTx.Core
             await StopAsync("Stopped because the encoder exited. Check the log above for the ffmpeg error.");
         }
 
+        // ------------------------------------------------------------------ PTT lock: channel in use (QO-100)
+
+        /// <summary>The recent BATC spectrum; the window feeds it.</summary>
+        public ChannelGuard Guard { get; } = new ChannelGuard();
+
+        /// <summary>The second press counts from here (not a double-click) to here after the refusal.</summary>
+        public const double OverrideFromSeconds = 0.7, OverrideToSeconds = 5;
+        /// <summary>After PTT off the spectrum still shows our own signal: satellite, web feed and averaging.</summary>
+        public const double OwnSignalSeconds = 8;
+
+        private DateTime _refusedAt = DateTime.MinValue;
+        private bool _refusedLocal;
+        private string _refusedText;
+        private DateTime _offAirAt = DateTime.MinValue;
+        private double _offAirMHz;
+        private int _offAirKs;
+        private DateTime _movedOntoAt = DateTime.MinValue;
+
+        /// <summary>PTT was just refused because the channel is in use: PTT again (web control: "force") transmits anyway.</summary>
+        public bool PttRefused { get { return Running && !Ptt && (DateTime.UtcNow - _refusedAt).TotalSeconds < OverrideToSeconds; } }
+
+        internal void ForgetOffAirForTest() { _offAirAt = DateTime.MinValue; }
+
+        private void NoteOffAir()
+        {
+            var p = Active;
+            if (p == null) return;
+            _offAirAt = DateTime.UtcNow; _offAirMHz = OnAirMHz(p.TxFrequencyMHz); _offAirKs = p.SymbolRateKs;
+        }
+
+        private static bool Overlap(double mhz1, int ks1, double mhz2, int ks2) { return Math.Abs(mhz1 - mhz2) < (ks1 + ks2) / 2000.0; }
+
+        /// <summary>Changing channel while on air isn't stopped, but moving onto another station is pointed out.</summary>
+        private void WarnIfMovingOnto(double newMHz)
+        {
+            if (!Ptt || !S.PttLockBusy || Overlap(newMHz, Active.SymbolRateKs, Active.TxFrequencyMHz, Active.SymbolRateKs)) return;
+            var now = DateTime.UtcNow;
+            double down = OnAirMHz(newMHz) + ChannelGuard.UplinkOffsetMHz;
+            if (Guard.Check(down, Active.SymbolRateKs, S.PttLockDb, now).State != ChannelGuard.State.Busy) return;
+            _movedOntoAt = now;
+            Log("WARNING: on air on " + down.ToString("0.00", Inv) + " MHz, which was already in use on the BATC spectrum.");
+        }
+
+        /// <summary>True when PTT may go on. Otherwise says why, and a second press may follow.</summary>
+        private bool ChannelFree(bool remote, bool sayNoData)
+        {
+            var p = Active;
+            if (!S.PttLockBusy || p == null) return true;
+            var now = DateTime.UtcNow;
+            double up = OnAirMHz(p.TxFrequencyMHz);
+            if ((now - _offAirAt).TotalSeconds < OwnSignalSeconds && Overlap(up, p.SymbolRateKs, _offAirMHz, _offAirKs)) return true;
+            var r = Guard.Check(up + ChannelGuard.UplinkOffsetMHz, p.SymbolRateKs, S.PttLockDb, now);
+            if (r.State == ChannelGuard.State.NoData && sayNoData) Log("PTT lock: no BATC spectrum, so the channel can't be checked. Listen first.");
+            if (r.State != ChannelGuard.State.Busy) return true;
+            _refusedAt = now; _refusedLocal = !remote;
+            string at = (up + ChannelGuard.UplinkOffsetMHz).ToString("0.00", Inv) + " MHz";
+            _refusedText = "Channel in use - PTT again to transmit anyway";
+            Log("PTT refused: " + at + " is in use (" + r.OverNoiseDb.ToString("0.0", Inv) + " dB over the noise on the BATC spectrum). "
+                + (remote ? "Send \"force\" to transmit anyway." : "Press PTT again within " + OverrideToSeconds.ToString("0", Inv) + " s to transmit anyway."));
+            return false;
+        }
+
         private System.Threading.CancellationTokenSource _pttWait;
         private volatile string _pttWaitText;
 
@@ -447,7 +515,8 @@ namespace DatvTx.Core
 
         private volatile bool _pttConfirming;
 
-        public async Task TogglePttAsync(bool? set = null)
+        /// <param name="remote">from MQTT or the web control: only <paramref name="force"/> overrides the channel-in-use lock</param>
+        public async Task TogglePttAsync(bool? set = null, bool remote = false, bool force = false)
         {
             if (_pttWait != null)
             {
@@ -459,6 +528,15 @@ namespace DatvTx.Core
             if (_pttConfirming) { Log("PTT: still waiting for the Tasmota output to confirm."); return; }
             bool want = set ?? !Ptt;
             if (want == Ptt) return;
+            if (want)
+            {
+                double since = (DateTime.UtcNow - _refusedAt).TotalSeconds;
+                if (!remote && _refusedLocal && since < OverrideFromSeconds) return;   // a double-click is not a second press
+                if (!remote && _refusedLocal && since <= OverrideToSeconds) force = true;
+                _refusedAt = DateTime.MinValue;
+                if (!force && !ChannelFree(remote, false)) { _h.StateChanged(); return; }
+                if (force && S.PttLockBusy) Log("PTT lock overridden: transmitting without the channel check.");
+            }
             try
             {
                 if (want)
@@ -472,6 +550,8 @@ namespace DatvTx.Core
                     }
                     finally { _pttWait = null; _pttWaitText = null; wait.Dispose(); }
                     if (!go || !Running) { _h.StateChanged(); return; }
+                    // Again: the wait for the radio's queue can take minutes
+                    if (!force && !ChannelFree(remote, true)) { _h.StateChanged(); return; }
                 }
                 if (!want) Outputs.OnPtt(false);   // amplifier off before the RF stops
                 if (want && S.PttConfirmTasmota && Outputs.TasmotaPttChannels().Count > 0)
@@ -491,6 +571,7 @@ namespace DatvTx.Core
                 }
                 try { await Tx.SetPttAsync(want); }
                 catch { if (want) Outputs.OnPtt(false); throw; }   // relay back if the radio refused
+                if (!want) NoteOffAir();
                 Ptt = want;
                 if (want) { _pttOnAt = DateTime.UtcNow; _totFiring = false; }
                 if (want) Outputs.OnPtt(true);
@@ -534,6 +615,8 @@ namespace DatvTx.Core
         {
             if (CanLive() && Active != null && Math.Abs(Active.TxFrequencyMHz - f) > 0.0001)
             {
+                WarnIfMovingOnto(f);
+                _refusedAt = DateTime.MinValue;   // another channel: a new press is a first press there
                 Active.TxFrequencyMHz = f;
                 double rf = RadioMHz(f);
                 await Live(() => Tx.SetFrequencyAsync(rf), "TX frequency " + f.ToString("0.000", Inv) + " MHz" + (rf != f ? " (radio " + rf.ToString("0.0000", Inv) + ")" : ""));
@@ -564,6 +647,12 @@ namespace DatvTx.Core
 
         /// <summary>The frequency on air (fine tune included, the radio's correction not): the spectrum marker.</summary>
         public double OnAirMHz(double nominalMHz) { return nominalMHz + S.FineTuneKHz / 1000.0; }
+
+        private string WideWarning()
+        {
+            var p = Active;
+            return p == null ? null : ChannelGuard.WideWarning(OnAirMHz(p.TxFrequencyMHz) + ChannelGuard.UplinkOffsetMHz, p.SymbolRateKs);
+        }
 
         private TxParams ForRadio(TxParams p)
         {
@@ -859,10 +948,12 @@ namespace DatvTx.Core
                 case "ptt":
                 {
                     if (!Running) { say("PTT ignored - not started."); return; }
-                    bool want = wanted(Ptt);
+                    bool force = p == "force";   // on, even when the channel is in use
+                    bool want = force || wanted(Ptt);
                     if (want && !allowTx) { say("PTT ON ignored" + off); return; }
                     say("PTT " + (want ? "ON" : "OFF"));
-                    await TogglePttAsync(want);
+                    await TogglePttAsync(want, true, force);
+                    if (want && PttRefused) say("- refused: the channel is in use. Send \"force\" to transmit anyway.");
                     return;
                 }
                 case "memory":
@@ -1192,6 +1283,10 @@ namespace DatvTx.Core
             // Radio health (Pluto frame queue, underflows, CC errors, temperature)
             if (Running) { Health.Update(Telemetry, DateTime.UtcNow); r.HealthText = Health.Text; r.HealthBad = Health.Bad; if (Health.Bad && r.Warning == null) r.Warning = Health.Problem; }
 
+            if (Running && r.Warning == null) r.Warning = WideWarning();
+            if (Running && Ptt && (DateTime.UtcNow - _movedOntoAt).TotalSeconds < 10) r.Warning = "This channel was already in use - check the spectrum";
+            if (PttRefused) r.Warning = _refusedText;
+
             string pw = _pttWaitText;
             if (Running && _pttWait != null) r.Warning = pw ?? "PTT waiting for the radio...";
             if (!double.IsNaN(dbb)) _lastDbb = dbb;
@@ -1311,7 +1406,7 @@ namespace DatvTx.Core
             o["stats"] = lv != null ? lv.StatsText : null;
             o["health"] = lv != null ? lv.HealthText : null;
             o["pcr"] = lv != null ? lv.PcrText : null;
-            o["ptt_wait"] = _pttWaitText;
+            o["ptt_wait"] = _pttWaitText; o["ptt_refused"] = PttRefused;
             o["guide_title"] = EitTitleOrCall(); o["guide_text"] = EitWanted ? GuideTextNow() : ""; o["guide_raw"] = S.EitText ?? "";
             o["memory"] = RemoteMemory;
             o["memories"] = new Newtonsoft.Json.Linq.JArray(S.Memories.Where(m => m != null && !string.IsNullOrWhiteSpace(m.Name)).Select(m => m.Name));

@@ -226,6 +226,7 @@ namespace DatvTx.Core
         {
             if (a == null) return "";
             JToken t;
+            if (cmd == "ptt" && a.TryGetValue("force", out t) && t.Type == JTokenType.Boolean && (bool)t) return "force";
             if (a.TryGetValue("toggle", out t) && t.Type == JTokenType.Boolean && (bool)t) return "toggle";
             if (a.TryGetValue("on", out t) && t.Type == JTokenType.Boolean) return (bool)t ? "on" : "off";
             if (a.TryGetValue("db", out t) && (t.Type == JTokenType.Float || t.Type == JTokenType.Integer)) return ((double)t).ToString("0.##", Inv);
@@ -260,7 +261,7 @@ namespace DatvTx.Core
                     await Json(st, 200, new JObject
                     {
                         { "get", new JArray("/api/status", "/api/log?n=60", "/api/help") },
-                        { "post", new JArray("/api/start", "/api/stop", "/api/ptt {\"on\":true}", "/api/power {\"db\":-8.5}", "/api/level {\"on\":true}",
+                        { "post", new JArray("/api/start", "/api/stop", "/api/ptt {\"on\":true}", "/api/ptt {\"force\":true}", "/api/power {\"db\":-8.5}", "/api/level {\"on\":true}",
                             "/api/pa {\"on\":true}", "/api/memory {\"name\":\"...\"}", "/api/radio {\"name\":\"...\"}", "/api/guide {\"title\":\"...\",\"text\":\"...\"}",
                             "/api/monitor {\"on\":true}", "/api/substream {\"on\":true}") },
                         { "note", "POST needs Content-Type: application/json. A token, when set, goes in the header X-Token or Authorization: Bearer." }

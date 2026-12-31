@@ -29,6 +29,10 @@ namespace DatvTx.LinuxUi
         public event Action<double, int> ChannelPicked;
         public event Action<double> LevelUpdated;
 
+        /// <summary>Each frame of the live feed, on the feed thread (the PTT lock looks at it).</summary>
+        public event Action<ushort[]> FrameReceived;
+        public bool Started { get { return _cts != null; } }
+
         private double _beaconLevel = double.NaN, _txLevel = double.NaN, _dbb = double.NaN;
         private struct Slot { public double Centre; public int Sr; public int Row; }
         private readonly List<Slot> _slots = new List<Slot>();
@@ -130,6 +134,8 @@ namespace DatvTx.LinuxUi
                                 var data = new ushort[frame.Count / 2];
                                 for (int i = 0; i < data.Length; i++) data[i] = (ushort)(frame[2 * i] | (frame[2 * i + 1] << 8));
                                 lock (_sync) { _fft = data; _lastFrame = DateTime.Now; }
+                                var fr = FrameReceived;
+                                if (fr != null) try { fr(data); } catch { }
                                 Measure(data);
                                 Redraw();
                             }

@@ -204,6 +204,7 @@ namespace DatvTx.UI
             _spectrum = new QoSpectrum { Dock = DockStyle.Fill };
             _spectrum.ChannelPicked += (down, sr) => BeginInvoke((Action)(async () => await ChannelPicked(down, sr)));
             _spectrum.LevelUpdated += v => UI(() => { _dbb = v; ShowDbb(); });
+            _spectrum.FrameReceived += d => _c.Guard.Feed(d, DateTime.UtcNow);
             var specTitle = new Label { Text = "QO-100 WIDEBAND  •  BATC live spectrum  •  click a channel to set the TX frequency", Dock = DockStyle.Top, Height = S(20), ForeColor = Theme.Muted, Font = Theme.Semi(8.5f), Padding = new Padding(S(6), S(0), S(0), S(0)) };
             _spectrumCard.Controls.Add(_spectrum);
             _spectrumCard.Controls.Add(specTitle);
@@ -247,7 +248,8 @@ namespace DatvTx.UI
             _spectrumCard.Visible = show && !_compact;
             FitRows();
             _btnSpectrum.Text = show ? "HIDE SPECTRUM" : "SPECTRUM";
-            if (show) _spectrum.Start(); else _spectrum.Stop();
+            // the PTT lock needs the feed even while the spectrum is hidden
+            if (show || _s.PttLockBusy) _spectrum.Start(); else _spectrum.Stop();
         }
 
         /// <summary>
@@ -2220,6 +2222,7 @@ namespace DatvTx.UI
                 ShowExpertTab();
             }
             CreateTransmitter();
+            ShowSpectrum(_s.ShowSpectrum);   // the PTT lock setting decides whether a hidden spectrum keeps its feed
             _c.SettingsChanged();   // outputs, MQTT and sub-stream follow the new settings
             ApplyParams(current);
             AppendLog("Settings saved. Transmitter: " + _tx.DisplayName);
@@ -2254,7 +2257,7 @@ namespace DatvTx.UI
         {
             if (_lblDbb == null) return;
             bool onAir = _running && _ptt;
-            if (!_s.ShowSpectrum) { SetLabel(_lblDbb, "QO-100 level: spectrum hidden", Theme.Muted); return; }
+            if (!_spectrum.Started) { SetLabel(_lblDbb, "QO-100 level: spectrum hidden", Theme.Muted); return; }
             if (double.IsNaN(_dbb))
             {
                 SetLabel(_lblDbb, onAir ? "QO-100 level: not seen yet" : "QO-100 level vs beacon: -", Theme.Muted);
@@ -2283,7 +2286,7 @@ namespace DatvTx.UI
             if (_lblWarn != null && _lblWarn.Text != (r.Warning ?? "")) _lblWarn.Text = r.Warning ?? "";
             ShowDbb();
             _light.Tick();
-            if (_spectrum != null && _s.ShowSpectrum) _spectrum.SetTransmit(r.MarkerMHz, r.MarkerKs, r.MarkerOnAir);
+            if (_spectrum != null && _spectrum.Started) _spectrum.SetTransmit(r.MarkerMHz, r.MarkerKs, r.MarkerOnAir);
             if (r.StatsText != null)
             {
                 _lblStats.Text = r.StatsText;

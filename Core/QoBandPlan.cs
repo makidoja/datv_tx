@@ -15,6 +15,10 @@ namespace DatvTx.Core
             { StartMHz = start; EndMHz = end; Name = name; ShortName = shortName; R = r; G = g; B = b; }
         }
 
+        /// <summary>From here up only narrow signals (333 kS and below).</summary>
+        public const double NarrowStartMHz = 10497.0;
+        public const int NarrowMaxKs = 333;
+
         public static readonly Segment[] Segments =
         {
             new Segment(10490.5, 10492.5, "BEACON", "BCN", 150, 150, 160),
