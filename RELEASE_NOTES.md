@@ -1,3 +1,19 @@
+## DATV-TX v1.9.11
+
+### New
+- **PTT lock when the channel is in use** (QO-100; idea from DH1RK's OpenTransmitter): just before going on air, DATV-TX looks at
+  the last few seconds of the BATC spectrum. If there is another signal on your channel, PTT is refused and the log says how strong it is.
+  **Press PTT again within 5 seconds to transmit anyway.** It covers the PTT button, the web control page and MQTT
+  (`cmd/ptt force` transmits anyway). Without the spectrum, PTT works as usual with a note in the log.
+  On by default: Settings → Station → *PTT lock: channel in use*, with the signal level that counts (2.5 dB over the noise) below it.
+  The spectrum is a few seconds behind, so still look before you transmit.
+- **Warning for wide signals above 10497 MHz**: the QO-100 band plan keeps that part for 333 KS and below. A wider signal reaching
+  into it shows a warning after START. It doesn't stop you.
+
+### Changed
+- With SPECTRUM hidden, the BATC feed keeps running while the PTT lock is on, so the dBb reading, LEVEL and automatic power back-off
+  go on working too.
+
 ## DATV-TX v1.9.10
 
 ### New
